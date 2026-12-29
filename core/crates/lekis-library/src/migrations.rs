@@ -42,6 +42,10 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (19, include_str!("../migrations/0019_natural_sort_keys.sql")),
     (20, include_str!("../migrations/0020_playlist_item_uid.sql")),
     (21, include_str!("../migrations/0021_hot_query_indexes.sql")),
+    (
+        22,
+        include_str!("../migrations/0022_v2_file_sig_and_tombstone.sql"),
+    ),
 ];
 
 pub(crate) fn run(conn: &mut Connection) -> Result<bool> {
@@ -104,7 +108,7 @@ mod tests {
                 row.get(0)
             })
             .db()?;
-        assert_eq!(version, 21);
+        assert_eq!(version, 22);
         let has_translation_cache: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='lyrics_translation_cache'",
@@ -273,6 +277,34 @@ mod tests {
                 )
                 .db()?;
             assert_eq!(exists, 1, "missing v21 index {index_name}");
+        }
+        // 迁移 22 的 content_sig / missing_since 列与索引就位。
+        conn.execute(
+            "INSERT INTO source(id, kind, name, created_at) VALUES(1, 'local', 'Music', 0)",
+            [],
+        )
+        .db()?;
+        conn.execute(
+            "INSERT INTO file(source_id, path, size, mtime_ms, last_seen_at, content_sig)
+             VALUES(1, 'a.flac', 1234, 1, 1, '0123456789abcdef0123456789abcdef')",
+            [],
+        )
+        .db()?;
+        conn.execute(
+            "INSERT INTO track(uid, title, missing_since, created_at, updated_at)
+             VALUES('u-tombstone', 'Missing', 1700000000000, 0, 0)",
+            [],
+        )
+        .db()?;
+        for index_name in ["idx_file_source_size_sig", "idx_track_missing_since"] {
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?1",
+                    [index_name],
+                    |r| r.get(0),
+                )
+                .db()?;
+            assert_eq!(exists, 1, "missing v22 index {index_name}");
         }
         Ok(())
     }

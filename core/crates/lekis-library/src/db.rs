@@ -97,8 +97,8 @@ pub(crate) fn register_functions(conn: &Connection) -> Result<()> {
             let value: Option<String> = ctx.get(0)?;
             Ok(value
                 .as_deref()
-                .and_then(path_track_numbers)
-                .map(|(_, track)| track))
+                .and_then(lekis_types::filename_meta::parse_path_numbers)
+                .map(|(_, track)| i64::from(track)))
         },
     )
     .db()?;
@@ -110,40 +110,11 @@ pub(crate) fn register_functions(conn: &Connection) -> Result<()> {
             let value: Option<String> = ctx.get(0)?;
             Ok(value
                 .as_deref()
-                .and_then(path_track_numbers)
-                .and_then(|(disc, _)| disc))
+                .and_then(lekis_types::filename_meta::parse_path_numbers)
+                .and_then(|(disc, _)| disc.map(i64::from)))
         },
     )
     .db()
-}
-
-/// 从文件名开头提取碟号与曲号。
-///
-/// `03. Song.flac` 视为曲号 3，`1-03 Song.flac` 和 `1 - 03 Song.flac`
-/// 视为碟号 1、曲号 3。目录部分和扩展名不会参与判断。
-fn path_track_numbers(path: &str) -> Option<(Option<i64>, i64)> {
-    let name = path.rsplit(['/', '\\']).next()?.trim();
-    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem).trim();
-    let (first, rest) = leading_number(stem)?;
-    let separator = rest.trim_start();
-    let has_disc_separator = separator.starts_with(['-', '_']);
-    let after_separator = separator.trim_start_matches(['.', ' ', '-', '_']);
-    if has_disc_separator {
-        if let Some((track, _)) = leading_number(after_separator) {
-            return Some((Some(first), track));
-        }
-    }
-    Some((None, first))
-}
-
-fn leading_number(value: &str) -> Option<(i64, &str)> {
-    let end = value
-        .char_indices()
-        .take_while(|(_, c)| c.is_ascii_digit())
-        .last()
-        .map(|(idx, c)| idx + c.len_utf8())?;
-    let number = value[..end].parse().ok()?;
-    Some((number, &value[end..]))
 }
 
 impl Library {

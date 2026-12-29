@@ -15,6 +15,7 @@
 //! - **LIB-05**：NAS 共享索引读写（见 [`shared_index`]），由 [`Scanner::write_shared_index`] 落盘；
 //!   扫描前可用 [`shared_index::load_previous_scan`] 得出一份 [`PreviousScan`]。
 
+pub mod content_sig;
 pub mod cue;
 pub mod shared_index;
 pub mod tags;
@@ -25,7 +26,7 @@ mod walk;
 use futures_util::StreamExt;
 use lekis_library::{CueTrackSlice, Library, ScannedFile, ScannedTags};
 use lekis_types::{now_ms, CoreEvent, ErrorCode, LekisError, Result, ScanPhase, SourceId};
-use lekis_vfs::{partial, Vfs, VfsPath};
+use lekis_vfs::{Vfs, VfsPath};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -477,28 +478,34 @@ impl Scanner {
                                 i,
                                 found,
                                 Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled")),
+                                None,
                             );
                         }
-                        let result = self
-                            .read_tags_cancellable(
+                        let (result, content_sig) = self
+                            .read_tags_with_sig_cancellable(
                                 vfs.as_ref(),
                                 &found,
                                 cancel.as_deref(),
                                 cancel_notify.as_deref(),
                             )
                             .await;
-                        (i, found, result)
+                        (i, found, result, content_sig)
                     }
                 })
                 .buffered(concurrency);
-            while let Some((i, found, result)) = stream.next().await {
+            while let Some((i, found, result, content_sig)) = stream.next().await {
                 if is_cancelled() {
                     drop(stream);
                     self.flush(&mut batch, &mut report).await?;
                     return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
                 }
                 let tags = match result {
-                    Ok(t) => t,
+                    Ok(mut t) => {
+                        if t.content_sig.is_none() {
+                            t.content_sig = content_sig;
+                        }
+                        t
+                    }
                     Err(e) if e.code == ErrorCode::Cancelled => {
                         drop(stream);
                         self.flush(&mut batch, &mut report).await?;
@@ -513,7 +520,9 @@ impl Scanner {
                     Err(e) => {
                         tracing::debug!(target: "scanner", path = %found.path, error = %e, "tag read failed, using file name");
                         report.fallback += 1;
-                        tags::tags_from_file_name(&found.path)
+                        let mut fallback = tags::tags_from_file_name(&found.path);
+                        fallback.content_sig = content_sig;
+                        fallback
                     }
                 };
                 batch.push(ScannedFile {
@@ -634,56 +643,32 @@ impl Scanner {
     }
 
     async fn read_tags(&self, vfs: &dyn Vfs, found: &FoundFile) -> Result<ScannedTags> {
-        self.read_tags_cancellable(vfs, found, None, None).await
+        let (result, content_sig) = self
+            .read_tags_with_sig_cancellable(vfs, found, None, None)
+            .await;
+        result.map(|mut t| {
+            if t.content_sig.is_none() {
+                t.content_sig = content_sig;
+            }
+            t
+        })
     }
 
-    async fn read_tags_cancellable(
+    async fn read_tags_with_sig_cancellable(
         &self,
         vfs: &dyn Vfs,
         found: &FoundFile,
         cancel: Option<&AtomicBool>,
         cancel_notify: Option<&tokio::sync::Notify>,
-    ) -> Result<ScannedTags> {
-        let mut head = partial::DEFAULT_HEAD;
-        let mut tail = partial::DEFAULT_TAIL;
-        // 第一次只读头尾；元数据比窗口大（内嵌大封面）时按容器结构补读，
-        // 最多再来两轮（块头可能要读到才知道下一块多长）。
-        for attempt in 0..3 {
-            let data = run_cancellable_io(
-                partial::read_head_tail(vfs, &found.path, found.size, head, tail),
-                cancel,
-                cancel_notify,
-                SCAN_IO_TIMEOUT,
-            )
-            .await?;
-            let reader = self.tag_reader.clone();
-            let path = found.path.clone();
-            // 标签解析是 CPU 密集的同步代码，不能在 async 任务里直接跑。
-            let (result, data) = tokio::task::spawn_blocking(move || {
-                let result = reader.read(&path, &data);
-                (result, data)
-            })
-            .await
-            .map_err(|e| lekis_types::LekisError::internal(format!("tag task: {e}")))?;
-            match result {
-                Ok(tags) => return Ok(tags),
-                Err(e) => match tags::wanted_window(&data) {
-                    Some(wanted) if attempt < 2 => {
-                        tracing::debug!(
-                            target: "scanner",
-                            path = %found.path,
-                            head = wanted.head,
-                            tail = wanted.tail,
-                            "metadata larger than the read window, reading more"
-                        );
-                        head = wanted.head;
-                        tail = wanted.tail;
-                    }
-                    _ => return Err(e),
-                },
-            }
-        }
-        Err(lekis_types::LekisError::internal("unreachable tag retry"))
+    ) -> (Result<ScannedTags>, Option<String>) {
+        content_sig::read_tags_with_sig_cancellable(
+            &self.tag_reader,
+            vfs,
+            found,
+            cancel,
+            cancel_notify,
+        )
+        .await
     }
 
     async fn flush(&self, batch: &mut Vec<ScannedFile>, report: &mut ScanReport) -> Result<()> {
@@ -812,10 +797,10 @@ impl Scanner {
             let mut cue_had_error = false;
             for (audio_path_str, (audio_file, entries)) in grouped {
                 // 只有该音频文件被拆成多首（或明确由 CUE 声明），才覆盖原整轨。
-                let base_tags = match self
-                    .read_tags_cancellable(vfs, audio_file, cancel, cancel_notify)
-                    .await
-                {
+                let (base_tags_res, _) = self
+                    .read_tags_with_sig_cancellable(vfs, audio_file, cancel, cancel_notify)
+                    .await;
+                let base_tags = match base_tags_res {
                     Ok(t) => Some(t),
                     Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
                     Err(_) => None,
@@ -878,6 +863,7 @@ impl Scanner {
                             composer: base_tags.as_ref().and_then(|t| t.composer.clone()),
                             work: base_tags.as_ref().and_then(|t| t.work.clone()),
                             movement: base_tags.as_ref().and_then(|t| t.movement.clone()),
+                            content_sig: base_tags.as_ref().and_then(|t| t.content_sig.clone()),
                         },
                     });
                 }

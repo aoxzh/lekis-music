@@ -1123,42 +1123,18 @@ fn fallback_from_file_name(tags: &mut ScannedTags, path: &VfsPath) {
     }
 }
 
-/// 没有标签时，用文件名兜底：支持 `艺人 - 标题.flac` 和 `01. 标题.flac` 两种常见格式。
+pub use crate::content_sig::compute_content_sig;
+
+/// 没有标签时，用文件名兜底：统一委托给 [`lekis_types::filename_meta::parse_filename_meta`]。
 ///
-/// 对纯数字或碟号+曲号命名的文件（如 `01.mp3`、`02.flac`、`1-01.wav`、`01 - 02.ape`），
-/// 剥离前缀后会变空或只剩数字，此时保留原始文件名（不含扩展名）作为标题，
-/// 避免同目录下不同数字命名的曲目全部退化为空标题并在入库 / 重复检测时误合并。
+/// 支持 `艺人 - 标题.flac`、`01. 标题.flac`、`1-03 标题.flac`、`1 - 03 标题.flac`、
+/// `03.99% (インスト).mp3` 以及纯数字文件名（`01.mp3`、`1-01.wav`、`01 - 02.ape` 保留原始 stem）。
 pub fn tags_from_file_name(path: &VfsPath) -> ScannedTags {
-    let name = path.file_name().unwrap_or_default();
-    let raw_stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name).trim();
-    let stripped = raw_stem
-        .trim_start_matches(|c: char| c.is_ascii_digit())
-        .trim_start_matches(['.', ' ', '-', '_'])
-        .trim();
-    let has_non_numeric_content = stripped
-        .chars()
-        .any(|c| !c.is_ascii_digit() && !matches!(c, '.' | ' ' | '-' | '_'));
-    let (artists, title) = if has_non_numeric_content {
-        match stripped.split_once(" - ") {
-            Some((artist, title)) if !artist.trim().is_empty() && !title.trim().is_empty() => {
-                (vec![artist.trim().to_string()], title.trim().to_string())
-            }
-            _ => (Vec::new(), stripped.to_string()),
-        }
-    } else {
-        let fallback_title = if raw_stem.is_empty() {
-            name.trim()
-        } else {
-            raw_stem
-        };
-        (Vec::new(), fallback_title.to_string())
-    };
-    // 上级目录名当作专辑名（"艺人/专辑/01 歌名.flac" 是最常见的整理方式）。
-    let album = path.parent().and_then(|p| p.file_name().map(str::to_owned));
+    let meta = lekis_types::filename_meta::parse_filename_meta(path.as_str());
     ScannedTags {
-        title,
-        artists,
-        album,
+        title: meta.title,
+        artists: meta.artists,
+        album: meta.album,
         ..Default::default()
     }
 }
