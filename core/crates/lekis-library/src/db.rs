@@ -44,10 +44,10 @@ struct Inner {
 
 fn configure(conn: &Connection) -> Result<()> {
     conn.execute_batch(
-        "PRAGMA journal_mode = WAL;
+        "PRAGMA busy_timeout = 5000;
+         PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
          PRAGMA foreign_keys = ON;
-         PRAGMA busy_timeout = 5000;
          PRAGMA temp_store = MEMORY;
          -- Large scans write in 500-track transactions. Fewer, larger WAL
          -- checkpoints and a bounded WAL keep fsync work down without letting

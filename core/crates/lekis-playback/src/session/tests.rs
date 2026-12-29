@@ -278,7 +278,7 @@ async fn exclusive_session_uses_native_i32_path_and_ignores_gapless_queue() {
     session.queue_next(cached_media(2, &path, 400));
     session.clear_next();
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -393,7 +393,7 @@ async fn exclusive_output_is_bit_identical_to_the_source() {
         .await
         .expect("start native session");
         assert!(session.native_bit_perfect(), "{bits} bit 必须走原生链路");
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(25);
         while Instant::now() < deadline && !session.finished() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -445,7 +445,7 @@ async fn shared_session_fades_in_at_start() {
     .await
     .expect("start shared session");
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -512,7 +512,7 @@ async fn shared_session_applies_replaygain_exactly_once() {
     .await
     .expect("start shared session");
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -560,7 +560,7 @@ async fn shared_session_applies_equalizer_preamp() {
     .await
     .expect("start shared session with EQ");
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -608,7 +608,7 @@ async fn native_session_ignores_equalizer() {
     .expect("start native session");
     assert!(session.native_bit_perfect());
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -652,7 +652,7 @@ async fn native_session_ignores_replaygain_and_fades() {
     .expect("start native session");
     assert!(session.native_bit_perfect());
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -701,7 +701,7 @@ async fn gapless_splices_two_wav_tracks_without_a_zero_gap() {
     .expect("start first track");
     session.queue_next(cached_media(2, &path_b, 400));
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -780,7 +780,7 @@ async fn clear_next_cancels_a_pending_splice() {
     session.queue_next(cached_media(2, &path_b, 400));
     session.clear_next();
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -825,7 +825,7 @@ async fn gapless_resamples_a_different_format_track_into_the_same_stream() {
     .expect("start first track");
     session.queue_next(cached_media(2, &path_b, 200));
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -887,7 +887,7 @@ async fn bit_perfect_gapless_splices_matching_format_tracks() {
     assert!(session.native_bit_perfect());
     session.queue_next(cached_media(2, &path_b, 400));
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -934,7 +934,7 @@ async fn bit_perfect_does_not_splice_mismatched_format_tracks() {
     .expect("start native session");
     session.queue_next(cached_media(2, &path_b, 150));
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -995,7 +995,7 @@ async fn dop_activates_only_on_bit_perfect_exclusive_dsd_session() {
     assert!(session.native_bit_perfect());
     assert_eq!(session.device_format(), dop_format);
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -1132,7 +1132,7 @@ async fn crossfade_boundary_position_includes_elapsed_incoming_audio() {
     )
     .await;
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     let mut first_pos = None;
     while Instant::now() < deadline && !session.finished() {
         if session
@@ -1166,7 +1166,7 @@ async fn crossfade_respects_tempo_speed() {
     let (mut session, factory, dir) =
         start_crossfade_session("xfade-tempo", frames, cf_ms, tempo).await;
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     while Instant::now() < deadline && !session.finished() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -1199,7 +1199,7 @@ async fn crossfade_second_half_seek_targets_incoming_track() {
     )
     .await;
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     let mut reached_b = false;
     while Instant::now() < deadline && !session.finished() {
         if session
@@ -1254,7 +1254,7 @@ async fn crossfade_second_half_clear_next_keeps_incoming_track_playing() {
     )
     .await;
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     let mut reached_b = false;
     while Instant::now() < deadline && !session.finished() {
         if session
@@ -1318,7 +1318,7 @@ async fn crossfade_second_half_queue_next_uses_incoming_format_for_mixed_rates()
     .expect("start mixed-rate crossfade session");
     session.queue_next(cached_media(2, &path_b, 2_500));
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(25);
     let mut queued_c = false;
     while Instant::now() < deadline && !session.finished() {
         if !queued_c

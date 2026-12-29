@@ -1047,18 +1047,19 @@ impl UsbDirectController {
     }
 
     fn has_active_stream(&self) -> bool {
-        if ACTIVE_USB_STREAMS.load(std::sync::atomic::Ordering::Acquire) > 0 {
-            return true;
-        }
+        let active = ACTIVE_USB_STREAMS.load(std::sync::atomic::Ordering::Acquire) > 0;
         #[cfg(target_os = "android")]
-        if self
-            .uac_session
-            .as_ref()
-            .is_some_and(|lease| Arc::strong_count(lease) > 1)
         {
-            return true;
+            active
+                || self
+                    .uac_session
+                    .as_ref()
+                    .is_some_and(|lease| Arc::strong_count(lease) > 1)
         }
-        false
+        #[cfg(not(target_os = "android"))]
+        {
+            active
+        }
     }
 
     /// 当前已经设置为首选的 (设备, 格式)。

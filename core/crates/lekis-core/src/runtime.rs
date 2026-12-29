@@ -374,7 +374,10 @@ impl Services {
         match self.open_vfs(source) {
             Ok(vfs) => {
                 self.vfs_put(id, vfs.clone());
-                if source.kind == SourceKind::Local {
+                if source.kind == SourceKind::Local
+                    && crate::source_browse::scan_mode(source)
+                        != crate::source_browse::SourceScanMode::Manual
+                {
                     self.start_local_watcher(id, source, vfs);
                 }
             }

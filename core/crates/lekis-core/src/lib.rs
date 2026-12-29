@@ -307,6 +307,12 @@ impl LekisCore {
         LibraryService::new(self.handle.clone(), self.services.clone())
     }
 
+    /// 共享底层的资料库句柄（复用核心唯一的 SQLite 写线程，供嵌入式集成测试直接写入夹具）。
+    #[doc(hidden)]
+    pub fn library_handle(&self) -> Library {
+        self.services.library.clone()
+    }
+
     /// 播放引擎、队列、均衡器、电台与听歌上报服务。
     pub fn playback(&self) -> PlaybackService {
         PlaybackService::new(self.handle.clone(), self.services.clone())

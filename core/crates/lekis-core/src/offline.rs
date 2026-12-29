@@ -1023,8 +1023,10 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let seq = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "lekis-offline-{name}-{}-{}",
+            "lekis-offline-{name}-{}-{}-{seq}",
             std::process::id(),
             lekis_types::now_ms()
         ));

@@ -47,15 +47,24 @@ impl Sandbox {
     fn core_and_lib(&self, name: &str) -> Result<(LekisCore, Library)> {
         let dir = self.0.join(name);
         let cfg = CoreConfig::for_tests(&dir);
-        let db_path = cfg.data_dir.join("library.sqlite");
         let core = LekisCore::new(cfg, PlatformServices::in_memory())?;
-        let lib = Library::open(&db_path)?;
+        let lib = core.library_handle();
         Ok((core, lib))
     }
 
     async fn local(&self, core: &LekisCore, name: &str) -> Result<(SourceId, PathBuf)> {
         let dir = self.0.join(name);
         std::fs::create_dir_all(&dir)?;
+        let mut options = BTreeMap::new();
+        // Tests populate synthetic rows via `Library` without creating matching files on disk;
+        // use manual scan mode so OS directory-creation notifications (e.g. macOS FSEvents)
+        // never trigger a background watcher scan that wipes synthetic rows.
+        options.insert(
+            lekis_core::source_browse::OPT_SCAN_MODE.into(),
+            lekis_core::source_browse::SourceScanMode::Manual
+                .as_str()
+                .into(),
+        );
         let src = core
             .add_source(SourceConfig {
                 id: None,
@@ -64,7 +73,7 @@ impl Sandbox {
                 addresses: vec![dir.to_string_lossy().into_owned()],
                 root_path: dir.to_string_lossy().into_owned(),
                 credential_ref: None,
-                options: BTreeMap::new(),
+                options,
                 enabled: true,
             })
             .await?;
