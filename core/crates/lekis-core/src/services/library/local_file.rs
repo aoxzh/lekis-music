@@ -152,13 +152,13 @@ async fn delete_audio_file_on_disk(abs_path: &Path, move_to_trash: bool) -> Resu
 
 impl LibraryService {
     /// 查询曲目优先级最高的本地文件副本详情（含移动硬盘重定位后的实时绝对路径与可删状态）。
-    pub async fn track_local_file_info(
-        &self,
-        track_id: TrackId,
-    ) -> Result<Option<LocalTrackFileInfo>> {
+    pub async fn track_local_file_info(&self, id: TrackId) -> Result<Option<LocalTrackFileInfo>> {
+        let Some(lib) = id.as_library_track() else {
+            return Ok(None);
+        };
         let s = self.services.clone();
         self.run(async move {
-            let Some(copy) = s.library.local_track_file_copy(track_id).await? else {
+            let Some(copy) = s.library.local_track_file_copy(lib.track_id()).await? else {
                 return Ok(None);
             };
             let vfs_path = VfsPath::parse(&copy.relative_path)
@@ -243,14 +243,12 @@ impl LibraryService {
     /// 并在曲目无其他剩余来源时驱逐播放队列、清理离线与流媒体缓存，随后广播 `Catalog` 变更。
     pub async fn delete_local_track_file(
         &self,
-        track_id: TrackId,
+        id: TrackId,
         move_to_trash: bool,
     ) -> Result<DeleteLocalTrackResult> {
+        let track_id = id.require_library_track("删除本地曲目文件")?.track_id();
         let s = self.services.clone();
         self.run(async move {
-            if track_id.0 <= 0 {
-                return Err(LekisError::unsupported("仅支持删除本地曲目文件"));
-            }
             let copy = s
                 .library
                 .local_track_file_copy(track_id)

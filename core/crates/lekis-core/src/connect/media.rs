@@ -12,7 +12,7 @@
 use super::protocol::{FileRef, MediaVia, QueueReport, RemoteTrack, TrackRef};
 use crate::Services;
 use lekis_types::{
-    ConnectMediaId, PodcastEpisodeId, RadioStationId, Result, SourceConfig, SourceId, SourceKind,
+    ConnectMediaId, EphemeralMediaKind, PlayableId, Result, SourceConfig, SourceId, SourceKind,
     TrackId,
 };
 use std::collections::HashMap;
@@ -30,7 +30,11 @@ pub(crate) enum RemoteLocation {
     CachedFile { path: String },
 }
 
-/// 一首远端曲目。
+/// 一首远端 / 临时会话曲目。
+///
+/// 保留原有三个公开字段，确保跨模块旧构造点零冲突兼容；显式类型标识 [`EphemeralMediaKind`]
+/// 由 [`RemoteMediaRegistry`] / [`TypedRemoteMedia`] 承载，未显式指定时按 [`RemoteMedia::effective_kind`]
+/// 自动推断。
 #[derive(Debug, Clone)]
 pub(crate) struct RemoteMedia {
     pub location: RemoteLocation,
@@ -38,11 +42,29 @@ pub(crate) struct RemoteMedia {
     pub track: TrackRef,
 }
 
+/// 携带显式 [`EphemeralMediaKind`] 身份的远端 / 临时媒体包装。
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub(crate) struct TypedRemoteMedia {
+    pub media: RemoteMedia,
+    pub kind: Option<EphemeralMediaKind>,
+}
+
+impl TypedRemoteMedia {
+    /// 生效的临时媒体类别（优先使用显式 `kind`，缺省时由 [`RemoteMedia::effective_kind`] 推断）。
+    #[allow(dead_code)]
+    pub(crate) fn effective_kind(&self) -> EphemeralMediaKind {
+        self.kind.unwrap_or_else(|| self.media.effective_kind())
+    }
+}
+
 /// 被控端：当前远端队列的合成曲目和每首歌的解析方式。
 #[derive(Default)]
 pub(crate) struct RemoteMediaRegistry {
     next: AtomicI64,
     media: Mutex<HashMap<ConnectMediaId, RemoteMedia>>,
+    /// 每条合成远端/临时曲目对应的显式类型标识。
+    kinds: Mutex<HashMap<ConnectMediaId, EphemeralMediaKind>>,
     /// 资料库里的真实曲目是怎么匹配上的（显示"从哪里播"用）。
     vias: Mutex<HashMap<TrackId, MediaVia>>,
     /// 已经从控制端取回的封面。
@@ -54,6 +76,31 @@ impl RemoteMediaRegistry {
         self.media.lock().ok()?.get(&id).cloned()
     }
 
+    /// 返回合成媒体对应的显式临时媒体类别（旧路径写入时也会在入表时推断并登记）。
+    pub(crate) fn kind(&self, id: ConnectMediaId) -> Option<EphemeralMediaKind> {
+        if let Some(kind) = self.kinds.lock().ok().and_then(|map| map.get(&id).copied()) {
+            return Some(kind);
+        }
+        self.get(id).map(|m| m.effective_kind())
+    }
+
+    /// 返回 `TrackId` 对应的临时媒体类别；资料库 / 电台 / 播客曲目返回 `None`。
+    #[allow(dead_code)]
+    pub(crate) fn kind_for_track(&self, track_id: TrackId) -> Option<EphemeralMediaKind> {
+        match track_id.classify() {
+            PlayableId::ConnectMedia(id) => self.kind(id),
+            _ => None,
+        }
+    }
+
+    /// 读取媒体实体及显式类别。
+    #[allow(dead_code)]
+    pub(crate) fn get_typed(&self, id: ConnectMediaId) -> Option<TypedRemoteMedia> {
+        let media = self.get(id)?;
+        let kind = self.kinds.lock().ok().and_then(|map| map.get(&id).copied());
+        Some(TypedRemoteMedia { media, kind })
+    }
+
     pub(crate) fn via(&self, track_id: TrackId) -> Option<MediaVia> {
         if let Some(id) = ConnectMediaId::from_track_id(track_id) {
             return self.get(id).map(|m| m.via);
@@ -61,18 +108,38 @@ impl RemoteMediaRegistry {
         self.vias.lock().ok()?.get(&track_id).copied()
     }
 
+    /// 兼容旧调用方的入表入口：自动根据 UID 前缀与位置推断并登记 [`EphemeralMediaKind`]。
     pub(crate) fn insert(&self, media: RemoteMedia) -> TrackId {
+        let kind = media.effective_kind();
+        self.insert_with_kind(media, kind)
+    }
+
+    /// 使用显式 [`EphemeralMediaKind`] 登记一条临时 / 远端媒体。
+    pub(crate) fn insert_with_kind(&self, media: RemoteMedia, kind: EphemeralMediaKind) -> TrackId {
         let id = ConnectMediaId(self.next.fetch_add(1, Ordering::Relaxed) + 1);
         if let Ok(mut map) = self.media.lock() {
             map.insert(id, media);
         }
+        if let Ok(mut kinds) = self.kinds.lock() {
+            kinds.insert(id, kind);
+        }
         id.track_id()
+    }
+
+    /// 登记一条带可选显式类别的 [`TypedRemoteMedia`]。
+    #[allow(dead_code)]
+    pub(crate) fn insert_typed(&self, entry: TypedRemoteMedia) -> TrackId {
+        let kind = entry.effective_kind();
+        self.insert_with_kind(entry.media, kind)
     }
 
     /// 新队列来了：丢掉旧的合成曲目（引擎已经不会再引用它们）。
     pub(crate) fn reset(&self) {
         if let Ok(mut map) = self.media.lock() {
             map.clear();
+        }
+        if let Ok(mut kinds) = self.kinds.lock() {
+            kinds.clear();
         }
         if let Ok(mut map) = self.vias.lock() {
             map.clear();
@@ -192,31 +259,39 @@ pub(crate) async fn describe_track(
     id: TrackId,
     stream_url: Option<String>,
 ) -> Result<TrackRef> {
-    if let Some(media) = ConnectMediaId::from_track_id(id).and_then(|m| s.resolver.connect().get(m))
-    {
-        // 本机正在播别人推来的歌：原样转交（流地址还指向最初的那台设备）。
-        return Ok(media.track);
-    }
-    if let Some(station) = RadioStationId::from_track_id(id) {
-        let station = s.library.radio_station(station).await?;
-        return Ok(TrackRef {
-            uid: format!("radio:{}", station.url),
-            title: station.name,
-            artist: lekis_types::tr!("网络电台", "Internet Radio"),
-            stream_url: Some(station.url),
-            ..Default::default()
-        });
-    }
-    if let Some(episode) = PodcastEpisodeId::from_track_id(id) {
-        let episode = s.library.podcast_episode(episode).await?;
-        return Ok(TrackRef {
-            uid: format!("podcast:{}", episode.audio_url),
-            title: episode.title,
-            artist: episode.podcast_title,
-            duration_ms: episode.duration_ms,
-            stream_url: Some(episode.audio_url),
-            ..Default::default()
-        });
+    match id.classify() {
+        PlayableId::ConnectMedia(media_id) => {
+            if let Some(media) = s.resolver.connect().get(media_id) {
+                // 本机正在播别人推来的歌：原样转交（流地址还指向最初的那台设备）。
+                return Ok(media.track);
+            }
+            return Err(lekis_types::LekisError::not_found("远端曲目已失效"));
+        }
+        PlayableId::RadioStation(station) => {
+            let station = s.library.radio_station(station).await?;
+            return Ok(TrackRef {
+                uid: format!("radio:{}", station.url),
+                title: station.name,
+                artist: lekis_types::tr!("网络电台", "Internet Radio"),
+                stream_url: Some(station.url),
+                ..Default::default()
+            });
+        }
+        PlayableId::PodcastEpisode(episode) => {
+            let episode = s.library.podcast_episode(episode).await?;
+            return Ok(TrackRef {
+                uid: format!("podcast:{}", episode.audio_url),
+                title: episode.title,
+                artist: episode.podcast_title,
+                duration_ms: episode.duration_ms,
+                stream_url: Some(episode.audio_url),
+                ..Default::default()
+            });
+        }
+        PlayableId::Invalid(_) => {
+            return Err(lekis_types::LekisError::not_found("曲目不存在"));
+        }
+        PlayableId::LibraryTrack(_) => {}
     }
     let track = s.library.get_track(id).await?;
     let files = s.library.track_files(id).await.unwrap_or_default();
@@ -291,11 +366,14 @@ pub(crate) async fn resolve_ref(
             return Some((id, MediaVia::SameSource));
         }
         if file.kind.is_filesystem() {
-            let id = registry.insert(RemoteMedia {
-                location: RemoteLocation::Vfs { source_id, path },
-                via: MediaVia::SameSource,
-                track: r.clone(),
-            });
+            let id = registry.insert_with_kind(
+                RemoteMedia {
+                    location: RemoteLocation::Vfs { source_id, path },
+                    via: MediaVia::SameSource,
+                    track: r.clone(),
+                },
+                EphemeralMediaKind::ConnectPeer,
+            );
             return Some((id, MediaVia::SameSource));
         }
     }
@@ -328,11 +406,14 @@ pub(crate) async fn resolve_ref(
     }
     // 3. 局域网流（或电台 / 播客的原始地址）。
     let url = r.stream_url.clone()?;
-    let id = registry.insert(RemoteMedia {
-        location: RemoteLocation::Url { url },
-        via: MediaVia::Stream,
-        track: r.clone(),
-    });
+    let id = registry.insert_with_kind(
+        RemoteMedia {
+            location: RemoteLocation::Url { url },
+            via: MediaVia::Stream,
+            track: r.clone(),
+        },
+        EphemeralMediaKind::ConnectPeer,
+    );
     Some((id, MediaVia::Stream))
 }
 
@@ -371,6 +452,101 @@ pub(crate) async fn resolve_queue(
 }
 
 impl RemoteMedia {
+    /// 构造带显式 [`EphemeralMediaKind::TrackCopy`] 标记的副本试听条目。
+    #[allow(dead_code)]
+    pub(crate) fn track_copy(
+        source_id: SourceId,
+        path: String,
+        track: TrackRef,
+    ) -> TypedRemoteMedia {
+        TypedRemoteMedia {
+            media: Self {
+                location: RemoteLocation::Vfs { source_id, path },
+                via: MediaVia::SameSource,
+                track,
+            },
+            kind: Some(EphemeralMediaKind::TrackCopy),
+        }
+    }
+
+    /// 构造带显式 [`EphemeralMediaKind::UnindexedVfs`] 标记的未入库文件系统条目。
+    #[allow(dead_code)]
+    pub(crate) fn unindexed_vfs(
+        source_id: SourceId,
+        path: String,
+        track: TrackRef,
+    ) -> TypedRemoteMedia {
+        TypedRemoteMedia {
+            media: Self {
+                location: RemoteLocation::Vfs { source_id, path },
+                via: MediaVia::SameSource,
+                track,
+            },
+            kind: Some(EphemeralMediaKind::UnindexedVfs),
+        }
+    }
+
+    /// 构造带显式 [`EphemeralMediaKind::DroppedFile`] 标记的桌面拖放临时文件条目。
+    #[allow(dead_code)]
+    pub(crate) fn dropped_file(path: String, track: TrackRef) -> TypedRemoteMedia {
+        TypedRemoteMedia {
+            media: Self {
+                location: RemoteLocation::CachedFile { path },
+                via: MediaVia::Library,
+                track,
+            },
+            kind: Some(EphemeralMediaKind::DroppedFile),
+        }
+    }
+
+    /// 构造带显式 [`EphemeralMediaKind::DlnaCast`] 标记的 DLNA 投屏流条目。
+    #[allow(dead_code)]
+    pub(crate) fn dlna_cast(url: String, track: TrackRef) -> TypedRemoteMedia {
+        TypedRemoteMedia {
+            media: Self {
+                location: RemoteLocation::Url { url },
+                via: MediaVia::Stream,
+                track,
+            },
+            kind: Some(EphemeralMediaKind::DlnaCast),
+        }
+    }
+
+    /// 构造带显式 [`EphemeralMediaKind::ConnectPeer`] 标记的跨设备接力条目。
+    #[allow(dead_code)]
+    pub(crate) fn connect_peer(
+        location: RemoteLocation,
+        via: MediaVia,
+        track: TrackRef,
+    ) -> TypedRemoteMedia {
+        TypedRemoteMedia {
+            media: Self {
+                location,
+                via,
+                track,
+            },
+            kind: Some(EphemeralMediaKind::ConnectPeer),
+        }
+    }
+
+    /// 在调用方未显式传递 [`EphemeralMediaKind`] 时，按规范 UID 前缀与位置推断其类别。
+    pub(crate) fn effective_kind(&self) -> EphemeralMediaKind {
+        if let Some(kind) = EphemeralMediaKind::from_uid_prefix(&self.track.uid) {
+            return kind;
+        }
+        match &self.location {
+            RemoteLocation::CachedFile { .. } => EphemeralMediaKind::DroppedFile,
+            RemoteLocation::Vfs { .. } => {
+                if self.track.uid.is_empty() {
+                    EphemeralMediaKind::UnindexedVfs
+                } else {
+                    EphemeralMediaKind::ConnectPeer
+                }
+            }
+            RemoteLocation::Url { .. } => EphemeralMediaKind::ConnectPeer,
+        }
+    }
+
     /// 资料库以外的远端曲目，按普通曲目的样子给「正在播放」和队列用。
     pub(crate) fn as_track(&self, id: TrackId) -> lekis_types::Track {
         use lekis_types::{ArtistCredit, ArtistRole, Track, TrackUid};
@@ -471,35 +647,44 @@ pub(crate) fn remote_media(s: &Services, id: TrackId) -> Option<RemoteMedia> {
     ConnectMediaId::from_track_id(id).and_then(|m| s.resolver.connect().get(m))
 }
 
+/// 合成 ID 对应的显式临时媒体类别（资料库 / 电台 / 播客或已过期时返回 `None`）。
+#[allow(dead_code)]
+pub(crate) fn remote_media_kind(s: &Services, id: TrackId) -> Option<EphemeralMediaKind> {
+    s.resolver.connect().kind_for_track(id)
+}
+
 /// 被控端上一首歌的显示信息。
 pub(crate) async fn remote_track(s: &Services, id: TrackId) -> RemoteTrack {
     let via = s.resolver.connect().via(id);
-    if let Some(media) = ConnectMediaId::from_track_id(id).and_then(|m| s.resolver.connect().get(m))
-    {
-        return RemoteTrack {
-            id: id.0,
-            uid: Some(media.track.uid),
-            title: media.track.title,
-            artist: media.track.artist,
-            album: media.track.album,
-            duration_ms: media.track.duration_ms,
-            via,
-        };
+    if let PlayableId::ConnectMedia(media_id) = id.classify() {
+        if let Some(media) = s.resolver.connect().get(media_id) {
+            return RemoteTrack {
+                id: id.0,
+                uid: Some(media.track.uid),
+                title: media.track.title,
+                artist: media.track.artist,
+                album: media.track.album,
+                duration_ms: media.track.duration_ms,
+                via,
+                ephemeral_kind: s.resolver.connect().kind(media_id),
+            };
+        }
     }
-    let track = if let Some(station) = RadioStationId::from_track_id(id) {
-        s.library
+    let track = match id.classify() {
+        PlayableId::RadioStation(station) => s
+            .library
             .radio_station(station)
             .await
             .ok()
-            .map(|st| crate::radio::station_track(&st))
-    } else if let Some(episode) = PodcastEpisodeId::from_track_id(id) {
-        s.library
+            .map(|st| crate::radio::station_track(&st)),
+        PlayableId::PodcastEpisode(episode) => s
+            .library
             .podcast_episode(episode)
             .await
             .ok()
-            .map(|e| crate::podcast::episode_track(&e))
-    } else {
-        s.library.get_track(id).await.ok()
+            .map(|e| crate::podcast::episode_track(&e)),
+        PlayableId::LibraryTrack(lib_id) => s.library.get_track(lib_id.track_id()).await.ok(),
+        PlayableId::ConnectMedia(_) | PlayableId::Invalid(_) => None,
     };
     match track {
         Some(t) => RemoteTrack {
@@ -515,6 +700,7 @@ pub(crate) async fn remote_track(s: &Services, id: TrackId) -> RemoteTrack {
             album: t.album_title,
             duration_ms: t.duration_ms,
             via,
+            ephemeral_kind: None,
         },
         None => RemoteTrack {
             id: id.0,
@@ -621,5 +807,89 @@ mod tests {
             "smb://nas/music"
         );
         assert_eq!(strip_credentials("D:\\Music"), "D:\\Music");
+    }
+
+    #[test]
+    fn registry_tracks_explicit_and_inferred_ephemeral_media_kinds() {
+        let registry = RemoteMediaRegistry::default();
+
+        // 显式构造器路径：即使 UID 没有前缀，也保留强类型 EphemeralMediaKind。
+        let explicit_cases = [
+            (
+                RemoteMedia::track_copy(SourceId(1), "a.flac".into(), TrackRef::default()),
+                EphemeralMediaKind::TrackCopy,
+            ),
+            (
+                RemoteMedia::unindexed_vfs(SourceId(1), "b.flac".into(), TrackRef::default()),
+                EphemeralMediaKind::UnindexedVfs,
+            ),
+            (
+                RemoteMedia::dropped_file("/tmp/c.wav".into(), TrackRef::default()),
+                EphemeralMediaKind::DroppedFile,
+            ),
+            (
+                RemoteMedia::dlna_cast("http://127.0.0.1/d.flac".into(), TrackRef::default()),
+                EphemeralMediaKind::DlnaCast,
+            ),
+            (
+                RemoteMedia::connect_peer(
+                    RemoteLocation::Url {
+                        url: "http://127.0.0.1/e.flac".into(),
+                    },
+                    MediaVia::Stream,
+                    TrackRef::default(),
+                ),
+                EphemeralMediaKind::ConnectPeer,
+            ),
+        ];
+
+        for (entry, expected) in explicit_cases {
+            let tid = registry.insert_typed(entry);
+            assert_eq!(registry.kind_for_track(tid), Some(expected));
+            let media_id = ConnectMediaId::from_track_id(tid).unwrap();
+            assert_eq!(registry.kind(media_id), Some(expected));
+            let stored = registry.get_typed(media_id).unwrap();
+            assert_eq!(stored.kind, Some(expected));
+            assert_eq!(stored.effective_kind(), expected);
+        }
+
+        // 旧结构字面量插入路径：按 UID 前缀与位置兼容推断。
+        let legacy_copy = registry.insert(RemoteMedia {
+            location: RemoteLocation::Vfs {
+                source_id: SourceId(2),
+                path: "dup.flac".into(),
+            },
+            via: MediaVia::SameSource,
+            track: TrackRef {
+                uid: "copy:1:2:dup.flac".into(),
+                ..Default::default()
+            },
+        });
+        assert_eq!(
+            registry.kind_for_track(legacy_copy),
+            Some(EphemeralMediaKind::TrackCopy)
+        );
+
+        let legacy_drop = registry.insert(RemoteMedia {
+            location: RemoteLocation::CachedFile {
+                path: "/tmp/no-prefix.wav".into(),
+            },
+            via: MediaVia::Library,
+            track: TrackRef::default(),
+        });
+        assert_eq!(
+            registry.kind_for_track(legacy_drop),
+            Some(EphemeralMediaKind::DroppedFile)
+        );
+
+        // 非 ConnectMedia 的 ID 不应命中临时类别。
+        assert_eq!(registry.kind_for_track(TrackId(1)), None);
+        assert_eq!(
+            registry.kind_for_track(lekis_types::RadioStationId(1).track_id()),
+            None
+        );
+
+        registry.reset();
+        assert_eq!(registry.kind_for_track(legacy_copy), None);
     }
 }

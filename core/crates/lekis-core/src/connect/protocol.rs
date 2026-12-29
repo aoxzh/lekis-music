@@ -16,7 +16,9 @@
 //! 之后： Request{id,req} ⇄ Response{id,...}；被控端主动推 Event{state}
 //! ```
 
-use lekis_types::{LekisError, PlaybackState, RepeatMode, Result, ShuffleMode, SourceKind};
+use lekis_types::{
+    EphemeralMediaKind, LekisError, PlaybackState, RepeatMode, Result, ShuffleMode, SourceKind,
+};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
@@ -367,6 +369,13 @@ pub struct TrackRef {
     pub stream_url: Option<String>,
 }
 
+impl TrackRef {
+    /// 从 `uid` 前缀识别临时媒体类型（若为资料库 / 电台 / 播客则返回 `None`）。
+    pub fn ephemeral_kind(&self) -> Option<EphemeralMediaKind> {
+        EphemeralMediaKind::from_uid_prefix(&self.uid)
+    }
+}
+
 /// 控制端上的一个文件位置。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileRef {
@@ -417,6 +426,9 @@ pub struct RemoteTrack {
     /// 这首歌是怎么解析的（两边都有时用来自哪里）。
     #[serde(default)]
     pub via: Option<MediaVia>,
+    /// 当曲目为临时 / 会话级媒体时携带的显式类别（兼容旧对端默认 `None`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ephemeral_kind: Option<EphemeralMediaKind>,
 }
 
 /// 被控端的播放状态。
@@ -694,5 +706,27 @@ mod tests {
             n += 1;
         }
         assert_eq!(n, 3);
+    }
+
+    #[test]
+    fn remote_track_ephemeral_kind_is_optional_and_backward_compatible() {
+        let legacy_json = r#"{"id":1,"title":"A","artist":"B","duration_ms":1000}"#;
+        let parsed: RemoteTrack = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(parsed.ephemeral_kind, None);
+
+        let typed = RemoteTrack {
+            id: -1,
+            uid: Some("dlna:http://127.0.0.1/x.flac".into()),
+            title: "Cast".into(),
+            artist: "Peer".into(),
+            album: None,
+            duration_ms: 2000,
+            via: Some(MediaVia::Stream),
+            ephemeral_kind: Some(EphemeralMediaKind::DlnaCast),
+        };
+        let raw = serde_json::to_string(&typed).unwrap();
+        assert!(raw.contains("\"ephemeral_kind\":\"dlna_cast\""));
+        let back: RemoteTrack = serde_json::from_str(&raw).unwrap();
+        assert_eq!(back, typed);
     }
 }
