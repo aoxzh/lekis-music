@@ -1102,7 +1102,7 @@ mod tests {
         std::fs::create_dir_all(root.join("a"))?;
         std::fs::write(root.join("a").join("b.flac"), b"test")?;
         let library = Library::open(&root.join("library.sqlite"))?;
-        let source_id = library
+        let raw_source_id = library
             .add_source(SourceConfig {
                 id: None,
                 kind: SourceKind::Local,
@@ -1112,6 +1112,20 @@ mod tests {
                 credential_ref: None,
                 options: Default::default(),
                 enabled: true,
+            })
+            .await?;
+        // Use an isolated SourceId so concurrent unit tests using default
+        // AUTOINCREMENT id=1 cannot overwrite the process-global vfs_access slot.
+        let source_id = SourceId(424_249);
+        library
+            .write(move |c| {
+                use lekis_library::DbResultExt;
+                c.execute(
+                    "UPDATE source SET id = ?1 WHERE id = ?2",
+                    rusqlite::params![source_id.0, raw_source_id.0],
+                )
+                .db()?;
+                Ok(())
             })
             .await?;
         lekis_playback::vfs_access::uninstall(source_id);
