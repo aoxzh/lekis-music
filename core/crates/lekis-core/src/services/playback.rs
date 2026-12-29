@@ -386,6 +386,11 @@ impl PlaybackService {
         if !is_empty {
             self.ensure_not_spatial_member()?;
         }
+        let gen = self
+            .services
+            .smart_shuffle_gen
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            + 1;
         let smart_ids =
             if !is_empty && self.services.engine.snapshot().shuffle == ShuffleMode::Smart {
                 Some(tracks.clone())
@@ -397,9 +402,80 @@ impl PlaybackService {
             start: start as usize,
         })?;
         if let Some(ids) = smart_ids {
-            self.refresh_smart_shuffle_hints_for(ids, true);
+            let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();
+            let _ = self
+                .services
+                .engine
+                .send(EngineCommand::QueryQueueVersion(ver_tx));
+            self.refresh_smart_shuffle_hints_for(ids, true, gen, ver_rx);
         }
         Ok(())
+    }
+
+    /// 在保留既有播放顺序（含随机顺序与播放历史）的前提下直接跳转到队列中的第 `index` 首。
+    pub fn play_queue_index(&self, index: u32) -> Result<()> {
+        self.ensure_not_spatial_member()?;
+        self.services
+            .engine
+            .send(EngineCommand::JumpToQueueIndex(index as usize))
+    }
+
+    /// 原样恢复已保存顺序的队列与游标（用于队列 Undo）：不重新洗牌，且当前曲目未变时保持不断流。
+    pub fn restore_queue(&self, tracks: Vec<TrackId>, start: u32) -> Result<()> {
+        if tracks.is_empty() {
+            return Ok(());
+        }
+        self.ensure_not_spatial_member()?;
+        let gen = self
+            .services
+            .smart_shuffle_gen
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            + 1;
+        let snap = self.services.engine.snapshot();
+        let smart_ids = if snap.shuffle == ShuffleMode::Smart {
+            Some(tracks.clone())
+        } else {
+            None
+        };
+        self.services.engine.send(EngineCommand::RestoreQueue {
+            tracks,
+            start: start as usize,
+            shuffle: None,
+            repeat: None,
+            start_paused: snap.state == PlaybackState::Paused,
+            initial_position_ms: None,
+            preserve_current_if_same: true,
+        })?;
+        if let Some(ids) = smart_ids {
+            let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();
+            let _ = self
+                .services
+                .engine
+                .send(EngineCommand::QueryQueueVersion(ver_tx));
+            self.refresh_smart_shuffle_hints_for(ids, false, gen, ver_rx);
+        }
+        Ok(())
+    }
+
+    /// 原子清空当前曲目之后的全部待播曲目。
+    pub fn queue_clear_upcoming(&self) -> Result<()> {
+        self.services.engine.send(EngineCommand::ClearUpcoming)
+    }
+
+    /// 原子随机打乱当前曲目之后的待播曲目。
+    pub fn queue_shuffle_upcoming(&self) -> Result<()> {
+        self.services.engine.send(EngineCommand::ShuffleUpcoming)
+    }
+
+    /// 按播放顺序下标集合一次性原子移除队列中的多个条目。
+    pub fn queue_remove_indices(&self, indices: Vec<u32>) -> Result<()> {
+        if indices.is_empty() {
+            return Ok(());
+        }
+        let converted = indices.into_iter().map(|i| i as usize).collect();
+        self.services
+            .engine
+            .send(EngineCommand::RemoveQueueIndices(converted))
     }
 
     /// 把一个浏览上下文（整个曲库、专辑、艺人、流派、歌单、收藏）整体放进队列，
@@ -416,6 +492,11 @@ impl PlaybackService {
         let (tracks, start) = queue_from_rows(rows, start_index as usize)
             .ok_or_else(|| LekisError::invalid("nothing playable in this context"))?;
         let len = tracks.len() as u32;
+        let gen = self
+            .services
+            .smart_shuffle_gen
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            + 1;
         let smart_ids = if self.services.engine.snapshot().shuffle == ShuffleMode::Smart {
             Some(tracks.clone())
         } else {
@@ -425,7 +506,12 @@ impl PlaybackService {
             .engine
             .send(EngineCommand::SetQueue { tracks, start })?;
         if let Some(ids) = smart_ids {
-            self.refresh_smart_shuffle_hints_for(ids, true);
+            let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();
+            let _ = self
+                .services
+                .engine
+                .send(EngineCommand::QueryQueueVersion(ver_tx));
+            self.refresh_smart_shuffle_hints_for(ids, true, gen, ver_rx);
         }
         Ok(len)
     }
@@ -603,9 +689,14 @@ impl PlaybackService {
 
     /// 随机模式（切到 `ShuffleMode::Smart` 时自动加载艺人 / 偏好权重进行智能打散）。
     pub fn set_shuffle(&self, mode: ShuffleMode) -> Result<()> {
+        let gen = self
+            .services
+            .smart_shuffle_gen
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            + 1;
         self.services.engine.send(EngineCommand::SetShuffle(mode))?;
         if mode == ShuffleMode::Smart {
-            self.refresh_smart_shuffle_hints();
+            self.refresh_smart_shuffle_hints(gen);
         }
         Ok(())
     }
@@ -680,25 +771,50 @@ impl PlaybackService {
     }
 
     /// 异步收集当前队列曲目的艺人信息与红心/评分偏好，喂给播放引擎做智能随机打散（PLY-09）。
-    fn refresh_smart_shuffle_hints(&self) {
+    fn refresh_smart_shuffle_hints(&self, gen: u64) {
         let snap = self.services.engine.snapshot();
         if snap.queue.is_empty() {
             return;
         }
-        self.refresh_smart_shuffle_hints_for(snap.queue.iter().copied().collect(), true);
+        let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();
+        let _ = self
+            .services
+            .engine
+            .send(EngineCommand::QueryQueueVersion(ver_tx));
+        self.refresh_smart_shuffle_hints_for(
+            snap.queue.iter().copied().collect(),
+            true,
+            gen,
+            ver_rx,
+        );
     }
 
     /// 异步收集指定曲目列表的艺人信息与红心/评分偏好，直接喂给播放引擎做智能随机打散，
-    /// 避免刚发送异步 `SetQueue` 后立即读取旧 `engine.snapshot().queue` 产生的竞态。
+    /// 绑定精确 `expected_queue_version` 与请求代数 `gen`，确保过期的异步查询绝不覆盖新队列。
     /// `rebuild == false` 时仅写入提示缓存，不重排已恢复的队列顺序与游标。
-    fn refresh_smart_shuffle_hints_for(&self, ids: Vec<TrackId>, rebuild: bool) {
+    fn refresh_smart_shuffle_hints_for(
+        &self,
+        ids: Vec<TrackId>,
+        rebuild: bool,
+        gen: u64,
+        version_rx: tokio::sync::oneshot::Receiver<u64>,
+    ) {
         if ids.is_empty() {
             return;
         }
         let s = self.services.clone();
         self.handle.spawn(async move {
+            let Ok(expected_queue_version) = version_rx.await else {
+                return;
+            };
             let mut hints = std::collections::HashMap::with_capacity(ids.len());
             for id in ids {
+                if s.smart_shuffle_gen
+                    .load(std::sync::atomic::Ordering::Acquire)
+                    != gen
+                {
+                    return;
+                }
                 if id.0 <= 0 {
                     continue;
                 }
@@ -727,11 +843,17 @@ impl PlaybackService {
                     );
                 }
             }
+            if s.smart_shuffle_gen
+                .load(std::sync::atomic::Ordering::Acquire)
+                != gen
+            {
+                return;
+            }
             if !hints.is_empty() {
                 let _ = s.engine.send(EngineCommand::SetShuffleHints {
                     hints,
                     rebuild,
-                    expected_queue_version: None,
+                    expected_queue_version: Some(expected_queue_version),
                 });
             }
         });
@@ -913,8 +1035,10 @@ impl PlaybackService {
     /// 队列全部失效时返回 `false`，不会自动开始播放。
     pub async fn restore_playback_state(&self) -> Result<bool> {
         let s = self.services.clone();
+        // 先确保启动期核心播放设置（ReplayGain / DoP / Gapless / Crossfade / EQ）已应用完毕，再恢复队列。
         let (state, auto_play) = self
             .run(async move {
+                s.wait_playback_settings_ready().await;
                 let state = s.library.load_playback_state().await?;
                 let auto_play = s
                     .library
@@ -933,32 +1057,35 @@ impl PlaybackService {
             return Ok(false);
         };
         let engine = &self.services.engine;
+        let gen = self
+            .services
+            .smart_shuffle_gen
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            + 1;
         let smart_ids = if state.shuffle == ShuffleMode::Smart && !state.queue.is_empty() {
             Some(state.queue.clone())
         } else {
             None
         };
-        // 先把音量压到 0 再装队列：RestoreQueue 会原样恢复保存的队列顺序与精确游标而不重新洗牌，
-        // 压低音量保证恢复过程（以及 seek 到保存位置前）不会漏出一小段声音；最后再把用户音量还回去。
-        engine.send(EngineCommand::SetVolume(0.0))?;
+        // 先还原目标音量，再以 `start_paused` / `initial_position_ms` 原子恢复队列：
+        // 解码器会在输出流启动前完成预定位，且 `auto_play == false` 时在推入任何样本前暂停输出流，
+        // 彻底杜绝 0:00 满音量漏声（含独占比特完美模式）。
+        engine.send(EngineCommand::SetVolume(state.volume))?;
         engine.send(EngineCommand::RestoreQueue {
             tracks: state.queue,
             start: state.current_index as usize,
-            shuffle: state.shuffle,
-            repeat: state.repeat,
+            shuffle: Some(state.shuffle),
+            repeat: Some(state.repeat),
+            start_paused: !auto_play,
+            initial_position_ms: (state.position_ms > 0).then_some(state.position_ms),
+            preserve_current_if_same: false,
         })?;
         if let Some(ids) = smart_ids {
             // 仅缓存智能随机提示供后续切歌/重新洗牌使用，绝不重排刚恢复的队列顺序与游标。
-            self.refresh_smart_shuffle_hints_for(ids, false);
+            let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();
+            let _ = engine.send(EngineCommand::QueryQueueVersion(ver_tx));
+            self.refresh_smart_shuffle_hints_for(ids, false, gen, ver_rx);
         }
-        // 引擎按命令顺序处理：未开启启动自动播放时立刻暂停；开启则直接从保存进度续播。
-        if !auto_play {
-            engine.send(EngineCommand::Pause)?;
-        }
-        if state.position_ms > 0 {
-            engine.send(EngineCommand::Seek(state.position_ms))?;
-        }
-        engine.send(EngineCommand::SetVolume(state.volume))?;
         Ok(true)
     }
 
@@ -1511,6 +1638,31 @@ impl LekisCore {
     /// 用一组曲目替换队列，从 `start` 开始播放；空列表表示清空队列并停止播放。
     pub fn play_tracks(&self, tracks: Vec<TrackId>, start: u32) -> Result<()> {
         self.playback().play_tracks(tracks, start)
+    }
+
+    /// 跳转到当前播放顺序中的第 `index` 首（保留既有随机顺序与播放历史）。
+    pub fn play_queue_index(&self, index: u32) -> Result<()> {
+        self.playback().play_queue_index(index)
+    }
+
+    /// 原样恢复队列顺序与游标（当前曲目未变时保持不断流，用于队列 Undo）。
+    pub fn restore_queue(&self, tracks: Vec<TrackId>, start: u32) -> Result<()> {
+        self.playback().restore_queue(tracks, start)
+    }
+
+    /// 原子清空当前曲目之后的全部待播曲目。
+    pub fn queue_clear_upcoming(&self) -> Result<()> {
+        self.playback().queue_clear_upcoming()
+    }
+
+    /// 原子随机打乱当前曲目之后的待播曲目。
+    pub fn queue_shuffle_upcoming(&self) -> Result<()> {
+        self.playback().queue_shuffle_upcoming()
+    }
+
+    /// 按播放顺序下标集合原子移除多个队列条目。
+    pub fn queue_remove_indices(&self, indices: Vec<u32>) -> Result<()> {
+        self.playback().queue_remove_indices(indices)
     }
 
     /// 把一个浏览上下文（整个曲库、专辑、艺人、流派、歌单、收藏）整体放进队列，

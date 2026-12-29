@@ -51,6 +51,11 @@ class _QueueApi implements RustLibApi {
   }
 
   @override
+  void crateApiCorePlaybackPlayQueueIndex({required int index}) {
+    start = index;
+  }
+
+  @override
   void crateApiCorePlaybackPlayTracks({
     required Int64List trackIds,
     required int start,
@@ -153,7 +158,8 @@ void main() {
         await tester.tap(row(1200));
         await tester.pump();
         expect(api.start, 1200);
-        expect(api.played, orderedEquals(original));
+        // Jumps directly via playQueueIndex without re-sending O(N) playTracks.
+        expect(api.played, isNull);
         expect(api.reads.length, reads);
         await tester.pump(const Duration(seconds: 2));
 
@@ -250,17 +256,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('a queue edit during paged playback cancels the stale jump', () async {
-    final actions = container.read(playerActionsProvider);
-    api.gate = Completer<void>();
-    final play = actions.playQueueAt(1200);
-    await Future<void>.delayed(Duration.zero);
-    expect(api.reads, [(0, 500), (500, 500)]);
-    playback.edited();
-    api.gate!.complete();
-    await play;
-    expect(api.played, isNull);
-  });
+  test(
+    'playQueueAt jumps directly via playQueueIndex without O(N) paging',
+    () async {
+      final actions = container.read(playerActionsProvider);
+      await actions.playQueueAt(1200);
+      await Future<void>.delayed(Duration.zero);
+      expect(api.reads, isEmpty);
+      expect(api.start, 1200);
+      expect(api.played, isNull);
+
+      // Out-of-bounds index is ignored cleanly.
+      await actions.playQueueAt(9999);
+      await Future<void>.delayed(Duration.zero);
+      expect(api.start, 1200);
+    },
+  );
 
   testWidgets('Escape clears active queue filter and rows show action menu', (
     tester,

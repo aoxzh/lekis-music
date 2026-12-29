@@ -351,8 +351,8 @@ class _CarModePageState extends ConsumerState<CarModePage> {
           child: InkWell(
             borderRadius: BorderRadius.circular(LekisRadius.lg),
             onTap: () => unawaited(
-              core.playContext(
-                context: PlayContextDto.playlist(playlistId: pl.id),
+              actions.playContext(
+                PlayContextDto.playlist(playlistId: pl.id),
                 startIndex: 0,
               ),
             ),
@@ -405,6 +405,34 @@ class _CarModePageState extends ConsumerState<CarModePage> {
     );
   }
 
+  double _queueRowExtent(BuildContext context, double itemGap) {
+    final textTheme = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.maybeOf(context) ?? TextDirection.ltr;
+
+    double measureLine(TextStyle? style, double fallbackSize) {
+      final effective = style ?? TextStyle(fontSize: fallbackSize, height: 1.3);
+      final painter = TextPainter(
+        text: TextSpan(text: 'Ag中文日本語', style: effective),
+        maxLines: 1,
+        textDirection: direction,
+        textScaler: scaler,
+      )..layout();
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    final titleH = measureLine(textTheme.titleLarge, 22);
+    final artistH = measureLine(textTheme.bodyLarge, 16);
+    final cardHeight = math.max(
+      84.0,
+      (titleH + artistH + LekisSpacing.md * 2 + LekisSpacing.xxs + 8.0)
+          .ceilToDouble(),
+    );
+    return cardHeight + itemGap;
+  }
+
   Widget _buildQueueList(BuildContext context, PlayerActions actions) {
     final colors = context.lekisColors;
     final scheme = Theme.of(context).colorScheme;
@@ -415,9 +443,8 @@ class _CarModePageState extends ConsumerState<CarModePage> {
       ),
     );
     final PagedList<TrackRowDto> queueList = ref.watch(queueListProvider);
-    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     const itemGap = LekisSpacing.sm + LekisSpacing.xxs;
-    final rowExtent = math.max(84.0, 32.0 + 52.0 * textScale) + itemGap;
+    final rowExtent = _queueRowExtent(context, itemGap);
 
     return ListenableBuilder(
       listenable: queueList,

@@ -5522,7 +5522,7 @@ abstract class AppLocalizations {
   /// No description provided for @sourcesSyncNow.
   ///
   /// In en, this message translates to:
-  /// **'Sync Now'**
+  /// **'Sync State'**
   String get sourcesSyncNow;
 
   /// No description provided for @sourcesSyncDone.
@@ -14886,6 +14886,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Lekis · Nocturne Sessions'**
   String get settingsFontScalePreviewSubtitle;
+
+  /// Tooltip clarifying that Sync State synchronizes multi-device playback/favorites metadata rather than rescanning audio files.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync liked tracks, playlists & play history across devices (use Rescan to refresh music files)'**
+  String get sourcesSyncTooltip;
+
+  /// Empty state shown in SourceDetail when the source has been deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'This source is no longer available'**
+  String get sourcesNotFound;
+
+  /// Sync summary on a read-only share when remote changes were pulled and no local outbox ops remain.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only share (upload skipped): pulled {pulled} · applied {applied}'**
+  String syncReportReadOnlyPulled(int pulled, int applied);
+
+  /// Sync summary on a read-only share when remote changes were pulled and local outbox ops remain pending.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only share (upload skipped, {pending} local pending): pulled {pulled} · applied {applied}'**
+  String syncReportReadOnlyPulledPending(int pulled, int applied, int pending);
+
+  /// Sync summary on a read-only share with pending local changes and no remote device logs.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only share: upload skipped ({pending} local pending) · no remote device sync logs found'**
+  String syncReportReadOnlyNoRemoteLogs(int pending);
+
+  /// Sync summary on a read-only share with no pending local changes and no remote device logs.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only share: upload skipped · no remote device sync logs found'**
+  String get syncReportReadOnlyNoRemoteLogsClean;
+
+  /// Sync summary on a read-only share with pending local changes when already caught up with remote devices.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only share: upload skipped ({pending} local pending) · already up to date'**
+  String syncReportReadOnlyUpToDate(int pending);
+
+  /// Sync summary on a read-only share with no pending local changes and already caught up with remote devices.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only share: upload skipped · already up to date'**
+  String get syncReportReadOnlyUpToDateClean;
+
+  /// Sync summary when a share has zero pushed, pulled, applied ops and zero remote devices.
+  ///
+  /// In en, this message translates to:
+  /// **'No remote device sync logs found on this share (use Rescan to refresh music files)'**
+  String get syncReportNoRemoteLogs;
+
+  /// Sync summary when sync succeeded with zero new changes.
+  ///
+  /// In en, this message translates to:
+  /// **'Already up to date (no new changes)'**
+  String get syncReportUpToDate;
 }
 
 class _AppLocalizationsDelegate

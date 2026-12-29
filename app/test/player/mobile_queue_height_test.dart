@@ -361,7 +361,7 @@ void main() {
   );
 
   testWidgets(
-    'mobile queue loads earlier and more tracks beyond 30-track cap',
+    'mobile queue seamlessly auto-pages in both directions without pinned Load buttons',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -379,22 +379,39 @@ void main() {
       await tester.tap(find.text('Open Queue'));
       await tester.pumpAndSettle();
 
-      final loadEarlier = find.byKey(
-        const ValueKey('mobile-queue.load-earlier'),
+      // Issue #25: NO permanently pinned "Load earlier" / "Load more" buttons.
+      expect(
+        find.byKey(const ValueKey('mobile-queue.load-earlier')),
+        findsNothing,
       );
-      final loadMore = find.byKey(const ValueKey('mobile-queue.load-more'));
-      expect(loadEarlier, findsOneWidget);
-      expect(loadMore, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('mobile-queue.load-more')),
+        findsNothing,
+      );
+      expect(find.textContaining('Load more'), findsNothing);
+      expect(find.textContaining('Load earlier'), findsNothing);
 
-      await tester.tap(loadEarlier);
-      await tester.pumpAndSettle();
-      // Queue started at 19 (20 - 1), prepended 19 rows -> now starts at 0.
-      expect(loadEarlier, findsNothing);
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const PageStorageKey<String>('mobile-queue.list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
 
-      await tester.tap(loadMore);
+      // Overscroll upward at the top edge -> seamlessly loads earlier tracks down to 0.
+      await tester.drag(scrollable, const Offset(0, 400));
       await tester.pumpAndSettle();
-      // Queue had 19..48 (30), loaded 30 more (49..78) -> 1 track left (79).
-      expect(find.textContaining('Load more (1)'), findsOneWidget);
+      await tester.fling(scrollable, const Offset(0, 3000), 2500);
+      await tester.pumpAndSettle();
+      expect(find.text('Queue Track 0'), findsOneWidget);
+
+      // Scroll down past the initial 30-track preview -> seamlessly loads through Track 79.
+      for (var step = 0; step < 6; step++) {
+        await tester.drag(scrollable, const Offset(0, -1400));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Queue Track 79'), findsOneWidget);
+      expect(find.textContaining('Load more'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -418,9 +435,9 @@ void main() {
       await tester.tap(find.text('Open Queue'));
       await tester.pumpAndSettle();
 
-      // Header displays the full queue length, not just the 30-track preview window.
+      // Header displays the full queue length without any pinned Load more button.
       expect(find.text('80 tracks'), findsOneWidget);
-      expect(find.textContaining('Load more (50)'), findsOneWidget);
+      expect(find.textContaining('Load more'), findsNothing);
 
       final scrollable = find
           .descendant(
@@ -428,11 +445,18 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
-      // Scroll near the end of the initial 30-track window to trigger auto-loading.
+      // Scroll past the initial 30-track window to trigger seamless auto-loading.
       await tester.drag(scrollable, const Offset(0, -2500));
       await tester.pumpAndSettle();
+      await tester.drag(scrollable, const Offset(0, -1500));
+      await tester.pumpAndSettle();
 
-      expect(find.textContaining('Load more (20)'), findsOneWidget);
+      expect(find.textContaining('Load more'), findsNothing);
+      // Should have scrolled well past track 30.
+      final list = tester.widget<ReorderableListView>(
+        find.byType(ReorderableListView),
+      );
+      expect(list.itemCount, 80);
       expect(tester.takeException(), isNull);
     },
   );
@@ -462,13 +486,10 @@ void main() {
       await tester.tap(find.text('Open Queue'));
       await tester.pumpAndSettle();
 
-      // Starts at 50..79 (full 30-row window) with current Track 79 visible.
+      // Starts at 50..79 (full 30-row window) with current Track 79 visible and zero pinned buttons.
       expect(find.text('Queue Track 79'), findsOneWidget);
-      expect(find.textContaining('Load earlier (50)'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('mobile-queue.load-more')),
-        findsNothing,
-      );
+      expect(find.textContaining('Load earlier'), findsNothing);
+      expect(find.textContaining('Load more'), findsNothing);
 
       final scrollable = find
           .descendant(
@@ -476,30 +497,22 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
-      // Fling upward to the top (ballistic momentum with dragDetails == null)
-      // to auto-load an earlier 30-track chunk.
+      // Fling upward to the top to seamlessly auto-load all earlier tracks down to 0.
       await tester.fling(scrollable, const Offset(0, 3000), 2500);
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('Load earlier (20)'), findsOneWidget);
-
-      // Pull down at pixels == 0 (ClampingScrollPhysics OverscrollNotification)
-      // to auto-load the remaining 20 earlier tracks down to index 0.
-      await tester.drag(scrollable, const Offset(0, 4000));
       await tester.pumpAndSettle();
       await tester.drag(scrollable, const Offset(0, 400));
       await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const ValueKey('mobile-queue.load-earlier')),
-        findsNothing,
+      final list = tester.widget<ReorderableListView>(
+        find.byType(ReorderableListView),
       );
+      expect(list.itemCount, 80);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'continuous downward scrolling seamlessly pages past 30, 60, and 90 tracks in an 879-track queue',
+    'continuous downward scrolling seamlessly pages past 30, 100, and 200 tracks in an 879-track queue',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -518,7 +531,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('879 tracks'), findsOneWidget);
-      expect(find.textContaining('Load more (849)'), findsOneWidget);
+      expect(find.textContaining('Load more'), findsNothing);
 
       final scrollable = find
           .descendant(
@@ -527,15 +540,16 @@ void main() {
           )
           .first;
       // Drag through multiple chunks sequentially; each scroll past the end
-      // auto-loads another 30-track page without capping.
-      for (var step = 0; step < 3; step++) {
+      // auto-loads another 100-track page seamlessly.
+      for (var step = 0; step < 5; step++) {
         await tester.drag(scrollable, const Offset(0, -2400));
         await tester.pumpAndSettle();
       }
-      // Initial 30 + at least 3 auto-loaded chunks = >= 120 tracks loaded.
-      expect(find.textContaining('Load more (849)'), findsNothing);
-      expect(find.textContaining('Load more (819)'), findsNothing);
-      expect(find.textContaining('Load more (789)'), findsNothing);
+      final list = tester.widget<ReorderableListView>(
+        find.byType(ReorderableListView),
+      );
+      expect(list.itemCount, greaterThanOrEqualTo(230));
+      expect(find.textContaining('Load more'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -582,16 +596,24 @@ void main() {
       await tester.tap(find.text('Open Queue'));
       await tester.pumpAndSettle();
 
-      // Load a second page (tracks 30..59) so _appended is non-empty.
-      await tester.tap(find.byKey(const ValueKey('mobile-queue.load-more')));
+      // Scroll down to auto-load tracks 30..79, then scroll back to top.
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const PageStorageKey<String>('mobile-queue.list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.drag(scrollable, const Offset(0, -2000));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Load more (20)'), findsOneWidget);
+      await tester.drag(scrollable, const Offset(0, 2000));
+      await tester.pumpAndSettle();
 
-      // Reorder item 2 -> 0 while _appended is populated: optimistic state must
+      // Reorder item 2 -> 0 while >30 rows are loaded: optimistic state must
       // persist on screen until the core acknowledges the edit.
       final list = tester.widget<ReorderableListView>(
         find.byType(ReorderableListView),
       );
+      expect(list.itemCount, 80);
       list.onReorderItem!(2, 0);
       await tester.pump();
 
@@ -609,7 +631,7 @@ void main() {
   );
 
   testWidgets(
-    'previewStart shift and reload never duplicate rows or shift actualIndex',
+    'previewStart shift preserves overlapping loaded window and maps actualIndex cleanly',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -666,33 +688,44 @@ void main() {
       await tester.tap(find.text('Open Queue'));
       await tester.pumpAndSettle();
 
-      // Append tracks 30..59 while at index 0.
-      await tester.tap(find.byKey(const ValueKey('mobile-queue.load-more')));
+      // Scroll to auto-load full 80-track window while at index 0.
+      final scrollable = find
+          .descendant(
+            of: find.byKey(const PageStorageKey<String>('mobile-queue.list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.drag(scrollable, const Offset(0, -2400));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Load more (20)'), findsOneWidget);
+      expect(
+        tester
+            .widget<ReorderableListView>(find.byType(ReorderableListView))
+            .itemCount,
+        80,
+      );
 
-      // Jump to track 40 (previewStart shifts from 0 -> 39) while keeping the
-      // new preview load suspended: Load more must be disabled while reloading
-      // so stale rows cannot trigger overlapping fetches.
+      // Jump to track 40 (previewStart shifts from 0 -> 39, overlapping [0..80)).
       pendingShift = Completer<List<TrackRowDto>>();
       playback.jumpTo(40, bumpVersion: false);
       await tester.pump();
 
-      final loadMoreDuringReload = tester.widget<TextButton>(
-        find.byKey(const ValueKey('mobile-queue.load-more')),
-      );
-      expect(loadMoreDuringReload.onPressed, isNull);
-
-      // Complete the shifted preview [39..68]: stale _appended [30..59] must
-      // be cleared (no duplicate Track 40, remaining tail is 80 - 69 = 11).
       pendingShift.complete([for (var i = 39; i < 69; i++) _track(i)]);
       await tester.pumpAndSettle();
 
+      // Overlapping shift preserves full 80-row window (no duplicate rows, no collapse!).
+      expect(
+        tester
+            .widget<ReorderableListView>(find.byType(ReorderableListView))
+            .itemCount,
+        80,
+      );
+      // Scroll to / jump to the newly active track 40 and verify tapping Track 41 maps cleanly to index 41.
+      await tester.tap(
+        find.byKey(const ValueKey('queue-view.jump-to-current')),
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Queue Track 40'), findsOneWidget);
-      expect(find.textContaining('Load earlier (39)'), findsOneWidget);
-      expect(find.textContaining('Load more (11)'), findsOneWidget);
 
-      // Tapping Queue Track 41 maps cleanly to actualIndex 41.
       await tester.tap(find.text('Queue Track 41'));
       await tester.pump();
       expect(spyActions.played, [41]);

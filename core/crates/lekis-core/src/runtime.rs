@@ -98,9 +98,24 @@ pub(crate) struct Services {
             std::collections::BTreeMap<String, crate::lyrics_translation::HyMtDownloadProgress>,
         >,
     >,
+    /// 指向自身的弱引用，便于本地目录监听等 `&self` 路径在需要时升级为 `Arc<Services>` 调用侧车回填。
+    pub(crate) self_weak: std::sync::OnceLock<std::sync::Weak<Services>>,
+    /// 单调递增的智能随机提示请求代数，用于淘汰过期的异步 SQLite 查询。
+    pub(crate) smart_shuffle_gen: std::sync::atomic::AtomicU64,
+    /// 启动期核心播放设置（ReplayGain / DoP / Gapless / Crossfade / 倍速 / EQ）就绪信号。
+    pub(crate) playback_settings_ready: tokio::sync::watch::Receiver<bool>,
 }
 
 impl Services {
+    /// 等待启动期核心播放设置加载并应用完成（若已就绪则零等待直接返回）。
+    pub(crate) async fn wait_playback_settings_ready(&self) {
+        let mut rx = self.playback_settings_ready.clone();
+        if *rx.borrow() {
+            return;
+        }
+        let _ = rx.wait_for(|&ready| ready).await;
+    }
+
     pub(crate) fn vfs_get(&self, source_id: SourceId) -> Option<Arc<dyn lekis_vfs::Vfs>> {
         self.vfs.lock().ok()?.get(&source_id).cloned()
     }
@@ -209,6 +224,7 @@ impl Services {
         let events = self.events.clone();
         let library = self.library.clone();
         let scan_cancels = self.scan_cancels.clone();
+        let services_weak = self.self_weak.get().cloned();
         let scanner = Scanner::new(library.clone(), Arc::new(LoftyTagReader));
         let handle = match Handle::try_current() {
             Ok(h) => h,
@@ -303,7 +319,6 @@ impl Services {
                         options,
                     )
                     .await;
-                release_watcher_scan(&scan_cancels, source_id, &cancel);
 
                 match scan_outcome {
                     Ok(result) => {
@@ -317,15 +332,34 @@ impl Services {
                         let stats = result.report;
                         if stats.added > 0 || stats.updated > 0 || stats.removed > 0 {
                             let _ = library.mark_scanned(source_id).await;
-                            events.emit(CoreEvent::ScanFinished {
-                                source_id,
-                                added: stats.added,
-                                updated: stats.updated,
-                                removed: stats.removed,
-                            });
+                            // `scan_with_options` 已发送 `CoreEvent::ScanFinished`，此处不重复发送。
                             events.emit(CoreEvent::LibraryChanged {
                                 scope: LibraryScope::Catalog,
                             });
+                            // 复用本次遍历的目录侧车文件列表，自动补齐新增专辑的 cover.jpg / .lrc / .lekis-meta.json。
+                            if let Some(s) =
+                                services_weak.as_ref().and_then(std::sync::Weak::upgrade)
+                            {
+                                if let Err(e) = crate::sidecars::hydrate_source_after_scan(
+                                    s,
+                                    source_id,
+                                    SourceKind::Local,
+                                    vfs.clone(),
+                                    true,
+                                    fast_mode,
+                                    result.dir_files,
+                                    Some(cancel.clone()),
+                                )
+                                .await
+                                {
+                                    tracing::warn!(
+                                        target: "core::watch",
+                                        %source_id,
+                                        error = %e,
+                                        "local watcher post-scan sidecar hydration failed"
+                                    );
+                                }
+                            }
                             tracing::info!(
                                 target: "core::watch",
                                 %source_id,
@@ -352,6 +386,7 @@ impl Services {
                         );
                     }
                 }
+                release_watcher_scan(&scan_cancels, source_id, &cancel);
             }
         });
         if let Ok(mut map) = self.watchers.lock() {
@@ -638,6 +673,10 @@ pub(crate) fn build_services(
         platform.credentials.clone(),
     ));
 
+    // 记录调用方是否已处于 tokio 运行时内（必须在 `handle.enter()` 之前检测）。
+    let caller_in_tokio = tokio::runtime::Handle::try_current().is_ok();
+    let (settings_ready_tx, settings_ready_rx) = tokio::sync::watch::channel(false);
+
     // 播放引擎和后台任务都要在运行时上下文里创建。
     let _guard = handle.enter();
     let (resolve_tx, resolve_rx) = tokio::sync::mpsc::channel(16);
@@ -672,7 +711,15 @@ pub(crate) fn build_services(
         .with_stream_cache(stream_cache.clone())
         .with_events(events.clone()),
     );
-    handle.spawn(resolver.clone().run(resolve_rx));
+    // 门控 resolver：确保首次解析曲目之前 ReplayGain / 流缓存 / 播放速度等核心播放设置已加载完毕。
+    handle.spawn({
+        let resolver = resolver.clone();
+        let mut ready = settings_ready_rx.clone();
+        async move {
+            let _ = ready.wait_for(|&ok| ok).await;
+            resolver.run(resolve_rx).await;
+        }
+    });
     handle.spawn(resolver.clone().run_cache_invalidator(invalidate_rx));
     handle.spawn(events::forward_playback(engine.subscribe(), events.clone()));
     handle.spawn(events::forward_skipped_tracks(
@@ -729,12 +776,18 @@ pub(crate) fn build_services(
         eq_overridden: std::sync::atomic::AtomicBool::new(false),
         hymt_server: Arc::new(lekis_enrich::HyMtServerManager::new()),
         hymt_downloads: Arc::default(),
+        self_weak: std::sync::OnceLock::new(),
+        smart_shuffle_gen: std::sync::atomic::AtomicU64::new(0),
+        playback_settings_ready: settings_ready_rx,
     });
+    let _ = services.self_weak.set(Arc::downgrade(&services));
 
-    // 启动时：让播放相关设置生效，并给文件系统源预先登记 VFS（不发网络请求）。
-    {
+    // 启动期核心播放设置加载：若调用方不在 tokio 上下文中（如生产 `LekisCore::new`）则同步加载完毕
+    // 再返回；若在异步运行时内（如测试 / FRB 异步初始化）则立即派发并通过 `playback_settings_ready`
+    // 严格门控首次曲目解析与 `restore_playback_state`，消除设置竞态。
+    let load_core_settings = {
         let s = services.clone();
-        handle.spawn(async move {
+        async move {
             for key in [
                 settings::GAPLESS,
                 settings::AUTO_SKIP_UNPLAYABLE,
@@ -776,6 +829,20 @@ pub(crate) fn build_services(
             if !s.eq_overridden.load(std::sync::atomic::Ordering::Acquire) {
                 let _ = crate::services::playback::apply_eq_for_device_inner(&s, None).await;
             }
+            let _ = settings_ready_tx.send(true);
+        }
+    };
+    drop(_guard);
+    if !caller_in_tokio {
+        handle.block_on(load_core_settings);
+    } else {
+        handle.spawn(load_core_settings);
+    }
+
+    // 其余低优先级启动维护任务仍在后台运行，不阻塞首帧。
+    {
+        let s = services.clone();
+        handle.spawn(async move {
             // 上报设置 / 凭据 / 待补报队列在后台读入，不阻塞启动。
             s.scrobble.load().await;
             match s.library.list_sources().await {

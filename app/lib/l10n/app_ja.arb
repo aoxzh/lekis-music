@@ -903,7 +903,7 @@
   "sourcesScanAll": "すべてのソースをスキャン",
   "sourcesNoEnabledSources": "有効なソースがありません",
   "sourcesScanAllStarted": "{count} 件のソースをスキャンしています",
-  "sourcesSyncNow": "今すぐ同期",
+  "sourcesSyncNow": "状態を同期",
   "sourcesSyncDone": "同期完了：プッシュ {pushed}、プル {pulled}、適用 {applied}",
   "sourcesScanStarted": "スキャンを開始しました",
   "sourcesDetailKind": "種類",
@@ -2458,5 +2458,15 @@
   "settingsFontScaleHint": "システム設定に対してアプリ全体の文字を 70%〜200% に拡大・縮小します",
   "settingsFontScaleReset": "100% に戻す",
   "settingsFontScalePreviewTitle": "海面に映る月光",
-  "settingsFontScalePreviewSubtitle": "Lekis · 夜航セレクション"
+  "settingsFontScalePreviewSubtitle": "Lekis · 夜航セレクション",
+  "sourcesSyncTooltip": "お気に入り・プレイリスト・再生履歴をデバイス間で同期（音楽ファイルの更新は「再スキャン」を使用）",
+  "sourcesNotFound": "このソースは利用できません",
+  "syncReportReadOnlyPulled": "読み取り専用共有（送信スキップ）：受信 {pulled} 件 · 適用 {applied} 件",
+  "syncReportReadOnlyPulledPending": "読み取り専用共有（送信スキップ・未送信 {pending} 件）：受信 {pulled} 件 · 適用 {applied} 件",
+  "syncReportReadOnlyNoRemoteLogs": "読み取り専用共有：送信スキップ（未送信 {pending} 件）・他デバイスの同期ログが見つかりません",
+  "syncReportReadOnlyNoRemoteLogsClean": "読み取り専用共有：送信スキップ・他デバイスの同期ログが見つかりません",
+  "syncReportReadOnlyUpToDate": "読み取り専用共有：送信スキップ（未送信 {pending} 件）・最新です",
+  "syncReportReadOnlyUpToDateClean": "読み取り専用共有：送信スキップ・最新です",
+  "syncReportNoRemoteLogs": "この共有に他デバイスの同期ログがありません（音楽ファイルの更新は「再スキャン」を使用してください）",
+  "syncReportUpToDate": "最新です（新しい変更はありません）"
 }

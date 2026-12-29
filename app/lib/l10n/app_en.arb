@@ -1492,7 +1492,7 @@
       }
     }
   },
-  "sourcesSyncNow": "Sync Now",
+  "sourcesSyncNow": "Sync State",
   "sourcesSyncDone": "Sync complete: pushed {pushed}, pulled {pulled}, applied {applied}",
   "@sourcesSyncDone": {
     "placeholders": {
@@ -5821,5 +5821,74 @@
   "settingsFontScalePreviewSubtitle": "Lekis · Nocturne Sessions",
   "@settingsFontScalePreviewSubtitle": {
     "description": "Sample artist and album line displayed in the live font size preview card."
+  },
+  "sourcesSyncTooltip": "Sync liked tracks, playlists & play history across devices (use Rescan to refresh music files)",
+  "@sourcesSyncTooltip": {
+    "description": "Tooltip clarifying that Sync State synchronizes multi-device playback/favorites metadata rather than rescanning audio files."
+  },
+  "sourcesNotFound": "This source is no longer available",
+  "@sourcesNotFound": {
+    "description": "Empty state shown in SourceDetail when the source has been deleted."
+  },
+  "syncReportReadOnlyPulled": "Read-only share (upload skipped): pulled {pulled} · applied {applied}",
+  "@syncReportReadOnlyPulled": {
+    "description": "Sync summary on a read-only share when remote changes were pulled and no local outbox ops remain.",
+    "placeholders": {
+      "pulled": {
+        "type": "int"
+      },
+      "applied": {
+        "type": "int"
+      }
+    }
+  },
+  "syncReportReadOnlyPulledPending": "Read-only share (upload skipped, {pending} local pending): pulled {pulled} · applied {applied}",
+  "@syncReportReadOnlyPulledPending": {
+    "description": "Sync summary on a read-only share when remote changes were pulled and local outbox ops remain pending.",
+    "placeholders": {
+      "pulled": {
+        "type": "int"
+      },
+      "applied": {
+        "type": "int"
+      },
+      "pending": {
+        "type": "int"
+      }
+    }
+  },
+  "syncReportReadOnlyNoRemoteLogs": "Read-only share: upload skipped ({pending} local pending) · no remote device sync logs found",
+  "@syncReportReadOnlyNoRemoteLogs": {
+    "description": "Sync summary on a read-only share with pending local changes and no remote device logs.",
+    "placeholders": {
+      "pending": {
+        "type": "int"
+      }
+    }
+  },
+  "syncReportReadOnlyNoRemoteLogsClean": "Read-only share: upload skipped · no remote device sync logs found",
+  "@syncReportReadOnlyNoRemoteLogsClean": {
+    "description": "Sync summary on a read-only share with no pending local changes and no remote device logs."
+  },
+  "syncReportReadOnlyUpToDate": "Read-only share: upload skipped ({pending} local pending) · already up to date",
+  "@syncReportReadOnlyUpToDate": {
+    "description": "Sync summary on a read-only share with pending local changes when already caught up with remote devices.",
+    "placeholders": {
+      "pending": {
+        "type": "int"
+      }
+    }
+  },
+  "syncReportReadOnlyUpToDateClean": "Read-only share: upload skipped · already up to date",
+  "@syncReportReadOnlyUpToDateClean": {
+    "description": "Sync summary on a read-only share with no pending local changes and already caught up with remote devices."
+  },
+  "syncReportNoRemoteLogs": "No remote device sync logs found on this share (use Rescan to refresh music files)",
+  "@syncReportNoRemoteLogs": {
+    "description": "Sync summary when a share has zero pushed, pulled, applied ops and zero remote devices."
+  },
+  "syncReportUpToDate": "Already up to date (no new changes)",
+  "@syncReportUpToDate": {
+    "description": "Sync summary when sync succeeded with zero new changes."
   }
 }

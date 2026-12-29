@@ -8,8 +8,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../bridge/core_api.dart' as core;
 import '../../../bridge/dto.dart';
+import '../../../l10n/app_l10n.dart';
 import '../../../rust/api/error.dart';
 import '../../../theme/theme.dart';
+import '../../sync/sync_providers.dart';
 import '../common.dart';
 import '../source_draft.dart';
 import '../source_kind_info.dart';
@@ -39,13 +41,61 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
 
   @override
   Widget build(BuildContext context) {
-    final source = ref.watch(
-      sourcesProvider.select(
-        (s) => s.value?.where((e) => e.id == widget.sourceId).firstOrNull,
-      ),
-    );
+    final sourcesAsync = ref.watch(sourcesProvider);
+    final source = sourcesAsync.value
+        ?.where((e) => e.id == widget.sourceId)
+        .firstOrNull;
     if (source == null) {
-      return const Center(child: CircularProgressIndicator());
+      if (sourcesAsync.isLoading && !sourcesAsync.hasValue) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (sourcesAsync.hasError && !sourcesAsync.hasValue) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(LekisSpacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  describeCoreError(sourcesAsync.error!),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: context.lekisColors.danger),
+                ),
+                const SizedBox(height: LekisSpacing.md),
+                TextButton(
+                  key: const ValueKey('source-detail.retry'),
+                  onPressed: () => ref.invalidate(sourcesProvider),
+                  child: Text(SourcesStrings.retry),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(LekisSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.folder_off_outlined,
+                size: 36,
+                color: context.lekisColors.onSurfaceVariant,
+              ),
+              const SizedBox(height: LekisSpacing.md),
+              Text(
+                context.l10n.arb.sourcesNotFound,
+                key: const ValueKey('source-detail.not-found'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: context.lekisColors.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      );
     }
     final runtime =
         ref.watch(sourceRuntimeProvider.select((m) => m[widget.sourceId])) ??
@@ -53,6 +103,11 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
     final history = ref.watch(
       sourceScanHistoryProvider.select((h) => h.value?[widget.sourceId]),
     );
+    final syncState = ref.watch(syncControllerProvider).value;
+    final syncBusy =
+        _syncing ||
+        (syncState?.busy ?? false) ||
+        syncState?.status == SyncStateDto.syncing;
     final theme = Theme.of(context);
     final colors = context.lekisColors;
     final error = runtime.lastError;
@@ -61,7 +116,7 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
     final credentialSaved =
         credentialRef.isNotEmpty &&
         core.hasCredential(credentialRef: credentialRef);
-    final busy = _testing || _deleting || _syncing;
+    final busy = _testing || _deleting || syncBusy;
     // 测试连接、凭据、备用地址只属于网络音源（NAS、媒体服务器）。
     final network = source.kind.isNetwork;
     final remoteFs = network && source.kind.isFilesystem;
@@ -216,18 +271,21 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
                   label: Text(SourcesStrings.rescan),
                 ),
                 if (source.kind.isFilesystem)
-                  OutlinedButton.icon(
-                    key: const ValueKey('source-sync-now'),
-                    onPressed: busy ? null : () => _sync(context),
-                    icon: _syncing
-                        ? const SizedBox.square(
-                            dimension: LekisSpacing.lg,
-                            child: CircularProgressIndicator(
-                              strokeWidth: LekisSpacing.xxs,
-                            ),
-                          )
-                        : const Icon(Icons.sync),
-                    label: Text(SourcesStrings.syncNow),
+                  Tooltip(
+                    message: context.l10n.arb.sourcesSyncTooltip,
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('source-sync-now'),
+                      onPressed: busy ? null : () => _sync(context),
+                      icon: syncBusy
+                          ? const SizedBox.square(
+                              dimension: LekisSpacing.lg,
+                              child: CircularProgressIndicator(
+                                strokeWidth: LekisSpacing.xxs,
+                              ),
+                            )
+                          : const Icon(Icons.sync),
+                      label: Text(SourcesStrings.syncNow),
+                    ),
                   ),
                 TextButton.icon(
                   style: LekisButtonStyles.destructiveText(context),
@@ -424,16 +482,11 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
     if (_syncing) return;
     setState(() => _syncing = true);
     try {
-      final r = await ref.read(sourceActionsProvider).syncNow(widget.sourceId);
-      if (context.mounted) {
-        showFeatureSnack(
-          context,
-          SourcesStrings.syncDone(
-            r.pushed.toInt(),
-            r.pulled.toInt(),
-            r.applied.toInt(),
-          ),
-        );
+      final report = await ref
+          .read(syncControllerProvider.notifier)
+          .syncSource(widget.sourceId, rethrowError: true);
+      if (context.mounted && report != null) {
+        showFeatureSnack(context, formatSyncReport(report));
       }
     } catch (e) {
       if (context.mounted) showFeatureSnack(context, describeCoreError(e));

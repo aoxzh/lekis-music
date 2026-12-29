@@ -1045,7 +1045,7 @@
   "sourcesSharesHint": "填好主機和帳號（或開啟訪客）後，點「列出共用」直接選，不用手打",
   "sourcesShowPassword": "顯示密碼",
   "sourcesSyncDone": "同步完成：推送 {pushed}，拉取 {pulled}，套用 {applied}",
-  "sourcesSyncNow": "立即同步",
+  "sourcesSyncNow": "同步狀態",
   "sourcesTestAndSave": "連線並儲存",
   "sourcesTestConnection": "測試連線",
   "sourcesTestSuccess": "連線成功",
@@ -2458,5 +2458,15 @@
   "settingsFontScaleHint": "在系統字級基礎上按 70% 至 200% 縮放介面文字",
   "settingsFontScaleReset": "重設 100%",
   "settingsFontScalePreviewTitle": "海面上的月光",
-  "settingsFontScalePreviewSubtitle": "月兔 · 夜航精選"
+  "settingsFontScalePreviewSubtitle": "月兔 · 夜航精選",
+  "sourcesSyncTooltip": "跨裝置同步最愛、播放清單與播放紀錄（重新整理音樂檔案請使用「重新掃描」）",
+  "sourcesNotFound": "此音源已不存在",
+  "syncReportReadOnlyPulled": "唯讀共用（已略過上傳）：拉取 {pulled} 條 · 套用 {applied} 項變更",
+  "syncReportReadOnlyPulledPending": "唯讀共用（已略過上傳，本機 {pending} 筆待同步）：拉取 {pulled} 條 · 套用 {applied} 項變更",
+  "syncReportReadOnlyNoRemoteLogs": "唯讀共用：無法上傳（本機 {pending} 筆待同步）· 共用資料夾中尚無其他裝置的同步日誌",
+  "syncReportReadOnlyNoRemoteLogsClean": "唯讀共用：已略過上傳 · 共用資料夾中尚無其他裝置的同步日誌",
+  "syncReportReadOnlyUpToDate": "唯讀共用：已略過上傳（本機 {pending} 筆待同步）· 已是最新",
+  "syncReportReadOnlyUpToDateClean": "唯讀共用：已略過上傳 · 已是最新",
+  "syncReportNoRemoteLogs": "此共用中尚無其他裝置的同步日誌（重新整理音樂檔案請點擊「重新掃描」）",
+  "syncReportUpToDate": "已是最新（無新變更）"
 }

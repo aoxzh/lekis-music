@@ -2912,7 +2912,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get sourcesSyncNow => '立即同步';
+  String get sourcesSyncNow => '同步状态';
 
   @override
   String sourcesSyncDone(int pushed, int pulled, int applied) {
@@ -8260,6 +8260,45 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsFontScalePreviewSubtitle => '月兔 · 夜航精选';
+
+  @override
+  String get sourcesSyncTooltip => '跨设备同步喜欢、歌单与播放记录（刷新音乐文件请使用「重新扫描」）';
+
+  @override
+  String get sourcesNotFound => '该音源已不存在';
+
+  @override
+  String syncReportReadOnlyPulled(int pulled, int applied) {
+    return '只读共享（已跳过上传）：拉取 $pulled 条 · 应用 $applied 项变更';
+  }
+
+  @override
+  String syncReportReadOnlyPulledPending(int pulled, int applied, int pending) {
+    return '只读共享（已跳过上传，本机 $pending 条待同步）：拉取 $pulled 条 · 应用 $applied 项变更';
+  }
+
+  @override
+  String syncReportReadOnlyNoRemoteLogs(int pending) {
+    return '只读共享：无法上传（本机 $pending 条待同步）· 共享目录中暂无其他设备的同步日志';
+  }
+
+  @override
+  String get syncReportReadOnlyNoRemoteLogsClean =>
+      '只读共享：已跳过上传 · 共享目录中暂无其他设备的同步日志';
+
+  @override
+  String syncReportReadOnlyUpToDate(int pending) {
+    return '只读共享：已跳过上传（本机 $pending 条待同步）· 已是最新';
+  }
+
+  @override
+  String get syncReportReadOnlyUpToDateClean => '只读共享：已跳过上传 · 已是最新';
+
+  @override
+  String get syncReportNoRemoteLogs => '此共享中暂无其他设备的同步日志（刷新音乐文件请点击「重新扫描」）';
+
+  @override
+  String get syncReportUpToDate => '已是最新（无新变更）';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -11171,7 +11210,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get sourcesSyncNow => '立即同步';
+  String get sourcesSyncNow => '同步狀態';
 
   @override
   String sourcesSyncDone(int pushed, int pulled, int applied) {
@@ -16522,4 +16561,43 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get settingsFontScalePreviewSubtitle => '月兔 · 夜航精選';
+
+  @override
+  String get sourcesSyncTooltip => '跨裝置同步最愛、播放清單與播放紀錄（重新整理音樂檔案請使用「重新掃描」）';
+
+  @override
+  String get sourcesNotFound => '此音源已不存在';
+
+  @override
+  String syncReportReadOnlyPulled(int pulled, int applied) {
+    return '唯讀共用（已略過上傳）：拉取 $pulled 條 · 套用 $applied 項變更';
+  }
+
+  @override
+  String syncReportReadOnlyPulledPending(int pulled, int applied, int pending) {
+    return '唯讀共用（已略過上傳，本機 $pending 筆待同步）：拉取 $pulled 條 · 套用 $applied 項變更';
+  }
+
+  @override
+  String syncReportReadOnlyNoRemoteLogs(int pending) {
+    return '唯讀共用：無法上傳（本機 $pending 筆待同步）· 共用資料夾中尚無其他裝置的同步日誌';
+  }
+
+  @override
+  String get syncReportReadOnlyNoRemoteLogsClean =>
+      '唯讀共用：已略過上傳 · 共用資料夾中尚無其他裝置的同步日誌';
+
+  @override
+  String syncReportReadOnlyUpToDate(int pending) {
+    return '唯讀共用：已略過上傳（本機 $pending 筆待同步）· 已是最新';
+  }
+
+  @override
+  String get syncReportReadOnlyUpToDateClean => '唯讀共用：已略過上傳 · 已是最新';
+
+  @override
+  String get syncReportNoRemoteLogs => '此共用中尚無其他裝置的同步日誌（重新整理音樂檔案請點擊「重新掃描」）';
+
+  @override
+  String get syncReportUpToDate => '已是最新（無新變更）';
 }

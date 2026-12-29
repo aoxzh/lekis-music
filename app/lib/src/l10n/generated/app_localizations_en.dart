@@ -3007,7 +3007,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get sourcesSyncNow => 'Sync Now';
+  String get sourcesSyncNow => 'Sync State';
 
   @override
   String sourcesSyncDone(int pushed, int pulled, int applied) {
@@ -8706,4 +8706,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsFontScalePreviewSubtitle => 'Lekis · Nocturne Sessions';
+
+  @override
+  String get sourcesSyncTooltip =>
+      'Sync liked tracks, playlists & play history across devices (use Rescan to refresh music files)';
+
+  @override
+  String get sourcesNotFound => 'This source is no longer available';
+
+  @override
+  String syncReportReadOnlyPulled(int pulled, int applied) {
+    return 'Read-only share (upload skipped): pulled $pulled · applied $applied';
+  }
+
+  @override
+  String syncReportReadOnlyPulledPending(int pulled, int applied, int pending) {
+    return 'Read-only share (upload skipped, $pending local pending): pulled $pulled · applied $applied';
+  }
+
+  @override
+  String syncReportReadOnlyNoRemoteLogs(int pending) {
+    return 'Read-only share: upload skipped ($pending local pending) · no remote device sync logs found';
+  }
+
+  @override
+  String get syncReportReadOnlyNoRemoteLogsClean =>
+      'Read-only share: upload skipped · no remote device sync logs found';
+
+  @override
+  String syncReportReadOnlyUpToDate(int pending) {
+    return 'Read-only share: upload skipped ($pending local pending) · already up to date';
+  }
+
+  @override
+  String get syncReportReadOnlyUpToDateClean =>
+      'Read-only share: upload skipped · already up to date';
+
+  @override
+  String get syncReportNoRemoteLogs =>
+      'No remote device sync logs found on this share (use Rescan to refresh music files)';
+
+  @override
+  String get syncReportUpToDate => 'Already up to date (no new changes)';
 }

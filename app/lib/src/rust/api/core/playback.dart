@@ -136,6 +136,28 @@ void playTracks({required Int64List trackIds, required int start}) => RustLib
     .api
     .crateApiCorePlaybackPlayTracks(trackIds: trackIds, start: start);
 
+/// 在保留既有播放顺序（含随机顺序与播放历史）的前提下直接跳转到队列中的第 `index` 首。
+void playQueueIndex({required int index}) =>
+    RustLib.instance.api.crateApiCorePlaybackPlayQueueIndex(index: index);
+
+/// 原样恢复队列顺序与游标（用于队列 Undo）：不重新洗牌，当前曲目未变时保持不断流。
+void restoreQueue({required Int64List trackIds, required int start}) => RustLib
+    .instance
+    .api
+    .crateApiCorePlaybackRestoreQueue(trackIds: trackIds, start: start);
+
+/// 原子清空当前曲目之后的全部待播曲目。
+void queueClearUpcoming() =>
+    RustLib.instance.api.crateApiCorePlaybackQueueClearUpcoming();
+
+/// 原子随机打乱当前曲目之后的待播曲目。
+void queueShuffleUpcoming() =>
+    RustLib.instance.api.crateApiCorePlaybackQueueShuffleUpcoming();
+
+/// 按播放顺序下标集合原子批量移除多个队列条目。
+void queueRemoveIndices({required List<int> indices}) => RustLib.instance.api
+    .crateApiCorePlaybackQueueRemoveIndices(indices: indices);
+
 /// 把整个浏览上下文放进队列，从列表第 `start_index` 行开始播放。返回队列长度。
 Future<int> playContext({
   required PlayContextDto context,

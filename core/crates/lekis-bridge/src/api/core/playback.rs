@@ -196,6 +196,37 @@ pub fn play_tracks(track_ids: Vec<i64>, start: u32) -> Result<(), CoreError> {
     Ok(core().playback().play_tracks(ids, start)?)
 }
 
+/// 在保留既有播放顺序（含随机顺序与播放历史）的前提下直接跳转到队列中的第 `index` 首。
+#[frb(sync)]
+pub fn play_queue_index(index: u32) -> Result<(), CoreError> {
+    Ok(core().playback().play_queue_index(index)?)
+}
+
+/// 原样恢复队列顺序与游标（用于队列 Undo）：不重新洗牌，当前曲目未变时保持不断流。
+#[frb(sync)]
+pub fn restore_queue(track_ids: Vec<i64>, start: u32) -> Result<(), CoreError> {
+    let ids = track_ids.into_iter().map(lekis_types::TrackId).collect();
+    Ok(core().playback().restore_queue(ids, start)?)
+}
+
+/// 原子清空当前曲目之后的全部待播曲目。
+#[frb(sync)]
+pub fn queue_clear_upcoming() -> Result<(), CoreError> {
+    Ok(core().playback().queue_clear_upcoming()?)
+}
+
+/// 原子随机打乱当前曲目之后的待播曲目。
+#[frb(sync)]
+pub fn queue_shuffle_upcoming() -> Result<(), CoreError> {
+    Ok(core().playback().queue_shuffle_upcoming()?)
+}
+
+/// 按播放顺序下标集合原子批量移除多个队列条目。
+#[frb(sync)]
+pub fn queue_remove_indices(indices: Vec<u32>) -> Result<(), CoreError> {
+    Ok(core().playback().queue_remove_indices(indices)?)
+}
+
 /// 把整个浏览上下文放进队列，从列表第 `start_index` 行开始播放。返回队列长度。
 pub async fn play_context(context: PlayContextDto, start_index: u32) -> Result<u32, CoreError> {
     Ok(core()

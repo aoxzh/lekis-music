@@ -81,21 +81,12 @@ extension _QueuePanelActions on _QueuePanelState {
         .captureQueueSnapshot();
     if (!context.mounted) return;
 
-    var failed = 0;
     try {
-      for (var i = length - 1; i > current; i--) {
-        try {
-          core.queueRemove(index: i);
-        } catch (_) {
-          failed++;
-        }
-      }
+      core.queueClearUpcoming();
       if (context.mounted) {
         _showQueueUndoSnack(
           context,
-          failed == 0
-              ? context.l10n.arb.playerUpcomingTracksCleared
-              : context.l10n.arb.playerClearedWithFailures(failed),
+          context.l10n.arb.playerUpcomingTracksCleared,
           snapshot,
         );
       }
@@ -165,28 +156,14 @@ extension _QueuePanelActions on _QueuePanelState {
     }
     final count = length - current - 1;
 
-    final random = math.Random();
-    var failed = 0;
     try {
-      for (var i = current + 1; i < length; i++) {
-        final j = i + random.nextInt(length - i);
-        if (j == i) continue;
-        try {
-          core.queueMove(from: j, to: i);
-        } catch (_) {
-          failed++;
-        }
-      }
+      core.queueShuffleUpcoming();
       if (context.mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text(
-                failed == 0
-                    ? context.l10n.arb.playerShuffledTracks(count)
-                    : context.l10n.arb.playerShuffledWithFailures(failed),
-              ),
+              content: Text(context.l10n.arb.playerShuffledTracks(count)),
             ),
           );
       }
@@ -341,25 +318,27 @@ extension _QueuePanelActions on _QueuePanelState {
           )
         : null;
 
-    duplicates.sort((a, b) => b.compareTo(a));
-    var removed = 0;
-    var failed = 0;
-    for (final index in duplicates) {
-      try {
-        core.queueRemove(index: index);
-        removed++;
-      } catch (_) {
-        failed++;
+    try {
+      core.queueRemoveIndices(indices: duplicates);
+      if (context.mounted) {
+        _showQueueUndoSnack(
+          context,
+          context.l10n.arb.playerRemovedDuplicateEntries(duplicates.length),
+          snapshot,
+        );
       }
-    }
-    if (context.mounted) {
-      _showQueueUndoSnack(
-        context,
-        failed == 0
-            ? context.l10n.arb.playerRemovedDuplicateEntries(removed)
-            : context.l10n.arb.playerRemovedFailed(removed, failed),
-        snapshot,
-      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                context.l10n.arb.playerRemovedFailed(0, duplicates.length),
+              ),
+            ),
+          );
+      }
     }
   }
 

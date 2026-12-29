@@ -56,35 +56,23 @@ class _QueueListState extends ConsumerState<QueueList>
   bool _initialScrollDone = false;
   Timer? _settleFallback;
 
-  /// Base preview slice resolved from [queuePreviewProvider], paired with the
-  /// [queueVersion] and [queuePreviewStart] it belongs to so stale rows kept
-  /// visible via `skipLoadingOnReload: true` never mix with a shifted window.
-  List<TrackRowDto>? _baseData;
-  int _baseVersion = -1;
-  int _baseStart = 0;
-
-  /// Extra bidirectional pages loaded around [_baseData] so mobile users can
-  /// browse the entire queue beyond 30 tracks seamlessly.
-  List<TrackRowDto> _prepended = const [];
-  List<TrackRowDto> _appended = const [];
-
-  /// Memoized `[..._prepended, ..._baseData, ..._appended]` list so unrelated
-  /// rebuilds (e.g. optimistic drag-reorder or loading indicators) keep
-  /// `identical(_combined, _source)` intact.
-  List<TrackRowDto> _combined = const [];
+  /// Contiguous loaded queue window `[_windowStart .. _windowStart + len)`
+  /// seeded from [queuePreviewProvider] and expanded seamlessly in both
+  /// directions on scroll without pinned Load earlier / Load more buttons.
+  List<TrackRowDto>? _windowRows;
+  int _windowStart = 0;
+  int _windowVersion = -1;
+  List<TrackRowDto>? _lastBaseData;
+  int _lastBaseStart = -1;
   int _pageGeneration = 0;
   bool _loadingEarlier = false;
   bool _loadingMore = false;
+  bool _refillingWindow = false;
+  bool _autoFillScheduled = false;
+  int _autoFillFailedVersion = -1;
 
-  static const int _pageChunk = queuePreviewPageSize;
+  static const int _pageChunk = 100;
   static const double _estimatedRowExtent = 68.0;
-
-  void _rebuildCombined() {
-    final base = _baseData ?? const <TrackRowDto>[];
-    _combined = (_prepended.isEmpty && _appended.isEmpty)
-        ? base
-        : [..._prepended, ...base, ..._appended];
-  }
 
   @override
   void initState() {
@@ -119,12 +107,23 @@ class _QueueListState extends ConsumerState<QueueList>
     final playback = ref.read(playbackProvider);
     final current = playback.queueIndex;
     if (current == null) return;
-    final activeStart = (_baseStart - _prepended.length).clamp(
-      0,
-      playback.queueLength,
-    );
-    final localCurrent = current - activeStart;
-    if (localCurrent < 0 || localCurrent >= _combined.length) return;
+    final rows = _windowRows;
+    if (rows == null || rows.isEmpty) return;
+    final localCurrent = current - _windowStart;
+    if (localCurrent < 0 || localCurrent >= rows.length) {
+      // Current track is outside the loaded window: re-anchor via provider.
+      setState(() {
+        _windowRows = null;
+        _lastBaseData = null;
+        _pageGeneration++;
+        _loadingEarlier = false;
+        _loadingMore = false;
+        _refillingWindow = false;
+        _initialScrollDone = false;
+      });
+      ref.invalidate(queuePreviewProvider);
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
       final target =
@@ -143,33 +142,178 @@ class _QueueListState extends ConsumerState<QueueList>
     });
   }
 
-  Future<void> _loadEarlier(
-    int currentStart,
-    int version,
-    int baseStart,
-    int generation,
-  ) async {
-    if (_loadingEarlier || currentStart <= 0) return;
+  /// Merges a freshly resolved [queuePreviewProvider] window into our
+  /// contiguous loaded range so track advance, removal, or drag-reorder never
+  /// collapses an expanded queue back to 30 rows.
+  void _syncPreviewWindow({
+    required List<TrackRowDto> data,
+    required int previewStart,
+    required int version,
+    required int queueLength,
+    required bool isReloading,
+  }) {
+    if (_windowRows == null) {
+      _windowRows = data;
+      _windowStart = previewStart;
+      _windowVersion = version;
+      _lastBaseData = data;
+      _lastBaseStart = previewStart;
+      return;
+    }
+    if (isReloading) return;
+    if (identical(data, _lastBaseData) &&
+        _windowVersion == version &&
+        _lastBaseStart == previewStart) {
+      return;
+    }
+
+    final existing = _windowRows!;
+    final existingStart = _windowStart;
+    final existingEnd = existingStart + existing.length;
+    final previewEnd = previewStart + data.length;
+
+    if (_windowVersion == version) {
+      // Same queue version (e.g. playback advanced track N -> N+1): preserve
+      // the full loaded window if it overlaps/touches the new preview slice.
+      _lastBaseData = data;
+      _lastBaseStart = previewStart;
+      final overlapsOrTouches =
+          previewStart <= existingEnd && previewEnd >= existingStart;
+      if (!overlapsOrTouches) {
+        _windowRows = data;
+        _windowStart = previewStart;
+        _pageGeneration++;
+        _loadingEarlier = false;
+        _loadingMore = false;
+        _refillingWindow = false;
+        return;
+      }
+      final needPrefix = previewStart < existingStart
+          ? data.sublist(
+              0,
+              (existingStart - previewStart).clamp(0, data.length),
+            )
+          : const <TrackRowDto>[];
+      final needSuffix = previewEnd > existingEnd
+          ? data.sublist(
+              (existingEnd - previewStart).clamp(0, data.length),
+              data.length,
+            )
+          : const <TrackRowDto>[];
+      if (needPrefix.isNotEmpty || needSuffix.isNotEmpty) {
+        _windowRows = [...needPrefix, ...existing, ...needSuffix];
+        _windowStart = needPrefix.isNotEmpty ? previewStart : existingStart;
+      }
+      return;
+    }
+
+    // Queue version changed (remove, reorder, add, or new queue).
+    _lastBaseData = data;
+    _lastBaseStart = previewStart;
+    final hadExpanded =
+        (existingStart < previewStart || existingEnd > previewEnd) &&
+        queueLength > data.length;
+    _pageGeneration++;
+    _loadingEarlier = false;
+    _loadingMore = false;
+    if (!hadExpanded) {
+      _windowRows = data;
+      _windowStart = previewStart;
+      _windowVersion = version;
+      _refillingWindow = false;
+      return;
+    }
+
+    // Keep the user's expanded range intact across edits by re-hydrating the
+    // surrounding prefix/suffix for the new queue version without collapsing
+    // scroll back to 30 rows.
+    final targetStart = existingStart.clamp(0, previewStart);
+    final targetEnd = existingEnd.clamp(previewEnd, queueLength);
+    final gen = _pageGeneration;
+    _refillingWindow = true;
+    unawaited(
+      _refillExpandedWindow(
+        targetStart: targetStart,
+        targetEnd: targetEnd,
+        baseStart: previewStart,
+        baseData: data,
+        version: version,
+        generation: gen,
+      ),
+    );
+  }
+
+  Future<List<TrackRowDto>> _fetchQueueRange(int offset, int count) async {
+    final result = <TrackRowDto>[];
+    var cursor = offset;
+    var remaining = count;
+    while (remaining > 0) {
+      final step = remaining > 500 ? 500 : remaining;
+      final page = await core.queueItems(offset: cursor, limit: step);
+      if (page.isEmpty) break;
+      result.addAll(page);
+      cursor += page.length;
+      remaining -= page.length;
+      if (page.length < step) break;
+    }
+    return result;
+  }
+
+  Future<void> _refillExpandedWindow({
+    required int targetStart,
+    required int targetEnd,
+    required int baseStart,
+    required List<TrackRowDto> baseData,
+    required int version,
+    required int generation,
+  }) async {
+    try {
+      final prefixCount = (baseStart - targetStart).clamp(0, baseStart);
+      final baseEnd = baseStart + baseData.length;
+      final suffixCount = (targetEnd - baseEnd).clamp(0, targetEnd);
+      final prefix = prefixCount > 0
+          ? await _fetchQueueRange(targetStart, prefixCount)
+          : const <TrackRowDto>[];
+      final suffix = suffixCount > 0
+          ? await _fetchQueueRange(baseEnd, suffixCount)
+          : const <TrackRowDto>[];
+      if (!mounted || generation != _pageGeneration) return;
+      if (ref.read(playbackProvider).queueVersion != version) return;
+      setState(() {
+        _windowStart = baseStart - prefix.length;
+        _windowRows = [...prefix, ...baseData, ...suffix];
+        _windowVersion = version;
+        _refillingWindow = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _pageGeneration) return;
+      setState(() {
+        _windowStart = baseStart;
+        _windowRows = baseData;
+        _windowVersion = version;
+        _refillingWindow = false;
+      });
+    }
+  }
+
+  Future<void> _loadEarlier(int version, int generation) async {
+    final currentStart = _windowStart;
+    if (_loadingEarlier || _refillingWindow || currentStart <= 0) return;
     setState(() => _loadingEarlier = true);
     final fetchStart = (currentStart - _pageChunk).clamp(0, currentStart);
     final count = currentStart - fetchStart;
     try {
       final rows = await core.queueItems(offset: fetchStart, limit: count);
       if (!mounted || generation != _pageGeneration) return;
-      final latest = ref.read(playbackProvider);
-      if (latest.queueVersion != version ||
-          queuePreviewStart(latest.queueLength, latest.queueIndex) !=
-              baseStart) {
-        return;
-      }
-      if (rows.isEmpty) return;
+      if (ref.read(playbackProvider).queueVersion != version) return;
+      if (_windowStart != currentStart || rows.isEmpty) return;
       final prevMaxExtent = _scroll.hasClients
           ? _scroll.position.maxScrollExtent
           : 0.0;
       final prevPixels = _scroll.hasClients ? _scroll.position.pixels : 0.0;
       setState(() {
-        _prepended = [...rows, ..._prepended];
-        _rebuildCombined();
+        _windowRows = [...rows, ...?_windowRows];
+        _windowStart = (_windowStart - rows.length).clamp(0, currentStart);
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_scroll.hasClients) return;
@@ -189,37 +333,60 @@ class _QueueListState extends ConsumerState<QueueList>
     }
   }
 
-  Future<void> _loadMore(
-    int nextOffset,
-    int queueLength,
-    int version,
-    int baseStart,
-    int generation,
-  ) async {
-    if (_loadingMore || nextOffset >= queueLength) return;
+  Future<void> _loadMore(int queueLength, int version, int generation) async {
+    final nextOffset = _windowStart + (_windowRows?.length ?? 0);
+    if (_loadingMore || _refillingWindow || nextOffset >= queueLength) return;
     setState(() => _loadingMore = true);
     final limit = (queueLength - nextOffset).clamp(1, _pageChunk);
     try {
       final rows = await core.queueItems(offset: nextOffset, limit: limit);
       if (!mounted || generation != _pageGeneration) return;
-      final latest = ref.read(playbackProvider);
-      if (latest.queueVersion != version ||
-          queuePreviewStart(latest.queueLength, latest.queueIndex) !=
-              baseStart) {
+      if (ref.read(playbackProvider).queueVersion != version) return;
+      final liveEnd = _windowStart + (_windowRows?.length ?? 0);
+      if (liveEnd != nextOffset) return;
+      if (rows.isEmpty) {
+        _autoFillFailedVersion = version;
         return;
       }
-      if (rows.isEmpty) return;
       setState(() {
-        _appended = [..._appended, ...rows];
-        _rebuildCombined();
+        _windowRows = [...?_windowRows, ...rows];
       });
     } catch (_) {
+      _autoFillFailedVersion = version;
       // Keep the existing window interactive on transient load errors.
     } finally {
       if (mounted && generation == _pageGeneration) {
         setState(() => _loadingMore = false);
       }
     }
+  }
+
+  void _scheduleAutoFillIfViewportShort({
+    required bool hasMore,
+    required int queueLength,
+    required int version,
+    required int generation,
+  }) {
+    if (!hasMore ||
+        _loadingMore ||
+        _refillingWindow ||
+        _autoFillScheduled ||
+        _autoFillFailedVersion == version) {
+      return;
+    }
+    _autoFillScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _autoFillScheduled = false;
+      if (!mounted ||
+          generation != _pageGeneration ||
+          !_scroll.hasClients ||
+          _autoFillFailedVersion == version) {
+        return;
+      }
+      if (_scroll.position.maxScrollExtent <= 0) {
+        unawaited(_loadMore(queueLength, version, generation));
+      }
+    });
   }
 
   void _scheduleInitialScrollToCurrent(int? localCurrent, int itemCount) {
@@ -351,42 +518,39 @@ class _QueueListState extends ConsumerState<QueueList>
         ),
       ),
       error: (e, _) => Center(
-        child: Text(
-          l10n.arb.playerFailedToLoadQueue,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.arb.playerFailedToLoadQueue,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: LekisSpacing.sm),
+            TextButton(
+              key: const ValueKey('mobile-queue.retry'),
+              onPressed: () => ref.invalidate(queuePreviewProvider),
+              child: Text(l10n.arb.actionRetry),
+            ),
+          ],
         ),
       ),
       data: (data) {
-        final initialized = _baseData != null;
-        if (!initialized ||
-            (!rows.isLoading &&
-                (!identical(data, _baseData) ||
-                    _baseVersion != playback.version ||
-                    _baseStart != previewStart))) {
-          final windowShifted =
-              !initialized ||
-              _baseVersion != playback.version ||
-              _baseStart != previewStart;
-          if (windowShifted) {
-            _prepended = const [];
-            _appended = const [];
-            _pageGeneration++;
-            _loadingEarlier = false;
-            _loadingMore = false;
-          }
-          _baseData = data;
-          _baseVersion = playback.version;
-          _baseStart = previewStart;
-          _rebuildCombined();
-        }
-        final activeVersion = _baseVersion;
-        final start = (_baseStart - _prepended.length).clamp(
-          0,
-          playback.queueLength,
+        _syncPreviewWindow(
+          data: data,
+          previewStart: previewStart,
+          version: playback.version,
+          queueLength: playback.queueLength,
+          isReloading: rows.isLoading,
         );
-        final items = _present(_combined, start, activeVersion);
+        final activeVersion = _windowVersion;
+        final start = _windowStart.clamp(0, playback.queueLength);
+        final items = _present(
+          _windowRows ?? const <TrackRowDto>[],
+          start,
+          activeVersion,
+        );
         final shownVersion = _shownVersion;
         final shownStart = _shownStart;
         if (items.isEmpty) {
@@ -742,104 +906,74 @@ class _QueueListState extends ConsumerState<QueueList>
             );
           },
         );
-        if (!hasEarlier && !hasMore) return list;
         final generation = _pageGeneration;
-        final baseStart = _baseStart;
-        final scrollable = NotificationListener<ScrollNotification>(
-          onNotification: (notification) {
-            if (rows.isLoading) return false;
-            final metrics = notification.metrics;
-            if (metrics.axis != Axis.vertical) return false;
-            if (notification is ScrollUpdateNotification) {
-              if (metrics.maxScrollExtent <= 0) return false;
-              if (hasMore && !_loadingMore && metrics.extentAfter < 240) {
-                unawaited(
-                  _loadMore(
-                    loadedEnd,
-                    playback.queueLength,
-                    activeVersion,
-                    baseStart,
-                    generation,
-                  ),
-                );
-              } else if (hasEarlier &&
-                  !_loadingEarlier &&
-                  metrics.pixels <= 80 &&
-                  (notification.scrollDelta ?? 0) < 0) {
-                unawaited(
-                  _loadEarlier(start, activeVersion, baseStart, generation),
-                );
-              }
-            } else if (notification is OverscrollNotification) {
-              if (hasEarlier &&
-                  !_loadingEarlier &&
-                  notification.overscroll < 0) {
-                unawaited(
-                  _loadEarlier(start, activeVersion, baseStart, generation),
-                );
-              } else if (hasMore &&
-                  !_loadingMore &&
-                  notification.overscroll > 0) {
-                unawaited(
-                  _loadMore(
-                    loadedEnd,
-                    playback.queueLength,
-                    activeVersion,
-                    baseStart,
-                    generation,
-                  ),
-                );
-              }
-            }
-            return false;
-          },
-          child: list,
+        _scheduleAutoFillIfViewportShort(
+          hasMore: hasMore,
+          queueLength: playback.queueLength,
+          version: activeVersion,
+          generation: generation,
         );
+        final scrollable = Scrollbar(
+          controller: _scroll,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (rows.isLoading || _refillingWindow) return false;
+              final metrics = notification.metrics;
+              if (metrics.axis != Axis.vertical) return false;
+              if (notification is ScrollUpdateNotification) {
+                if (hasMore && !_loadingMore && metrics.extentAfter < 600) {
+                  unawaited(
+                    _loadMore(playback.queueLength, activeVersion, generation),
+                  );
+                } else if (hasEarlier &&
+                    !_loadingEarlier &&
+                    metrics.pixels <= 300 &&
+                    (notification.scrollDelta ?? 0) < 0) {
+                  unawaited(_loadEarlier(activeVersion, generation));
+                }
+              } else if (notification is OverscrollNotification) {
+                if (hasEarlier &&
+                    !_loadingEarlier &&
+                    notification.overscroll < 0) {
+                  unawaited(_loadEarlier(activeVersion, generation));
+                } else if (hasMore &&
+                    !_loadingMore &&
+                    notification.overscroll > 0) {
+                  unawaited(
+                    _loadMore(playback.queueLength, activeVersion, generation),
+                  );
+                }
+              } else if (notification is ScrollEndNotification) {
+                if (hasEarlier && !_loadingEarlier && metrics.pixels <= 16) {
+                  unawaited(_loadEarlier(activeVersion, generation));
+                } else if (hasMore &&
+                    !_loadingMore &&
+                    metrics.extentAfter < 240) {
+                  unawaited(
+                    _loadMore(playback.queueLength, activeVersion, generation),
+                  );
+                }
+              }
+              return false;
+            },
+            child: list,
+          ),
+        );
+        if (!_loadingEarlier && !_loadingMore && !_refillingWindow) {
+          return scrollable;
+        }
         return Column(
           children: [
-            if (hasEarlier)
-              TextButton.icon(
-                key: const ValueKey('mobile-queue.load-earlier'),
-                onPressed: (_loadingEarlier || rows.isLoading)
-                    ? null
-                    : () => _loadEarlier(
-                        start,
-                        activeVersion,
-                        baseStart,
-                        generation,
-                      ),
-                icon: _loadingEarlier
-                    ? const SizedBox.square(
-                        dimension: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.expand_less_rounded, size: 18),
-                label: Text(
-                  '${l10n.pick('加载更早', 'Load earlier', zhTw: '載入更早', ja: '前を読み込む')} ($start)',
-                ),
+            if (_loadingEarlier)
+              const LinearProgressIndicator(
+                key: ValueKey('mobile-queue.loading-earlier'),
+                minHeight: 2,
               ),
             Expanded(child: scrollable),
-            if (hasMore)
-              TextButton.icon(
-                key: const ValueKey('mobile-queue.load-more'),
-                onPressed: (_loadingMore || rows.isLoading)
-                    ? null
-                    : () => _loadMore(
-                        loadedEnd,
-                        playback.queueLength,
-                        activeVersion,
-                        baseStart,
-                        generation,
-                      ),
-                icon: _loadingMore
-                    ? const SizedBox.square(
-                        dimension: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.expand_more_rounded, size: 18),
-                label: Text(
-                  '${l10n.pick('加载更多', 'Load more', zhTw: '載入更多', ja: 'さらに読み込む')} (${playback.queueLength - loadedEnd})',
-                ),
+            if (_loadingMore || _refillingWindow)
+              const LinearProgressIndicator(
+                key: ValueKey('mobile-queue.loading-more'),
+                minHeight: 2,
               ),
           ],
         );

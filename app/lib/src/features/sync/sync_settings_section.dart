@@ -508,11 +508,7 @@ class _HttpSyncSection extends ConsumerWidget {
                       if (report != null) {
                         showFeatureSnack(
                           context,
-                          SyncStrings.report(
-                            report.pushed.toInt(),
-                            report.pulled.toInt(),
-                            report.applied.toInt(),
-                          ),
+                          formatSyncReport(report, isHttp: true),
                         );
                       }
                     },
@@ -584,14 +580,7 @@ class _SyncStatusSection extends ConsumerWidget {
                         .syncNow();
                     if (!context.mounted) return;
                     if (report != null) {
-                      showFeatureSnack(
-                        context,
-                        SyncStrings.report(
-                          report.pushed.toInt(),
-                          report.pulled.toInt(),
-                          report.applied.toInt(),
-                        ),
-                      );
+                      showFeatureSnack(context, formatSyncReport(report));
                     }
                   },
             icon: isSyncing

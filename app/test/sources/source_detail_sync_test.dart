@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
-import 'package:lekis/src/features/sources/strings.dart';
 import 'package:lekis/src/features/sources/widgets/source_detail.dart';
+import 'package:lekis/src/features/sync/sync_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,25 +19,39 @@ class _FakeSources extends SourcesNotifier {
   Future<List<SourceConfigDto>> build() async => items;
 }
 
-class _SpySourceActions extends SourceActions {
-  _SpySourceActions(super.ref, this.syncCompleter);
+class _SpySyncGateway implements SyncGateway {
+  _SpySyncGateway(this.syncCompleter);
 
   final Completer<SyncReportDto> syncCompleter;
+  final Map<String, String> settings = {};
   int syncCalls = 0;
+  int? lastSourceId;
 
   @override
-  Future<SyncReportDto> syncNow(int id) {
+  Future<String?> getSetting(String key) async => settings[key];
+
+  @override
+  Future<void> setSetting(String key, String value) async =>
+      settings[key] = value;
+
+  @override
+  Future<SyncReportDto> syncNow(int sourceId) {
     syncCalls++;
+    lastSourceId = sourceId;
     return syncCompleter.future;
   }
+
+  @override
+  Future<SyncReportDto> syncHttp(String baseUrl, String? token) =>
+      syncCompleter.future;
 }
 
 void main() {
   testWidgets(
-    'SourceDetail Sync Now disables button, shows progress, and prevents duplicate calls',
+    'SourceDetail Sync State disables button, shows progress, syncs via syncControllerProvider, and prevents duplicate calls',
     (tester) async {
       final completer = Completer<SyncReportDto>();
-      late _SpySourceActions spy;
+      final spy = _SpySyncGateway(completer);
       const source = SourceConfigDto(
         id: 12,
         kind: SourceKindDto.webDav,
@@ -48,16 +62,19 @@ void main() {
         enabled: true,
       );
 
+      final container = ProviderContainer(
+        overrides: [
+          coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+          sourcesProvider.overrideWith(() => _FakeSources(const [source])),
+          sourceScanHistoryProvider.overrideWith((_) async => const {}),
+          syncGatewayProvider.overrideWithValue(spy),
+        ],
+      );
+      addTearDown(container.dispose);
+
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            coreEventSourceProvider.overrideWithValue(const Stream.empty()),
-            sourcesProvider.overrideWith(() => _FakeSources(const [source])),
-            sourceScanHistoryProvider.overrideWith((_) async => const {}),
-            sourceActionsProvider.overrideWith(
-              (ref) => spy = _SpySourceActions(ref, completer),
-            ),
-          ],
+        UncontrolledProviderScope(
+          container: container,
           child: LekisLocale(
             locale: const Locale('en'),
             child: MaterialApp(
@@ -81,6 +98,7 @@ void main() {
       await tester.pump();
 
       expect(spy.syncCalls, 1);
+      expect(spy.lastSourceId, 12);
       expect(tester.widget<ButtonStyleButton>(buttonFinder).onPressed, isNull);
       expect(
         find.descendant(
@@ -95,21 +113,28 @@ void main() {
       await tester.pump();
       expect(spy.syncCalls, 1);
 
-      // Finish sync -> shows completion snackbar and re-enables the button.
-      completer.complete(
-        SyncReportDto(
-          pushed: BigInt.zero,
-          pulled: BigInt.from(4),
-          applied: BigInt.from(2),
-        ),
+      // Finish sync -> updates syncControllerProvider state, shows snackbar, re-enables button.
+      final report = SyncReportDto(
+        pushed: BigInt.zero,
+        pulled: BigInt.from(4),
+        applied: BigInt.from(2),
+        pushSkippedReadOnly: false,
+        pendingOutbox: BigInt.zero,
+        remoteDevices: 1,
       );
+      completer.complete(report);
       await tester.pumpAndSettle();
 
       expect(
         tester.widget<ButtonStyleButton>(buttonFinder).onPressed,
         isNotNull,
       );
-      expect(find.text(SourcesStrings.syncDone(0, 4, 2)), findsOneWidget);
+      expect(find.text(formatSyncReport(report)), findsOneWidget);
+      expect(container.read(syncControllerProvider).value?.lastReport, report);
+      expect(
+        container.read(syncControllerProvider).value?.lastSummary,
+        isNotNull,
+      );
     },
   );
 }
