@@ -94,13 +94,23 @@ fn split_timezone(time_with_tz: &str) -> Option<(&str, i64)> {
         };
         let tz = &time_with_tz[pos + 1..];
         let (off_h, off_m): (i64, i64) = if let Some((h, m)) = tz.split_once(':') {
-            if h.len() != 2 || m.len() != 2 {
+            if h.len() != 2
+                || m.len() != 2
+                || !h.bytes().all(|b| b.is_ascii_digit())
+                || !m.bytes().all(|b| b.is_ascii_digit())
+            {
                 return None;
             }
             (h.parse().ok()?, m.parse().ok()?)
         } else if tz.len() == 4 {
+            if !tz.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
             (tz[..2].parse().ok()?, tz[2..].parse().ok()?)
         } else if tz.len() == 2 {
+            if !tz.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
             (tz.parse().ok()?, 0)
         } else {
             return None;
@@ -186,6 +196,10 @@ mod tests {
         );
         assert_eq!(parse_iso8601_ms("2024-05-01T12:34:56+25:00"), None);
         assert_eq!(parse_iso8601_ms("2024-05-01T12:34:56+08:99"), None);
+        // Non-ASCII multi-byte UTF-8 timezone suffixes must return None cleanly without slicing panics.
+        assert_eq!(parse_iso8601_ms("2024-05-01T12:34:56+1中"), None);
+        assert_eq!(parse_iso8601_ms("2024-05-01T12:34:56+😀"), None);
+        assert_eq!(parse_iso8601_ms("2024-05-01T12:34:56+08:-5"), None);
     }
 
     #[test]

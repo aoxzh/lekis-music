@@ -20,16 +20,25 @@ import 'package:lekis/src/widgets/adaptive_panel.dart' show SheetGrabber;
 import 'package:material_ui/material_ui.dart';
 
 class _QueueItemsApi implements RustLibApi {
-  _QueueItemsApi(this.total);
+  _QueueItemsApi(this.total, {this.gate});
   final int total;
+  Completer<void>? gate;
+  int calls = 0;
 
   @override
   Future<List<TrackRowDto>> crateApiCorePlaybackQueueItems({
     required int offset,
     required int limit,
-  }) async => [
-    for (var i = offset; i < (offset + limit).clamp(0, total); i++) _track(i),
-  ];
+  }) async {
+    calls++;
+    final pending = gate;
+    if (pending != null && !pending.isCompleted) {
+      await pending.future;
+    }
+    return [
+      for (var i = offset; i < (offset + limit).clamp(0, total); i++) _track(i),
+    ];
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -729,6 +738,133 @@ void main() {
       await tester.tap(find.text('Queue Track 41'));
       await tester.pump();
       expect(spyActions.played, [41]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'auto-paging preserves ScrollableState identity and unexpanded/non-overlapping version shifts avoid O(N) refill',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+
+      final gate = Completer<void>();
+      final api = _QueueItemsApi(10000, gate: gate);
+      RustLib.initMock(api: api);
+      addTearDown(RustLib.dispose);
+
+      late _TestPlayback playback;
+      final container = ProviderContainer(
+        overrides: [
+          playbackProvider.overrideWith(
+            () => playback = _TestPlayback(
+              const PlaybackUiState(
+                state: PlaybackStateDto.playing,
+                trackId: 1,
+                queueLength: 10000,
+                queueIndex: 0,
+              ),
+            ),
+          ),
+          queuePreviewProvider.overrideWith((ref) async {
+            ref.watch(playbackProvider.select((s) => s.queueVersion));
+            final idx = ref.watch(playbackProvider.select((s) => s.queueIndex));
+            final len = ref.watch(
+              playbackProvider.select((s) => s.queueLength),
+            );
+            final start = queuePreviewStart(len, idx);
+            return [
+              for (var i = 0; i < (len - start).clamp(0, 30); i++)
+                _track(start + i),
+            ];
+          }),
+          queueHistoryProvider.overrideWith((ref) async => const []),
+          autoplayEnabledProvider.overrideWith(_TestAutoplay.new),
+          playerActionsProvider.overrideWith((ref) => _NoopActions(ref)),
+          trackArtworkProvider.overrideWith((ref, id) async => null),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(host(container));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Queue'));
+      await tester.pumpAndSettle();
+
+      // 1. Unexpanded track advances with bumpVersion: true must NOT trigger queueItems refill.
+      playback.jumpTo(1, bumpVersion: true);
+      await tester.pumpAndSettle();
+      playback.jumpTo(2, bumpVersion: true);
+      await tester.pumpAndSettle();
+      expect(api.calls, 0);
+
+      // 2. Non-overlapping jump to the far end of a 10,000-track queue must NOT refill 10k rows.
+      playback.jumpTo(9990, bumpVersion: true);
+      await tester.pumpAndSettle();
+      expect(api.calls, 0);
+
+      // Jump back to 0 and verify ScrollableState stays mounted (same instance) across loading state flip.
+      playback.jumpTo(0, bumpVersion: true);
+      await tester.pumpAndSettle();
+
+      final scrollableFinder = find
+          .descendant(
+            of: find.byKey(const PageStorageKey<String>('mobile-queue.list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final stateBefore = tester.state<ScrollableState>(scrollableFinder);
+
+      await tester.drag(scrollableFinder, const Offset(0, -1800));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('mobile-queue.loading-more')),
+        findsOneWidget,
+      );
+      final stateDuring = tester.state<ScrollableState>(scrollableFinder);
+      expect(identical(stateBefore, stateDuring), isTrue);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      final stateAfter = tester.state<ScrollableState>(scrollableFinder);
+      expect(identical(stateBefore, stateAfter), isTrue);
+      expect(
+        tester
+            .widget<ReorderableListView>(find.byType(ReorderableListView))
+            .itemCount,
+        greaterThan(30),
+      );
+
+      // 3. Intermediate rebuild while an expanded refill is in flight must not cancel/restart it.
+      final refillGate = Completer<void>();
+      api.gate = refillGate;
+      final callsBeforeRefill = api.calls;
+      playback.jumpTo(3, bumpVersion: true);
+      await tester.pump();
+      await tester.pump();
+      final callsDuringRefill = api.calls;
+      expect(callsDuringRefill, greaterThan(callsBeforeRefill));
+
+      // Trigger an unrelated playback rebuild (e.g. Playing -> Paused) while refill is awaiting.
+      playback.state = playback.state.copyWith(state: PlaybackStateDto.paused);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        api.calls,
+        callsDuringRefill,
+        reason: 'intermediate rebuild must not restart in-flight refill',
+      );
+
+      refillGate.complete();
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ReorderableListView>(find.byType(ReorderableListView))
+            .itemCount,
+        greaterThan(30),
+      );
       expect(tester.takeException(), isNull);
     },
   );

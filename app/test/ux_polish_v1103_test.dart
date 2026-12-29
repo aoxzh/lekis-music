@@ -40,6 +40,7 @@ import 'package:lekis/src/features/settings/settings_providers.dart';
 import 'package:lekis/src/features/settings/shortcuts_editor_dialog.dart';
 import 'package:lekis/src/features/settings/usb_bit_perfect_providers.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
+import 'package:lekis/src/features/sync/sync_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
 import 'package:lekis/src/rust/api/artwork_search.dart';
@@ -51,6 +52,30 @@ import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'connect/fake_connect_gateway.dart';
+
+class _FakeUxSyncGateway implements SyncGateway {
+  _FakeUxSyncGateway({required this.applied});
+  final int applied;
+
+  @override
+  Future<String?> getSetting(String key) async => null;
+
+  @override
+  Future<void> setSetting(String key, String value) async {}
+
+  @override
+  Future<SyncReportDto> syncNow(int sourceId) async => SyncReportDto(
+    pushed: BigInt.zero,
+    pulled: BigInt.from(applied),
+    applied: BigInt.from(applied),
+    pushSkippedReadOnly: false,
+    pendingOutbox: BigInt.zero,
+    remoteDevices: 1,
+  );
+
+  @override
+  Future<SyncReportDto> syncHttp(String baseUrl, String? token) => syncNow(0);
+}
 
 class _MutablePlayback extends PlaybackController {
   _MutablePlayback(this._initial);
@@ -877,7 +902,7 @@ void main() {
       container.read(sleepTimerProvider.notifier).cancel();
     });
 
-    test('lovedOverridesProvider and ratingOverridesProvider prune settled entries on userState event and roll back ratings per track', () async {
+    test('lovedOverridesProvider and ratingOverridesProvider survive userState events, prune on catalog/sync, and roll back ratings per track', () async {
       final mockApi = _MockUxApi();
       RustLib.initMock(api: mockApi);
       addTearDown(RustLib.dispose);
@@ -885,14 +910,17 @@ void main() {
       final events = StreamController<CoreEventDto>.broadcast();
       addTearDown(events.close);
 
+      final fakeSync = _FakeUxSyncGateway(applied: 1);
       final container = ProviderContainer(
-        overrides: [coreEventSourceProvider.overrideWithValue(events.stream)],
+        overrides: [
+          coreEventSourceProvider.overrideWithValue(events.stream),
+          syncGatewayProvider.overrideWithValue(fakeSync),
+        ],
       );
       addTearDown(container.dispose);
-      // Keep providers actively listened to (as widgets do) so Riverpod 3
-      // delivers stream events instead of pausing unsubscribed listeners.
       container.listen(lovedOverridesProvider, (_, _) {});
       container.listen(ratingOverridesProvider, (_, _) {});
+      await container.read(syncControllerProvider.future);
 
       // Settle track 1 loved, keep track 2 loved in-flight.
       final track2Flight = Completer<void>();
@@ -908,10 +936,18 @@ void main() {
 
       expect(container.read(lovedOverridesProvider), {1: true, 2: true});
 
-      // External Sync pull emits LibraryChanged(userState): settled track 1
-      // is pruned while in-flight track 2 stays intact.
+      // Production core.setLoved emits LibraryChanged(userState): overrides MUST
+      // remain intact so Player Bar / All Songs / Queue do not snap back to stale state!
       events.add(
         const CoreEventDto_LibraryChanged(scope: LibraryScopeDto.userState),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(lovedOverridesProvider), {1: true, 2: true});
+
+      // Catalog reload prunes settled track 1 while keeping in-flight track 2 intact.
+      events.add(
+        const CoreEventDto_LibraryChanged(scope: LibraryScopeDto.catalog),
       );
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
@@ -919,11 +955,8 @@ void main() {
 
       track2Flight.complete();
       await inFlightLoved;
-      events.add(
-        const CoreEventDto_LibraryChanged(scope: LibraryScopeDto.userState),
-      );
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
+      // External sync with report.applied > 0 prunes settled overrides.
+      await container.read(syncControllerProvider.notifier).syncSource(1);
       expect(container.read(lovedOverridesProvider), isEmpty);
 
       // Concurrent ratings: track 10 fails while track 11 succeeds -> track 11 must survive!
@@ -947,9 +980,17 @@ void main() {
       // Per-track rollback removed only track 10, preserving track 11!
       expect(container.read(ratingOverridesProvider), {11: 5});
 
-      // userState event prunes settled track 11.
+      // userState from setRating keeps track 11's optimistic rating intact.
       events.add(
         const CoreEventDto_LibraryChanged(scope: LibraryScopeDto.userState),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(ratingOverridesProvider), {11: 5});
+
+      // Catalog reload prunes settled track 11.
+      events.add(
+        const CoreEventDto_LibraryChanged(scope: LibraryScopeDto.catalog),
       );
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);

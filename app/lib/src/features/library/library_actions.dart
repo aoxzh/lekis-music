@@ -31,16 +31,20 @@ class LovedOverridesController extends Notifier<Map<int, bool>> {
     if (_hasCoreEventSource(ref)) {
       ref.listen<AsyncValue<CoreEventDto>>(coreEventsProvider, (_, next) {
         final event = next.value;
+        // Do NOT prune on `userState`: `core.setLoved` itself emits `userState`,
+        // while views like Player Bar / Songs / Queue deliberately keep stale
+        // `initialLoved` until a catalog refresh or external sync applies updates.
         if (event is CoreEventDto_LibraryChanged &&
-            event.scope == LibraryScopeDto.userState) {
-          _pruneSettled();
+            event.scope == LibraryScopeDto.catalog) {
+          pruneSettled();
         }
       });
     }
     return const {};
   }
 
-  void _pruneSettled() {
+  /// Drops settled overrides while preserving any in-flight mutations.
+  void pruneSettled() {
     if (state.isEmpty) return;
     final next = <int, bool>{
       for (final entry in state.entries)
@@ -98,16 +102,19 @@ class RatingOverridesController extends Notifier<Map<int, int?>> {
     if (_hasCoreEventSource(ref)) {
       ref.listen<AsyncValue<CoreEventDto>>(coreEventsProvider, (_, next) {
         final event = next.value;
+        // Do NOT prune on `userState`: `core.setRating` itself emits `userState`,
+        // while views keep cached `track.rating` until a catalog reload or sync.
         if (event is CoreEventDto_LibraryChanged &&
-            event.scope == LibraryScopeDto.userState) {
-          _pruneSettled();
+            event.scope == LibraryScopeDto.catalog) {
+          pruneSettled();
         }
       });
     }
     return const {};
   }
 
-  void _pruneSettled() {
+  /// Drops settled overrides while preserving any in-flight mutations.
+  void pruneSettled() {
     if (state.isEmpty) return;
     final next = <int, int?>{
       for (final entry in state.entries)

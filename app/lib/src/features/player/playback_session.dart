@@ -61,9 +61,13 @@ class PlaybackSessionController with WidgetsBindingObserver {
   }
 
   /// 冷启动后恢复上次的会话。只调用一次，必须在首帧之后（不阻塞 UI）。
-  Future<void> restore() async {
+  ///
+  /// 若冷启动已被外部音频「打开方式」或系统语音搜索接管，传 `skipRestore: true`：
+  /// 仅将 `_restored` 置为 `true` 以保持后续播放会话持久化生效，不再覆盖外部播放。
+  Future<void> restore({bool skipRestore = false}) async {
     if (_disposed || _restored) return;
     _restored = true;
+    if (skipRestore) return;
     // 用户在启动阶段已经开始播放：以当前队列为准，不要用旧会话覆盖。
     if (_ref.read(playbackProvider).hasTrack) return;
     _restoring = true;

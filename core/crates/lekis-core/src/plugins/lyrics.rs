@@ -33,9 +33,16 @@ fn parse_lrc_line_timestamp(line: &str) -> Option<(u64, &str, &str)> {
     let secs: u64 = secs_str.parse().ok()?;
     let millis = match frac_str {
         None | Some("") => 0,
-        Some(f) if f.len() == 1 => f.parse::<u64>().ok()? * 100,
-        Some(f) if f.len() == 2 => f.parse::<u64>().ok()? * 10,
-        Some(f) => f[..3].parse::<u64>().ok()?,
+        Some(f) => {
+            if !f.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            match f.len() {
+                1 => f.parse::<u64>().ok()? * 100,
+                2 => f.parse::<u64>().ok()? * 10,
+                _ => f[..3].parse::<u64>().ok()?,
+            }
+        }
     };
     let total_ms = mins
         .saturating_mul(60_000)
@@ -223,5 +230,29 @@ impl PluginManager {
             });
         }
         Ok(candidates)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_lrc_line_timestamp_rejects_non_ascii_utf8_fraction_without_panicking() {
+        assert_eq!(parse_lrc_line_timestamp("[00:01.1中]hello"), None);
+        assert_eq!(parse_lrc_line_timestamp("[00:01.😀]hello"), None);
+        assert_eq!(parse_lrc_line_timestamp("[00:01.12x]hello"), None);
+        assert_eq!(
+            parse_lrc_line_timestamp("[00:01.2]a"),
+            Some((1_200, "[00:01.2]", "a"))
+        );
+        assert_eq!(
+            parse_lrc_line_timestamp("[00:01.23]b"),
+            Some((1_230, "[00:01.23]", "b"))
+        );
+        assert_eq!(
+            parse_lrc_line_timestamp("[00:01.2345]c"),
+            Some((1_234, "[00:01.2345]", "c"))
+        );
     }
 }

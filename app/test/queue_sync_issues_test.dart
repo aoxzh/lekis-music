@@ -11,6 +11,7 @@ import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/features/car_mode/car_mode_page.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
+import 'package:lekis/src/features/player/playback_session.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
@@ -47,6 +48,19 @@ class _SpyCoreApi implements RustLibApi {
   final List<(List<int>, int)> restoredQueues = [];
   final List<List<String>> playedLocalFiles = [];
   int queueItemsCalls = 0;
+  int restorePlaybackStateCalls = 0;
+  int savePlaybackStateCalls = 0;
+
+  @override
+  Future<bool> crateApiCorePlaybackRestorePlaybackState() async {
+    restorePlaybackStateCalls++;
+    return true;
+  }
+
+  @override
+  Future<void> crateApiCorePlaybackSavePlaybackState() async {
+    savePlaybackStateCalls++;
+  }
 
   @override
   void crateApiCorePlaybackPlayQueueIndex({required int index}) {
@@ -408,6 +422,35 @@ void main() {
     expect(api.playedLocalFiles, [
       [audioFile.path],
     ]);
+  });
+
+  test('PlaybackSessionController.restore(skipRestore: true) keeps session persistence enabled', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final api = _SpyCoreApi();
+    RustLib.initMock(api: api);
+    addTearDown(RustLib.dispose);
+
+    final container = ProviderContainer(
+      overrides: [
+        playbackProvider.overrideWith(
+          () => _FakePlayback(const PlaybackUiState()),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final session = container.read(playbackSessionProvider);
+    // Before restore(), saveNow() is gated off so empty engine never overwrites saved session.
+    await session.saveNow();
+    expect(api.savePlaybackStateCalls, 0);
+
+    // Cold-start Open-With / voice search calls restore(skipRestore: true):
+    // skips core.restorePlaybackState() while enabling subsequent saveNow() persistence.
+    await session.restore(skipRestore: true);
+    expect(api.restorePlaybackStateCalls, 0);
+
+    await session.saveNow();
+    expect(api.savePlaybackStateCalls, 1);
   });
 }
 

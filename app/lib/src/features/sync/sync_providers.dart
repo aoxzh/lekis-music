@@ -10,6 +10,9 @@ import '../../bridge/core_events.dart';
 import '../../l10n/app_l10n.dart';
 import '../../bridge/core_api.dart' as core;
 import '../../bridge/dto.dart';
+import '../library/library_actions.dart';
+import '../library/library_providers.dart';
+import '../player/player_providers.dart';
 import 'sync_strings.dart';
 
 /// 同步设置键名（保存在核心设置表里）。
@@ -233,6 +236,15 @@ class SyncController extends AsyncNotifier<SyncUiState> {
     await gw.setSetting(SyncSettingKeys.httpToken, trimmedToken);
   }
 
+  void _refreshSyncedUserState(SyncReportDto report) {
+    if (report.applied <= BigInt.zero) return;
+    ref.read(lovedOverridesProvider.notifier).pruneSettled();
+    ref.read(ratingOverridesProvider.notifier).pruneSettled();
+    ref.invalidate(currentTrackProvider);
+    ref.invalidate(songsListProvider);
+    ref.invalidate(queuePreviewProvider);
+  }
+
   Future<SyncReportDto?> syncHttpNow() async {
     final cur = state.value;
     final url = cur?.httpUrl.trim() ?? '';
@@ -252,6 +264,7 @@ class SyncController extends AsyncNotifier<SyncUiState> {
           '${now.minute.toString().padLeft(2, '0')}';
       final summary = formatSyncSummary(stamp, report, isHttp: true);
       await gw.setSetting(SyncSettingKeys.lastSummary, summary);
+      _refreshSyncedUserState(report);
       state = AsyncData(
         (state.value ?? cur).copyWith(
           busy: false,
@@ -324,6 +337,7 @@ class SyncController extends AsyncNotifier<SyncUiState> {
           '${now.minute.toString().padLeft(2, '0')}';
       final summary = formatSyncSummary(stamp, report);
       await gw.setSetting(SyncSettingKeys.lastSummary, summary);
+      _refreshSyncedUserState(report);
       state = AsyncData(
         (state.value ?? cur).copyWith(
           busy: false,

@@ -895,6 +895,18 @@ mod tests {
                 mdns: false,
             }))
             .expect("listen");
+        // Pad source ID so parallel tests sharing process-global `vfs_access`
+        // cannot overwrite this test's SourceId(1) entry mid-stream.
+        rt.block_on(core.services.library.write(|c| {
+            c.execute(
+                "INSERT INTO source (id, kind, name, addresses_json, root_path, options_json, enabled, created_at)
+                 VALUES (9400, 'local', 'pad', '[\"/tmp\"]', '', '{}', 0, 0)",
+                [],
+            )
+            .map_err(|e| lekis_types::LekisError::internal(e.to_string()))?;
+            Ok(())
+        }))
+        .expect("pad source id");
         let source = rt
             .block_on(core.add_source(SourceConfig {
                 id: None,
@@ -953,6 +965,7 @@ mod tests {
         assert!(text.ends_with("not "), "{text}");
 
         rt.block_on(core.connect_stop()).expect("stop");
+        lekis_playback::vfs_access::uninstall(source);
     }
 
     /// 主控与从设备通过真实回环套接字完成配对、时钟测距、声场编组与持久化延迟校准。

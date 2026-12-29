@@ -70,10 +70,15 @@ class _QueueListState extends ConsumerState<QueueList>
   bool _loadingEarlier = false;
   bool _loadingMore = false;
   bool _refillingWindow = false;
+  bool _userExpanded = false;
+  int? _pendingRefillVersion;
+  List<TrackRowDto>? _pendingRefillBaseData;
+  int _pendingRefillBaseStart = -1;
   bool _autoFillScheduled = false;
   int _autoFillFailedVersion = -1;
 
   static const int _pageChunk = 100;
+  static const int _maxPreservedRefillSpan = 500;
   static const double _estimatedRowExtent = 68.0;
 
   @override
@@ -121,6 +126,10 @@ class _QueueListState extends ConsumerState<QueueList>
         _loadingEarlier = false;
         _loadingMore = false;
         _refillingWindow = false;
+        _userExpanded = false;
+        _pendingRefillVersion = null;
+        _pendingRefillBaseData = null;
+        _pendingRefillBaseStart = -1;
         _initialScrollDone = false;
       });
       ref.invalidate(queuePreviewProvider);
@@ -160,6 +169,10 @@ class _QueueListState extends ConsumerState<QueueList>
       _windowVersion = version;
       _lastBaseData = data;
       _lastBaseStart = previewStart;
+      _userExpanded = false;
+      _pendingRefillVersion = null;
+      _pendingRefillBaseData = null;
+      _pendingRefillBaseStart = -1;
       return;
     }
     if (isReloading) return;
@@ -168,26 +181,38 @@ class _QueueListState extends ConsumerState<QueueList>
         _lastBaseStart == previewStart) {
       return;
     }
+    // Keep an already in-flight refill for the exact same preview slice and
+    // queue version alive across intermediate rebuilds (e.g. playback ticks).
+    if (_refillingWindow &&
+        _pendingRefillVersion == version &&
+        _pendingRefillBaseStart == previewStart &&
+        identical(data, _pendingRefillBaseData)) {
+      return;
+    }
 
     final existing = _windowRows!;
     final existingStart = _windowStart;
     final existingEnd = existingStart + existing.length;
     final previewEnd = previewStart + data.length;
+    final overlapsOrTouches =
+        previewStart <= existingEnd && previewEnd >= existingStart;
 
     if (_windowVersion == version) {
       // Same queue version (e.g. playback advanced track N -> N+1): preserve
       // the full loaded window if it overlaps/touches the new preview slice.
       _lastBaseData = data;
       _lastBaseStart = previewStart;
-      final overlapsOrTouches =
-          previewStart <= existingEnd && previewEnd >= existingStart;
       if (!overlapsOrTouches) {
         _windowRows = data;
         _windowStart = previewStart;
+        _userExpanded = false;
         _pageGeneration++;
         _loadingEarlier = false;
         _loadingMore = false;
         _refillingWindow = false;
+        _pendingRefillVersion = null;
+        _pendingRefillBaseData = null;
+        _pendingRefillBaseStart = -1;
         return;
       }
       final needPrefix = previewStart < existingStart
@@ -209,30 +234,54 @@ class _QueueListState extends ConsumerState<QueueList>
       return;
     }
 
-    // Queue version changed (remove, reorder, add, or new queue).
+    // Queue version changed (track advance, remove, reorder, add, or new queue).
     _lastBaseData = data;
     _lastBaseStart = previewStart;
-    final hadExpanded =
+    final shouldRefill =
+        _userExpanded &&
+        overlapsOrTouches &&
         (existingStart < previewStart || existingEnd > previewEnd) &&
         queueLength > data.length;
     _pageGeneration++;
     _loadingEarlier = false;
     _loadingMore = false;
-    if (!hadExpanded) {
+    if (!shouldRefill) {
       _windowRows = data;
       _windowStart = previewStart;
       _windowVersion = version;
+      _userExpanded = false;
       _refillingWindow = false;
+      _pendingRefillVersion = null;
+      _pendingRefillBaseData = null;
+      _pendingRefillBaseStart = -1;
       return;
     }
 
-    // Keep the user's expanded range intact across edits by re-hydrating the
-    // surrounding prefix/suffix for the new queue version without collapsing
-    // scroll back to 30 rows.
-    final targetStart = existingStart.clamp(0, previewStart);
-    final targetEnd = existingEnd.clamp(previewEnd, queueLength);
+    // Keep the user's expanded range intact across edits/advances by
+    // re-hydrating the surrounding prefix/suffix for the new queue version,
+    // bounded to _maxPreservedRefillSpan around the active preview slice.
+    var targetStart = existingStart.clamp(0, previewStart);
+    var targetEnd = existingEnd.clamp(previewEnd, queueLength);
+    if (targetEnd - targetStart > _maxPreservedRefillSpan) {
+      final extraBudget = (_maxPreservedRefillSpan - data.length).clamp(
+        0,
+        _maxPreservedRefillSpan,
+      );
+      final wantedPrefix = previewStart - targetStart;
+      final wantedSuffix = targetEnd - previewEnd;
+      final totalWanted = wantedPrefix + wantedSuffix;
+      final keptPrefix = totalWanted == 0
+          ? 0
+          : (extraBudget * wantedPrefix ~/ totalWanted).clamp(0, wantedPrefix);
+      final keptSuffix = (extraBudget - keptPrefix).clamp(0, wantedSuffix);
+      targetStart = previewStart - keptPrefix;
+      targetEnd = previewEnd + keptSuffix;
+    }
     final gen = _pageGeneration;
     _refillingWindow = true;
+    _pendingRefillVersion = version;
+    _pendingRefillBaseData = data;
+    _pendingRefillBaseStart = previewStart;
     unawaited(
       _refillExpandedWindow(
         targetStart: targetStart,
@@ -285,7 +334,11 @@ class _QueueListState extends ConsumerState<QueueList>
         _windowStart = baseStart - prefix.length;
         _windowRows = [...prefix, ...baseData, ...suffix];
         _windowVersion = version;
+        _userExpanded = (_windowRows?.length ?? 0) > baseData.length;
         _refillingWindow = false;
+        _pendingRefillVersion = null;
+        _pendingRefillBaseData = null;
+        _pendingRefillBaseStart = -1;
       });
     } catch (_) {
       if (!mounted || generation != _pageGeneration) return;
@@ -293,7 +346,11 @@ class _QueueListState extends ConsumerState<QueueList>
         _windowStart = baseStart;
         _windowRows = baseData;
         _windowVersion = version;
+        _userExpanded = false;
         _refillingWindow = false;
+        _pendingRefillVersion = null;
+        _pendingRefillBaseData = null;
+        _pendingRefillBaseStart = -1;
       });
     }
   }
@@ -316,6 +373,7 @@ class _QueueListState extends ConsumerState<QueueList>
       setState(() {
         _windowRows = [...rows, ...?_windowRows];
         _windowStart = (_windowStart - rows.length).clamp(0, currentStart);
+        _userExpanded = true;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_scroll.hasClients) return;
@@ -352,6 +410,7 @@ class _QueueListState extends ConsumerState<QueueList>
       }
       setState(() {
         _windowRows = [...?_windowRows, ...rows];
+        _userExpanded = true;
       });
     } catch (_) {
       _autoFillFailedVersion = version;
@@ -846,21 +905,34 @@ class _QueueListState extends ConsumerState<QueueList>
             child: list,
           ),
         );
-        if (!_loadingEarlier && !_loadingMore && !_refillingWindow) {
-          return scrollable;
-        }
-        return Column(
+        // Keep a constant Stack wrapper so toggling loading indicators never
+        // unmounts ScrollableState / ReorderableListView mid-scroll.
+        return Stack(
           children: [
+            scrollable,
             if (_loadingEarlier)
-              const LinearProgressIndicator(
-                key: ValueKey('mobile-queue.loading-earlier'),
-                minHeight: 2,
+              const Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: LinearProgressIndicator(
+                    key: ValueKey('mobile-queue.loading-earlier'),
+                    minHeight: 2,
+                  ),
+                ),
               ),
-            Expanded(child: scrollable),
             if (_loadingMore || _refillingWindow)
-              const LinearProgressIndicator(
-                key: ValueKey('mobile-queue.loading-more'),
-                minHeight: 2,
+              const Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: LinearProgressIndicator(
+                    key: ValueKey('mobile-queue.loading-more'),
+                    minHeight: 2,
+                  ),
+                ),
               ),
           ],
         );
