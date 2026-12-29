@@ -142,9 +142,7 @@ impl<R: Read + Seek + Send> DirectDsdStream<R> {
                     })?;
                 self.reader
                     .seek(SeekFrom::Start(file_offset))
-                    .map_err(|e| {
-                        LekisError::new(ErrorCode::Io, format!("dsf direct seek failed: {e}"))
-                    })?;
+                    .map_err(|e| classify_io_error(&e, "dsf direct seek failed", ErrorCode::Io))?;
                 // 如果落在块中间，立即只读这一个块组并把块内游标设到 `in_block`。
                 if in_block > 0 && clamped < self.total_bytes_per_ch {
                     self.read_one_dsf_group()?;
@@ -159,9 +157,7 @@ impl<R: Read + Seek + Send> DirectDsdStream<R> {
                     })?;
                 self.reader
                     .seek(SeekFrom::Start(file_offset))
-                    .map_err(|e| {
-                        LekisError::new(ErrorCode::Io, format!("dff direct seek failed: {e}"))
-                    })?;
+                    .map_err(|e| classify_io_error(&e, "dff direct seek failed", ErrorCode::Io))?;
             }
         }
         Ok(())
@@ -190,7 +186,7 @@ impl<R: Read + Seek + Send> DirectDsdStream<R> {
         self.raw_buf.resize(total, 0);
         self.reader
             .read_exact(&mut self.raw_buf)
-            .map_err(|e| LekisError::new(ErrorCode::Decode, format!("dsf read block: {e}")))?;
+            .map_err(|e| classify_io_error(&e, "dsf read block", ErrorCode::Decode))?;
 
         let at_eof = group_start_byte + valid as u64 >= self.total_bytes_per_ch;
         let pad_bits = if at_eof {
@@ -255,9 +251,9 @@ impl<R: Read + Seek + Send> DirectDsdStream<R> {
             DsdLayout::Dff { .. } => {
                 let n = (max_bytes as u64).min(remaining) as usize;
                 self.raw_buf.resize(n * nch, 0);
-                self.reader.read_exact(&mut self.raw_buf).map_err(|e| {
-                    LekisError::new(ErrorCode::Decode, format!("dff read data: {e}"))
-                })?;
+                self.reader
+                    .read_exact(&mut self.raw_buf)
+                    .map_err(|e| classify_io_error(&e, "dff read data", ErrorCode::Decode))?;
                 for (c, dst) in out.iter_mut().enumerate().take(nch) {
                     dst.reserve(n);
                     dst.extend(self.raw_buf.iter().skip(c).step_by(nch).copied());
@@ -273,7 +269,7 @@ fn read_exact_arr<R: Read, const N: usize>(reader: &mut R) -> Result<[u8; N]> {
     let mut buf = [0u8; N];
     reader
         .read_exact(&mut buf)
-        .map_err(|e| LekisError::new(ErrorCode::Decode, format!("dsd header read failed: {e}")))?;
+        .map_err(|e| classify_io_error(&e, "dsd header read failed", ErrorCode::Decode))?;
     Ok(buf)
 }
 
@@ -327,7 +323,7 @@ fn parse_dsf_header<R: Read + Seek>(
     if fmt_size > 52 {
         reader
             .seek(SeekFrom::Current((fmt_size - 52) as i64))
-            .map_err(|e| LekisError::new(ErrorCode::Io, format!("skip DSF fmt ext: {e}")))?;
+            .map_err(|e| classify_io_error(&e, "skip DSF fmt ext", ErrorCode::Io))?;
     }
     let version = u32::from_le_bytes([body[0], body[1], body[2], body[3]]);
     let format_id = u32::from_le_bytes([body[4], body[5], body[6], body[7]]);
@@ -381,7 +377,7 @@ fn parse_dsf_header<R: Read + Seek>(
     let data_len = data_size - 12;
     let data_start = reader
         .stream_position()
-        .map_err(|e| LekisError::new(ErrorCode::Io, format!("dsf data position: {e}")))?;
+        .map_err(|e| classify_io_error(&e, "dsf data position", ErrorCode::Io))?;
     if data_start
         .checked_add(data_len)
         .is_none_or(|end| end > file_len)
@@ -446,7 +442,7 @@ fn parse_dff_header<R: Read + Seek>(
         }
         reader
             .seek(SeekFrom::Start(pos))
-            .map_err(|e| LekisError::new(ErrorCode::Io, format!("seek dff chunk: {e}")))?;
+            .map_err(|e| classify_io_error(&e, "seek dff chunk", ErrorCode::Io))?;
         let ck = read_exact_arr::<_, 12>(reader)?;
         let size = u64::from_be_bytes(ck[4..12].try_into().unwrap_or([0; 8]));
         let body = pos + 12;
@@ -504,9 +500,9 @@ fn parse_dff_header<R: Read + Seek>(
                     if p + 12 > end {
                         break;
                     }
-                    reader.seek(SeekFrom::Start(p)).map_err(|e| {
-                        LekisError::new(ErrorCode::Io, format!("seek dff prop: {e}"))
-                    })?;
+                    reader
+                        .seek(SeekFrom::Start(p))
+                        .map_err(|e| classify_io_error(&e, "seek dff prop", ErrorCode::Io))?;
                     let sc = read_exact_arr::<_, 12>(reader)?;
                     let ssize = u64::from_be_bytes(sc[4..12].try_into().unwrap_or([0; 8]));
                     let sbody = p + 12;

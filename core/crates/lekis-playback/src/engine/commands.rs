@@ -654,6 +654,7 @@ impl State {
                 }
             }
             EngineCommand::SetOutputDevice(device_id) => {
+                let target_gen = self.pending_output.device_gen();
                 if let Some(requested) = device_id.as_deref() {
                     if !self.device_exists(requested) {
                         tracing::warn!(
@@ -661,23 +662,29 @@ impl State {
                             device = %requested,
                             "requested output device is not present, keeping the current one"
                         );
+                        self.pending_output.clear_device_if_gen(target_gen);
                         return;
                     }
                 }
                 if device_id == self.device_id {
                     // 同一个设备：不重建流（重建会有一声咔嗒）。
+                    self.pending_output.clear_device_if_gen(target_gen);
                     return;
                 }
                 self.device_id = device_id.clone();
                 self.snap.output_device = device_id;
+                self.pending_output.clear_device_if_gen(target_gen);
                 self.reopen_session().await;
             }
             EngineCommand::SetOutputMode(mode) => {
+                let target_gen = self.pending_output.mode_gen();
                 if mode == self.mode {
+                    self.pending_output.clear_mode_if_gen(target_gen);
                     return;
                 }
                 self.mode = mode;
                 self.snap.output_mode = mode;
+                self.pending_output.clear_mode_if_gen(target_gen);
                 self.reopen_session().await;
             }
             EngineCommand::SetAutoSkipUnplayable(enabled) => {

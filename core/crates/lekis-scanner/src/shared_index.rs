@@ -31,7 +31,7 @@ pub const SHARED_DIR: &str = ".lekis";
 /// 索引子目录。
 pub const INDEX_DIR: &str = "index";
 /// 分片格式版本。格式不兼容地变化时 +1，读取方遇到更高版本就忽略这个分片。
-pub const FORMAT_VERSION: u16 = 1;
+pub const FORMAT_VERSION: u16 = 2;
 /// zstd 压缩级别。索引是元数据，压得快比压得小重要。
 const COMPRESSION_LEVEL: i32 = 3;
 /// 分片文件后缀。
@@ -210,13 +210,13 @@ async fn read_shard_file(
     .await?;
     match decode_shard(&raw) {
         Ok(Some((header, entries))) => {
-            if header.format_version > FORMAT_VERSION {
+            if header.format_version != FORMAT_VERSION {
                 tracing::debug!(
                     target: "scanner::shared_index",
                     path = %path,
                     version = header.format_version,
                     supported = FORMAT_VERSION,
-                    "skipping shard written by a newer format version"
+                    "skipping shard written by an incompatible format version"
                 );
                 return Ok(None);
             }

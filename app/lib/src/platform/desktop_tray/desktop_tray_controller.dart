@@ -45,9 +45,26 @@ List<String> get _trayIconAssetCandidates => Platform.isWindows
 /// One controller owns the native tray icon, its menu and the window close
 /// hook. It is created from [desktopTrayControllerProvider].
 class DesktopTrayController {
-  DesktopTrayController(this._ref);
+  DesktopTrayController(
+    this._ref, {
+    this.statusNotifierProbe,
+    this.isLinuxOverride,
+    this.traySupportedOverride,
+    this.hasTrayIconOverride,
+    this.onCreateTrayOverride,
+  });
 
   final Ref _ref;
+  @visibleForTesting
+  final Future<bool> Function()? statusNotifierProbe;
+  @visibleForTesting
+  final bool? isLinuxOverride;
+  @visibleForTesting
+  final bool? traySupportedOverride;
+  @visibleForTesting
+  final bool? hasTrayIconOverride;
+  @visibleForTesting
+  final Future<void> Function()? onCreateTrayOverride;
 
   TrayIcon? _trayIcon;
   Image? _trayImage;
@@ -67,13 +84,32 @@ class DesktopTrayController {
   bool _creating = false;
   bool _quitting = false;
   bool _disposed = false;
+  Future<void>? _directCloseFuture;
 
   DesktopTrayMenuState _menuState = const DesktopTrayMenuState(
     isPlaying: false,
     hasTrack: false,
   );
 
+  bool get _isLinux => isLinuxOverride ?? (!kIsWeb && Platform.isLinux);
+  bool get _isTraySupported => traySupportedOverride ?? _desktopTraySupported;
+  bool get _hasTrayIcon => _trayIcon != null || (hasTrayIconOverride ?? false);
+
   bool get isActive => _trayIcon != null;
+
+  Future<bool> _checkStatusNotifierAvailable() async {
+    if (!_isLinux) return true;
+    final probe = statusNotifierProbe;
+    if (probe != null) return probe();
+    try {
+      final available = await _windowChannel.invokeMethod<bool>(
+        'isStatusNotifierAvailable',
+      );
+      return available ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Installs the close hook synchronously so the very first close click /
   /// Alt+F4 / Cmd+W already respects "close to tray".
@@ -165,19 +201,36 @@ class DesktopTrayController {
   }
 
   Future<void> applySettings(DesktopTraySettings settings) async {
-    if (!_desktopTraySupported || _disposed) return;
+    if (!_isTraySupported || _disposed) return;
     if (!settings.trayEnabled) {
       _disposeTray();
       _syncMacOsCloseToTray(settings);
       return;
     }
+    if (_isLinux && !await _checkStatusNotifierAvailable()) {
+      if (_disposed) return;
+      _disposeTray();
+      return;
+    }
+    if (_disposed) return;
+    final afterProbe = _ref.read(desktopTraySettingsProvider);
+    if (!afterProbe.trayEnabled) {
+      _disposeTray();
+      _syncMacOsCloseToTray(afterProbe);
+      return;
+    }
     if (_trayIcon != null || _creating) {
-      _syncMacOsCloseToTray(settings);
+      _syncMacOsCloseToTray(afterProbe);
       return;
     }
     _creating = true;
     try {
-      await _createTray();
+      final override = onCreateTrayOverride;
+      if (override != null) {
+        await override();
+      } else {
+        await _createTray();
+      }
     } finally {
       _creating = false;
     }
@@ -295,16 +348,65 @@ class DesktopTrayController {
     _quitItem?.label = state.quitLabel;
   }
 
-  void _onWindowEvent(WindowEvent event) {
-    if (event is! WindowCloseRequestedEvent) return;
-    if (_quitting || _disposed) return;
-    final settings = _ref.read(desktopTraySettingsProvider);
-    if (!settings.trayEnabled || !settings.closeToTray || _trayIcon == null) {
-      // Closing the window is the only way out when there is no tray icon.
-      unawaited(_ref.read(playbackSessionProvider).saveNow());
-      unawaited(_ref.read(lastViewPersistenceProvider).saveNow());
-      return;
+  /// Resolves whether a close request should hide to tray (`true`) or proceed
+  /// to close the window after pausing audio and flushing session state
+  /// (`false`).
+  @visibleForTesting
+  Future<bool> handleCloseRequestForTest() => _handleCloseRequest();
+
+  Future<bool> _handleCloseRequest() async {
+    if (_quitting || _disposed) return false;
+    if (_directCloseFuture != null) {
+      await _directCloseFuture;
+      return false;
     }
+    final settings = _ref.read(desktopTraySettingsProvider);
+    if (!settings.trayEnabled || !settings.closeToTray || !_hasTrayIcon) {
+      await _prepareDirectClose();
+      return false;
+    }
+    if (_isLinux && !await _checkStatusNotifierAvailable()) {
+      if (!_quitting && !_disposed) {
+        await _prepareDirectClose();
+      }
+      return false;
+    }
+    if (_quitting || _disposed) return false;
+    final latest = _ref.read(desktopTraySettingsProvider);
+    if (!latest.trayEnabled || !latest.closeToTray || !_hasTrayIcon) {
+      await _prepareDirectClose();
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _prepareDirectClose() {
+    return _directCloseFuture ??= _runDirectClose();
+  }
+
+  Future<void> _runDirectClose() async {
+    try {
+      try {
+        _ref.read(playerActionsProvider).pause();
+      } catch (error) {
+        debugPrint('desktop tray: pause on close failed: $error');
+      }
+      try {
+        await Future.wait([
+          _ref.read(playbackSessionProvider).saveNow(),
+          _ref.read(lastViewPersistenceProvider).saveNow(),
+        ]).timeout(const Duration(milliseconds: 1500));
+      } catch (error) {
+        debugPrint('desktop tray: save on close failed: $error');
+      }
+    } finally {
+      _directCloseFuture = null;
+    }
+  }
+
+  Future<void> _onWindowEvent(WindowEvent event) async {
+    if (event is! WindowCloseRequestedEvent) return;
+    if (!await _handleCloseRequest()) return;
     event.request.cancel();
     _ref.read(playbackSessionProvider).scheduleSave(delay: Duration.zero);
     unawaited(_ref.read(lastViewPersistenceProvider).saveNow());
@@ -377,14 +479,24 @@ class DesktopTrayController {
     _disposeTray();
     final window = _window ?? WindowManager.instance.getCurrent();
     try {
-      if (window != null) {
+      if (_isLinux) {
+        await _windowChannel.invokeMethod<void>('closeWindow');
+      } else if (window != null) {
         window.close();
       } else {
         exit(0);
       }
     } catch (error) {
       debugPrint('desktop tray: window close failed: $error');
-      exit(0);
+      try {
+        if (window != null) {
+          window.close();
+        } else {
+          exit(0);
+        }
+      } catch (_) {
+        exit(0);
+      }
     }
     Timer(const Duration(seconds: 3), () => exit(0));
   }

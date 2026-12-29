@@ -73,6 +73,8 @@ impl CoreVfsProvider {
     }
 }
 
+const MAX_EPOCH_RETRIES: usize = 3;
+
 #[async_trait]
 impl VfsProvider for CoreVfsProvider {
     async fn get_vfs(&self, source_id: SourceId) -> Result<Arc<dyn Vfs>> {
@@ -82,21 +84,39 @@ impl VfsProvider for CoreVfsProvider {
         }
         let gate = self.gate_for(source_id);
         let _flight = gate.lock().await;
-        if let Some(vfs) = services.vfs_get(source_id) {
-            return Ok(vfs);
+        for _ in 0..MAX_EPOCH_RETRIES {
+            if let Some(vfs) = services.vfs_get(source_id) {
+                return Ok(vfs);
+            }
+            let start_epoch = services.vfs_epoch(source_id);
+            let vfs = Self::open_from_db(&services, source_id).await?;
+            if let Some(installed) = services.vfs_put_for_epoch(source_id, start_epoch, vfs, false)
+            {
+                return Ok(installed);
+            }
         }
-        let vfs = Self::open_from_db(&services, source_id).await?;
-        Ok(services.vfs_put_if_absent(source_id, vfs))
+        Err(LekisError::new(
+            ErrorCode::Cancelled,
+            "音源配置在连接过程中频繁变更，请重试",
+        ))
     }
 
     async fn reopen_vfs(&self, source_id: SourceId) -> Result<Arc<dyn Vfs>> {
         let services = self.upgrade_services()?;
         let gate = self.gate_for(source_id);
         let _flight = gate.lock().await;
-        let vfs = Self::open_from_db(&services, source_id).await?;
-        // 原子覆盖安装新连接，不先删除制造空窗期。
-        services.vfs_put(source_id, vfs.clone());
-        Ok(vfs)
+        for _ in 0..MAX_EPOCH_RETRIES {
+            let start_epoch = services.vfs_epoch(source_id);
+            let vfs = Self::open_from_db(&services, source_id).await?;
+            // 仅在 epoch 未变更时原子覆盖安装，不覆盖更新后的配置/凭据或复活已删源。
+            if let Some(installed) = services.vfs_put_for_epoch(source_id, start_epoch, vfs, true) {
+                return Ok(installed);
+            }
+        }
+        Err(LekisError::new(
+            ErrorCode::Cancelled,
+            "音源配置在重连过程中频繁变更，请重试",
+        ))
     }
 
     async fn reopen_if_stale(
@@ -107,21 +127,27 @@ impl VfsProvider for CoreVfsProvider {
         let services = self.upgrade_services()?;
         let gate = self.gate_for(source_id);
         let _flight = gate.lock().await;
-        if let Some(current) = services.vfs_get(source_id) {
-            if !Arc::ptr_eq(&current, stale) {
-                return Ok(current);
+        for _ in 0..MAX_EPOCH_RETRIES {
+            if let Some(current) = services.vfs_get(source_id) {
+                if !Arc::ptr_eq(&current, stale) {
+                    return Ok(current);
+                }
+            }
+            let start_epoch = services.vfs_epoch(source_id);
+            let vfs = Self::open_from_db(&services, source_id).await?;
+            if let Some(installed) = services.vfs_put_for_epoch(source_id, start_epoch, vfs, true) {
+                return Ok(installed);
             }
         }
-        let vfs = Self::open_from_db(&services, source_id).await?;
-        services.vfs_put(source_id, vfs.clone());
-        Ok(vfs)
+        Err(LekisError::new(
+            ErrorCode::Cancelled,
+            "音源配置在重连过程中频繁变更，请重试",
+        ))
     }
 
     fn evict(&self, source_id: SourceId) {
         if let Some(services) = self.services.get().and_then(Weak::upgrade) {
-            if let Ok(mut map) = services.vfs.lock() {
-                map.remove(&source_id);
-            }
+            services.vfs_bump_and_clear(source_id);
         }
         if let Ok(mut locks) = self.source_locks.lock() {
             if locks
@@ -265,6 +291,65 @@ mod tests {
             .err()
             .expect("disabled source must fail");
         assert_eq!(vfs_arc.code, ErrorCode::Unsupported);
+
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn core_vfs_provider_evict_bumps_epoch_and_blocks_stale_install() -> Result<()> {
+        let root = temp_root("epoch-fence");
+        let music = root.join("music");
+        std::fs::create_dir_all(&music)?;
+        let core = LekisCore::new(
+            CoreConfig::for_tests(&root.join("core")),
+            PlatformServices::in_memory(),
+        )?;
+        let _ = core
+            .services
+            .startup_vfs_ready
+            .clone()
+            .wait_for(|&ok| ok)
+            .await;
+
+        let source_id = core
+            .services
+            .library
+            .add_source(SourceConfig {
+                id: None,
+                kind: SourceKind::Local,
+                name: "EpochLocal".into(),
+                addresses: vec![music.to_string_lossy().into_owned()],
+                root_path: String::new(),
+                credential_ref: None,
+                options: Default::default(),
+                enabled: true,
+            })
+            .await?;
+
+        let start_epoch = core.services.vfs_epoch(source_id);
+        let stale_vfs = core.services.vfs_provider.get_vfs(source_id).await?;
+        assert!(core.services.vfs_get(source_id).is_some());
+
+        // Simulate concurrent update_source / remove_source / set_credential calling evict().
+        core.services.vfs_provider.evict(source_id);
+        assert!(core.services.vfs_epoch(source_id) > start_epoch);
+        assert!(core.services.vfs_get(source_id).is_none());
+
+        // A stale in-flight open holding `start_epoch` must NOT overwrite or resurrect the slot.
+        assert!(core
+            .services
+            .vfs_put_for_epoch(source_id, start_epoch, stale_vfs.clone(), true)
+            .is_none());
+        assert!(core.services.vfs_get(source_id).is_none());
+
+        // Installing under the current epoch succeeds.
+        let current_epoch = core.services.vfs_epoch(source_id);
+        assert!(core
+            .services
+            .vfs_put_for_epoch(source_id, current_epoch, stale_vfs, false)
+            .is_some());
+        assert!(core.services.vfs_get(source_id).is_some());
 
         let _ = std::fs::remove_dir_all(&root);
         Ok(())

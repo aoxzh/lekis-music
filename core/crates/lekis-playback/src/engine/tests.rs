@@ -384,6 +384,7 @@ async fn alternate_source_preview_restores_transport_and_keeps_queue_identity() 
         Arc::new(NoopVfsProvider),
         inbox,
         snapshots,
+        Arc::new(PendingOutputTarget::default()),
         signals,
         end_info_tx,
         skipped_tx,

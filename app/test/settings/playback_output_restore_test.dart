@@ -181,8 +181,248 @@ void main() {
       // If user explicitly switches back to System Default, refresh must stay default.
       await container.read(playbackOutputProvider.notifier).selectDevice(null);
       expect(settings[SettingKeys.outputDevice], '');
+      expect(settings[SettingKeys.outputDeviceName], '');
       container.read(playbackOutputProvider.notifier).refresh();
       await Future<void>.delayed(Duration.zero);
+      expect(container.read(playbackOutputProvider).selectedDeviceId, isNull);
+    });
+
+    test('falls back to saved device name preserving ALSA prefix family when card index shifts', () async {
+      const dacPlugShifted = OutputDeviceDto(
+        id: 'alsa:plughw:CARD=2,DEV=0',
+        name: 'USB Hi-Fi DAC',
+        isDefault: false,
+        supportsExclusive: false,
+      );
+      const dacHwShifted = OutputDeviceDto(
+        id: 'alsa:hw:CARD=2,DEV=0',
+        name: 'USB Hi-Fi DAC',
+        isDefault: false,
+        supportsExclusive: true,
+      );
+      final settings = <String, String>{
+        SettingKeys.outputDevice: 'alsa:hw:CARD=1,DEV=0',
+        SettingKeys.outputDeviceName: 'USB Hi-Fi DAC',
+        SettingKeys.outputMode: OutputModeDto.exclusive.name,
+      };
+      final setDeviceCalls = <String?>[];
+      final container = ProviderContainer(
+        overrides: [
+          playbackOutputGatewayProvider.overrideWithValue(
+            PlaybackOutputGateway(
+              playbackSnapshot: () => _snapshot(),
+              listOutputDevices: () => const [
+                builtin,
+                dacPlugShifted,
+                dacHwShifted,
+              ],
+              setOutputDevice: setDeviceCalls.add,
+              setOutputMode: (mode) => mode,
+              getSetting: (key) async => settings[key],
+              setSetting: (key, value) async => settings[key] = value,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await restorePlaybackOutput(container);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(setDeviceCalls, ['alsa:hw:CARD=2,DEV=0']);
+      expect(
+        container.read(playbackOutputProvider).selectedDeviceId,
+        'alsa:hw:CARD=2,DEV=0',
+      );
+      expect(settings[SettingKeys.outputDevice], 'alsa:hw:CARD=2,DEV=0');
+      expect(settings[SettingKeys.outputDeviceName], 'USB Hi-Fi DAC');
+    });
+
+    test(
+      're-probes DAC on bounded startup delays and cancels on user edit',
+      () async {
+        final settings = <String, String>{
+          SettingKeys.outputDevice: usbDac.id,
+          SettingKeys.outputDeviceName: usbDac.name,
+          SettingKeys.outputMode: OutputModeDto.exclusive.name,
+        };
+        var connected = <OutputDeviceDto>[builtin];
+        final setDeviceCalls = <String?>[];
+
+        final container = ProviderContainer(
+          overrides: [
+            playbackOutputRetryDelaysProvider.overrideWithValue(const [
+              Duration(milliseconds: 20),
+              Duration(milliseconds: 40),
+            ]),
+            playbackOutputGatewayProvider.overrideWithValue(
+              PlaybackOutputGateway(
+                playbackSnapshot: () => _snapshot(),
+                listOutputDevices: () => List.unmodifiable(connected),
+                setOutputDevice: setDeviceCalls.add,
+                setOutputMode: (mode) => mode,
+                getSetting: (key) async => settings[key],
+                setSetting: (key, value) async => settings[key] = value,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await restorePlaybackOutput(container);
+        expect(setDeviceCalls, isEmpty);
+        expect(container.read(playbackOutputProvider).selectedDeviceId, isNull);
+
+        // DAC enumerates before the second retry fires.
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        connected = [builtin, usbDac];
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+
+        expect(setDeviceCalls, [usbDac.id]);
+        expect(
+          container.read(playbackOutputProvider).selectedDeviceId,
+          usbDac.id,
+        );
+        expect(
+          container.read(playbackOutputProvider).mode,
+          OutputModeDto.exclusive,
+        );
+      },
+    );
+
+    test('refresh keeps in-flight selection when snapshot lags and reconnects synchronously from cache', () async {
+      final settings = <String, String>{
+        SettingKeys.outputDevice: usbDac.id,
+        SettingKeys.outputDeviceName: usbDac.name,
+        SettingKeys.outputMode: OutputModeDto.exclusive.name,
+      };
+      var connected = <OutputDeviceDto>[builtin];
+      final setDeviceCalls = <String?>[];
+
+      final container = ProviderContainer(
+        overrides: [
+          playbackOutputRetryDelaysProvider.overrideWithValue(const []),
+          playbackOutputGatewayProvider.overrideWithValue(
+            PlaybackOutputGateway(
+              playbackSnapshot: () => _snapshot(),
+              listOutputDevices: () => List.unmodifiable(connected),
+              setOutputDevice: setDeviceCalls.add,
+              setOutputMode: (mode) => mode,
+              getSetting: (key) async => settings[key],
+              setSetting: (key, value) async => settings[key] = value,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await restorePlaybackOutput(container);
+      connected = [builtin, usbDac];
+
+      // Synchronous refresh (like PlayerBar._OutputDeviceButton) must reflect
+      // the reconnected DAC immediately without waiting for async getSetting.
+      container.read(playbackOutputProvider.notifier).refresh();
+      final immediate = container.read(playbackOutputProvider);
+      expect(immediate.selectedDeviceId, usbDac.id);
+      expect(immediate.mode, OutputModeDto.exclusive);
+      expect(setDeviceCalls, [usbDac.id]);
+
+      // Subsequent refresh while Rust snapshot is still null keeps selection.
+      container.read(playbackOutputProvider.notifier).refresh();
+      expect(
+        container.read(playbackOutputProvider).selectedDeviceId,
+        usbDac.id,
+      );
+      expect(
+        container.read(playbackOutputProvider).mode,
+        OutputModeDto.exclusive,
+      );
+
+      // User selection also survives a lagging refresh and saves device name.
+      await container
+          .read(playbackOutputProvider.notifier)
+          .selectDevice(builtin.id);
+      expect(settings[SettingKeys.outputDevice], builtin.id);
+      expect(settings[SettingKeys.outputDeviceName], builtin.name);
+      container.read(playbackOutputProvider.notifier).refresh();
+      expect(
+        container.read(playbackOutputProvider).selectedDeviceId,
+        builtin.id,
+      );
+    });
+
+    test('selectDevice failure does not poison pending state and refresh clears unplugged pending device', () async {
+      final settings = <String, String>{
+        SettingKeys.outputDevice: usbDac.id,
+        SettingKeys.outputDeviceName: usbDac.name,
+      };
+      var connected = <OutputDeviceDto>[builtin, usbDac];
+      var throwOnSet = true;
+      final container = ProviderContainer(
+        overrides: [
+          playbackOutputRetryDelaysProvider.overrideWithValue(const []),
+          playbackOutputGatewayProvider.overrideWithValue(
+            PlaybackOutputGateway(
+              playbackSnapshot: () => _snapshot(),
+              listOutputDevices: () => List.unmodifiable(connected),
+              setOutputDevice: (id) {
+                if (throwOnSet) throw StateError('device busy');
+              },
+              setOutputMode: (mode) => mode,
+              getSetting: (key) async => settings[key],
+              setSetting: (key, value) async => settings[key] = value,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await expectLater(
+        container.read(playbackOutputProvider.notifier).selectDevice(usbDac.id),
+        throwsStateError,
+      );
+      container.read(playbackOutputProvider.notifier).refresh();
+      expect(container.read(playbackOutputProvider).selectedDeviceId, isNull);
+      expect(settings[SettingKeys.outputDevice], usbDac.id);
+
+      // Once set succeeds, unplugging the pending device clears pending state.
+      throwOnSet = false;
+      await container
+          .read(playbackOutputProvider.notifier)
+          .selectDevice(usbDac.id);
+      expect(
+        container.read(playbackOutputProvider).selectedDeviceId,
+        usbDac.id,
+      );
+      connected = [builtin];
+      container.read(playbackOutputProvider.notifier).refresh();
+      expect(container.read(playbackOutputProvider).selectedDeviceId, isNull);
+    });
+
+    test('restoreSaved clamps offline snapshot.outputDevice to null when device is missing', () async {
+      final settings = <String, String>{
+        SettingKeys.outputDevice: usbDac.id,
+        SettingKeys.outputDeviceName: usbDac.name,
+      };
+      final container = ProviderContainer(
+        overrides: [
+          playbackOutputRetryDelaysProvider.overrideWithValue(const []),
+          playbackOutputGatewayProvider.overrideWithValue(
+            PlaybackOutputGateway(
+              // Simulate Rust PendingOutputTarget overlaying offline saved_id.
+              playbackSnapshot: () => _snapshot(outputDevice: usbDac.id),
+              listOutputDevices: () => const [builtin],
+              setOutputDevice: (_) {},
+              setOutputMode: (mode) => mode,
+              getSetting: (key) async => settings[key],
+              setSetting: (key, value) async => settings[key] = value,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await restorePlaybackOutput(container);
       expect(container.read(playbackOutputProvider).selectedDeviceId, isNull);
     });
   });

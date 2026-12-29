@@ -519,23 +519,10 @@ impl CpalOutput {
         ))
     }
 
-    /// 按 ID 找设备；找不到或没给就退回系统默认设备。
+    /// 按 ID 找设备；优先按枚举字符串精确匹配（规避 cpal ALSA `,DEV=0` 改写问题），
+    /// 并支持 Linux ALSA 卡号漂移回退，最后退回系统默认设备。
     fn find_device(&self, device_id: Option<&str>) -> Result<cpal::Device> {
-        if let Some(id) = device_id {
-            if let Ok(parsed) = id.parse::<cpal::DeviceId>() {
-                if let Some(device) = self.host.device_by_id(&parsed) {
-                    return Ok(device);
-                }
-            }
-            tracing::warn!(
-                target: "playback::output",
-                device = %id,
-                "requested output device not found, falling back to default"
-            );
-        }
-        self.host
-            .default_output_device()
-            .ok_or_else(|| LekisError::new(ErrorCode::Unsupported, "no audio output device"))
+        super::cpal_device_match::find_output_device(&self.host, device_id)
     }
 
     /// 协商出一份流配置：优先满足请求的采样率 + 声道数，其次退到设备默认配置。

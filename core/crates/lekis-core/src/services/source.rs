@@ -239,13 +239,9 @@ impl SourceService {
             }
             let dir = VfsPath::parse(&path)
                 .ok_or_else(|| LekisError::invalid("browse path must not contain .."))?;
-            let vfs = match s.vfs_get(source_id) {
-                Some(v) => v,
-                None => {
-                    let v = s.open_vfs(&source)?;
-                    s.vfs_put(source_id, v.clone());
-                    v
-                }
+            let vfs = {
+                use lekis_playback::VfsProvider;
+                s.vfs_provider.get_vfs(source_id).await?
             };
             let entries = tokio::time::timeout(TEST_SOURCE_TIMEOUT, vfs.list_dir(&dir))
                 .await
@@ -560,6 +556,7 @@ impl SourceService {
 
         // 先打开 VFS（本地源会执行 `LocalVfs::open_or_relink`，支持移动硬盘换盘符/挂载点），
         // 再校验实际生效的根目录是否存在，避免把临时缺失目录误扫成空库，也不阻断卷重定位（SRC-01）。
+        let vfs_epoch = s.vfs_epoch(source_id);
         let vfs = match s.open_vfs(&source) {
             Ok(vfs) => vfs,
             Err(e) => {
@@ -597,8 +594,8 @@ impl SourceService {
                 }
             }
         }
-        // 播放引擎要按 Range 读这个音源里的音频文件，先登记进去。
-        s.vfs_put(source_id, vfs.clone());
+        // 播放引擎要按 Range 读这个音源里的音频文件，按当前 epoch 安全登记。
+        s.vfs_put_for_epoch(source_id, vfs_epoch, vfs.clone(), true);
 
         let mut scan_guard =
             ScanGuard::register_replacing(s.scan_cancels.clone(), s.events.clone(), source_id);
@@ -970,13 +967,9 @@ impl SourceService {
                     )
                     .await;
                 }
-                let vfs = match s.vfs_get(source_id) {
-                    Some(v) => v,
-                    None => {
-                        let v = s.open_vfs(&source)?;
-                        s.vfs_put(source_id, v.clone());
-                        v
-                    }
+                let vfs = {
+                    use lekis_playback::VfsProvider;
+                    s.vfs_provider.get_vfs(source_id).await?
                 };
                 let vfs_path = lekis_vfs::VfsPath::parse(&normalized_path)
                     .ok_or_else(|| LekisError::invalid("文件路径非法"))?;

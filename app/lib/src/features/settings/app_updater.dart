@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 /// Current application version (kept in sync with `app/pubspec.yaml`).
@@ -129,8 +130,10 @@ ReleaseAssetMatch pickReleaseAsset(
   List<dynamic> assets,
   String fallbackReleaseUrl, {
   String? platformOverride,
+  Abi? abiOverride,
 }) {
   final os = platformOverride ?? Platform.operatingSystem;
+  final abi = abiOverride ?? Abi.current();
   final entries =
       <({String rawName, String lowerName, String url, int? size})>[];
   String? checksumsUrl;
@@ -158,10 +161,18 @@ ReleaseAssetMatch pickReleaseAsset(
     bool Function(String lowerName) test,
   ) {
     for (final a in entries) {
+      if (a.lowerName.contains('lekis-node')) continue;
       if (test(a.lowerName)) return a;
     }
     return null;
   }
+
+  bool matchesLinuxArch(String n) => switch (abi) {
+    Abi.linuxArm64 => n.contains('arm64') || n.contains('aarch64'),
+    Abi.linuxX64 =>
+      n.contains('x64') || n.contains('x86_64') || n.contains('amd64'),
+    _ => true,
+  };
 
   final matched = switch (os) {
     'android' =>
@@ -171,24 +182,69 @@ ReleaseAssetMatch pickReleaseAsset(
       firstMatch((n) => n.contains('windows') && n.endsWith('.zip')) ??
           firstMatch((n) => n.endsWith('.exe') || n.endsWith('.msix')),
     // In-app updates replace the extracted .app, so prefer the zip even when
-    // the release also ships a drag-to-Applications dmg.
-    'macos' =>
-      firstMatch((n) => n.contains('macos') && n.endsWith('.zip')) ??
-          firstMatch(
-            (n) =>
-                n.contains('macos') &&
-                (n.endsWith('.dmg') || n.endsWith('.zip')),
-          ),
+    // the release also ships a drag-to-Applications dmg. Guard macOS arch so an
+    // Intel Mac never self-replaces its bundle with an arm64-only build.
+    'macos' => switch (abi) {
+      Abi.macosX64 =>
+        firstMatch(
+              (n) =>
+                  n.contains('macos') &&
+                  !n.contains('arm64') &&
+                  n.endsWith('.zip'),
+            ) ??
+            firstMatch(
+              (n) =>
+                  n.contains('macos') &&
+                  !n.contains('arm64') &&
+                  n.endsWith('.dmg'),
+            ),
+      Abi.macosArm64 =>
+        firstMatch(
+              (n) =>
+                  n.contains('macos') &&
+                  n.contains('arm64') &&
+                  n.endsWith('.zip'),
+            ) ??
+            firstMatch(
+              (n) =>
+                  n.contains('macos') &&
+                  !n.contains('x64') &&
+                  !n.contains('x86_64') &&
+                  n.endsWith('.zip'),
+            ) ??
+            firstMatch(
+              (n) =>
+                  n.contains('macos') &&
+                  n.contains('arm64') &&
+                  n.endsWith('.dmg'),
+            ) ??
+            firstMatch(
+              (n) =>
+                  n.contains('macos') &&
+                  !n.contains('x64') &&
+                  !n.contains('x86_64') &&
+                  n.endsWith('.dmg'),
+            ),
+      _ =>
+        firstMatch((n) => n.contains('macos') && n.endsWith('.zip')) ??
+            firstMatch((n) => n.contains('macos') && n.endsWith('.dmg')),
+    },
     // Same rule on Linux: tar.gz is the in-place update payload; AppImage and
     // deb are install formats and only used when no tar.gz was published.
     // AppImage names omit "linux" per AppImage naming conventions (e.g.
     // `lekis-0.8.1-x86_64.AppImage`).
     'linux' =>
-      firstMatch((n) => n.contains('linux') && n.endsWith('.tar.gz')) ??
+      firstMatch(
+            (n) =>
+                n.contains('linux') &&
+                n.endsWith('.tar.gz') &&
+                matchesLinuxArch(n),
+          ) ??
           firstMatch(
             (n) =>
-                n.endsWith('.appimage') ||
-                (n.contains('linux') && n.endsWith('.deb')),
+                (n.endsWith('.appimage') ||
+                    (n.contains('linux') && n.endsWith('.deb'))) &&
+                matchesLinuxArch(n),
           ),
     _ => null,
   };
@@ -206,10 +262,12 @@ String pickReleaseDownloadUrl(
   List<dynamic> assets,
   String fallbackReleaseUrl, {
   String? platformOverride,
+  Abi? abiOverride,
 }) => pickReleaseAsset(
   assets,
   fallbackReleaseUrl,
   platformOverride: platformOverride,
+  abiOverride: abiOverride,
 ).downloadUrl;
 
 /// Parses `sha256sum` output (`<64-hex>  <filename>` or `*<filename>`) into a

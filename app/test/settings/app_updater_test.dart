@@ -1,7 +1,10 @@
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/features/settings/app_updater.dart';
+import 'package:lekis/src/features/settings/app_updater_provider.dart';
 import 'package:lekis/src/features/settings/desktop_self_updater.dart';
 
 void main() {
@@ -132,6 +135,215 @@ void main() {
       expect(match.assetSize, 31457280);
       expect(match.checksumsUrl, 'https://example.com/SHA256SUMS.txt');
     });
+
+    test('excludes lekis-node headless archives on every platform', () {
+      const mixedAssets = [
+        {
+          'name': 'lekis-node-2.0.0-windows-x64.zip',
+          'browser_download_url': 'https://example.com/node-win.zip',
+        },
+        {
+          'name': 'lekis-2.0.0-windows-x64.zip',
+          'browser_download_url': 'https://example.com/app-win.zip',
+        },
+        {
+          'name': 'lekis-node-2.0.0-linux-x64.tar.gz',
+          'browser_download_url': 'https://example.com/node-linux-x64.tar.gz',
+        },
+        {
+          'name': 'lekis-node-2.0.0-linux-arm64.tar.gz',
+          'browser_download_url': 'https://example.com/node-linux-arm64.tar.gz',
+        },
+        {
+          'name': 'lekis-2.0.0-linux-x64.tar.gz',
+          'browser_download_url': 'https://example.com/app-linux-x64.tar.gz',
+        },
+        {
+          'name': 'lekis-2.0.0-linux-arm64.tar.gz',
+          'browser_download_url': 'https://example.com/app-linux-arm64.tar.gz',
+        },
+        {
+          'name': 'lekis-node-2.0.0-macos-arm64.tar.gz',
+          'browser_download_url': 'https://example.com/node-mac.tar.gz',
+        },
+        {
+          'name': 'lekis-node-2.0.0-macos-arm64.zip',
+          'browser_download_url': 'https://example.com/node-mac.zip',
+        },
+        {
+          'name': 'lekis-2.0.0-macos-arm64.zip',
+          'browser_download_url': 'https://example.com/app-mac-arm64.zip',
+        },
+      ];
+
+      expect(
+        pickReleaseAsset(
+          mixedAssets,
+          'https://example.com/release',
+          platformOverride: 'windows',
+        ).assetName,
+        'lekis-2.0.0-windows-x64.zip',
+      );
+      expect(
+        pickReleaseAsset(
+          mixedAssets,
+          'https://example.com/release',
+          platformOverride: 'linux',
+          abiOverride: Abi.linuxX64,
+        ).assetName,
+        'lekis-2.0.0-linux-x64.tar.gz',
+      );
+      expect(
+        pickReleaseAsset(
+          mixedAssets,
+          'https://example.com/release',
+          platformOverride: 'linux',
+          abiOverride: Abi.linuxArm64,
+        ).assetName,
+        'lekis-2.0.0-linux-arm64.tar.gz',
+      );
+      expect(
+        pickReleaseAsset(
+          mixedAssets,
+          'https://example.com/release',
+          platformOverride: 'macos',
+          abiOverride: Abi.macosArm64,
+        ).assetName,
+        'lekis-2.0.0-macos-arm64.zip',
+      );
+    });
+
+    test('guards macOS arm64 vs x64 assets by ABI', () {
+      const armOnly = [
+        {
+          'name': 'lekis-2.0.0-macos-arm64.zip',
+          'browser_download_url': 'https://example.com/mac-arm64.zip',
+        },
+        {
+          'name': 'lekis-2.0.0-macos-arm64.dmg',
+          'browser_download_url': 'https://example.com/mac-arm64.dmg',
+        },
+      ];
+      final x64Match = pickReleaseAsset(
+        armOnly,
+        'https://example.com/release',
+        platformOverride: 'macos',
+        abiOverride: Abi.macosX64,
+      );
+      expect(x64Match.assetName, isNull);
+      expect(x64Match.downloadUrl, 'https://example.com/release');
+
+      const bothMac = [
+        {
+          'name': 'lekis-2.0.0-macos.zip',
+          'browser_download_url': 'https://example.com/mac-universal.zip',
+        },
+        {
+          'name': 'lekis-2.0.0-macos-arm64.zip',
+          'browser_download_url': 'https://example.com/mac-arm64.zip',
+        },
+      ];
+      expect(
+        pickReleaseAsset(
+          bothMac,
+          'https://example.com/release',
+          platformOverride: 'macos',
+          abiOverride: Abi.macosArm64,
+        ).assetName,
+        'lekis-2.0.0-macos-arm64.zip',
+      );
+      expect(
+        pickReleaseAsset(
+          bothMac,
+          'https://example.com/release',
+          platformOverride: 'macos',
+          abiOverride: Abi.macosX64,
+        ).assetName,
+        'lekis-2.0.0-macos.zip',
+      );
+
+      const x64Only = [
+        {
+          'name': 'lekis-2.0.0-macos-x64.zip',
+          'browser_download_url': 'https://example.com/mac-x64.zip',
+        },
+        {
+          'name': 'lekis-2.0.0-macos-x86_64.dmg',
+          'browser_download_url': 'https://example.com/mac-x86_64.dmg',
+        },
+      ];
+      expect(
+        pickReleaseAsset(
+          x64Only,
+          'https://example.com/release',
+          platformOverride: 'macos',
+          abiOverride: Abi.macosArm64,
+        ).assetName,
+        isNull,
+      );
+    });
+
+    test(
+      'AppUpdaterNotifier waits for matching asset before burning daily check',
+      () async {
+        final settings = <String, String>{};
+        AppUpdateCheckResult nextResult = const AppUpdateAvailable(
+          AppUpdateInfo(
+            version: '2.1.0',
+            releaseUrl: 'https://example.com/releases/v2.1.0',
+            downloadUrl: 'https://example.com/releases/v2.1.0',
+            notes: 'Notes',
+            isPrerelease: false,
+            assetName: null,
+          ),
+        );
+
+        final container = ProviderContainer(
+          overrides: [
+            appUpdaterGatewayProvider.overrideWithValue(
+              AppUpdaterGateway(
+                checkForUpdate: () async => nextResult,
+                getSetting: (key) async => settings[key],
+                setSetting: (key, value) async => settings[key] = value,
+                checkCapability: () => const SelfUpdateCapability(
+                  supported: true,
+                  targetDir: '/Applications',
+                  executablePath:
+                      '/Applications/lekis.app/Contents/MacOS/lekis',
+                ),
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final notifier = container.read(appUpdaterProvider.notifier);
+        final today = DateTime(2026, 12, 30);
+
+        await notifier.checkOncePerDay(now: today, allowInTests: true);
+        expect(settings.containsKey(kLastAutoUpdateCheckDayKey), isFalse);
+        expect(container.read(appUpdaterProvider).promptPending, isFalse);
+
+        // Once publish-macos attaches the matching asset, retry succeeds,
+        // records today's check day, and surfaces the proactive prompt.
+        nextResult = const AppUpdateAvailable(
+          AppUpdateInfo(
+            version: '2.1.0',
+            releaseUrl: 'https://example.com/releases/v2.1.0',
+            downloadUrl: 'https://example.com/lekis-2.1.0-macos-arm64.zip',
+            notes: 'Notes',
+            isPrerelease: false,
+            assetName: 'lekis-2.1.0-macos-arm64.zip',
+          ),
+        );
+        await notifier.checkOncePerDay(now: today, allowInTests: true);
+        expect(
+          settings[kLastAutoUpdateCheckDayKey],
+          formatUpdateCheckDay(today),
+        );
+        expect(container.read(appUpdaterProvider).promptPending, isTrue);
+      },
+    );
   });
 
   group('parseSha256Sums', () {

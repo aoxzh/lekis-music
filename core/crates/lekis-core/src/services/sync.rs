@@ -4,6 +4,7 @@ use crate::{
     runtime::{run_on, Services},
     sync_engine, LekisCore,
 };
+use lekis_playback::VfsProvider;
 use lekis_types::*;
 use std::future::Future;
 use std::sync::Arc;
@@ -231,9 +232,11 @@ impl SyncService {
                 "sync needs a filesystem source (local folder, SMB or WebDAV share)",
             ));
         }
-        let vfs = s.open_vfs(&source)?;
-        s.vfs_put(source_id, vfs.clone());
-        Ok(vfs)
+        if source.enabled {
+            s.vfs_provider.get_vfs(source_id).await
+        } else {
+            s.open_vfs(&source)
+        }
     }
 
     /// 连接无头节点 `lekis-node` 的 HTTP 同步中枢跑一轮同步（SYN-04）。

@@ -3,10 +3,17 @@
 //! 支持 8 / 16 / 24 / 32 bit 无损 APE 流式逐帧解码、精准 seek 和比特完美原生整数输出，
 //! 适用于本地文件、NAS（`VfsMediaSource`）和 HTTP Range 流（`HttpRangeSource`）。
 
-use super::{Decoder, NativeSampleFormat, PcmFormat};
-use ape_decoder::ApeDecoder;
+use super::{classify_io_error, Decoder, NativeSampleFormat, PcmFormat};
+use ape_decoder::{ApeDecoder, ApeError};
 use lekis_types::{AudioProps, Codec, ErrorCode, LekisError, Result};
 use std::io::{Read, Seek};
+
+fn map_ape_error(err: ApeError, context: &str) -> LekisError {
+    match err {
+        ApeError::Io(io_err) => classify_io_error(&io_err, context, ErrorCode::Io),
+        other => LekisError::new(ErrorCode::Decode, format!("{context}: {other}")),
+    }
+}
 
 /// APE 解码器。
 pub struct ApeAudioDecoder<R: Read + Seek + Send> {
@@ -28,8 +35,7 @@ pub struct ApeAudioDecoder<R: Read + Seek + Send> {
 impl<R: Read + Seek + Send> ApeAudioDecoder<R> {
     /// 打开一个 APE 字节流。
     pub fn open(reader: R) -> Result<Self> {
-        let inner = ApeDecoder::new(reader)
-            .map_err(|e| LekisError::new(ErrorCode::Decode, format!("open ape failed: {e}")))?;
+        let inner = ApeDecoder::new(reader).map_err(|e| map_ape_error(e, "open ape failed"))?;
         let info = inner.info().clone();
         if info.sample_rate == 0 || info.channels == 0 {
             return Err(LekisError::new(
@@ -89,12 +95,10 @@ impl<R: Read + Seek + Send> ApeAudioDecoder<R> {
         }
         let frame_idx = self.next_frame;
         self.next_frame += 1;
-        let pcm_bytes = self.inner.decode_frame(frame_idx).map_err(|e| {
-            LekisError::new(
-                ErrorCode::Decode,
-                format!("ape decode frame {frame_idx}: {e}"),
-            )
-        })?;
+        let pcm_bytes = self
+            .inner
+            .decode_frame(frame_idx)
+            .map_err(|e| map_ape_error(e, &format!("ape decode frame {frame_idx}")))?;
         let block_align = usize::from(self.inner.info().block_align.max(1));
         let skip_bytes = (self.skip_frames as usize).saturating_mul(block_align);
         self.skip_frames = 0;
@@ -146,7 +150,7 @@ impl<R: Read + Seek + Send> Decoder for ApeAudioDecoder<R> {
         let seeked = self
             .inner
             .seek(target_sample)
-            .map_err(|e| LekisError::new(ErrorCode::Decode, format!("ape seek failed: {e}")))?;
+            .map_err(|e| map_ape_error(e, "ape seek failed"))?;
         self.next_frame = seeked.frame_index;
         self.skip_frames = seeked.skip_samples;
         self.eof = false;
@@ -362,5 +366,29 @@ mod tests {
         pcm_bytes_to_native_i32(raw24, 24, false, false, false, &mut native_24).unwrap();
         assert!((f32_24[0] - (-0.5)).abs() < 1e-6);
         assert_eq!(native_24[0], v << 8);
+    }
+
+    #[test]
+    fn map_ape_error_preserves_transient_io_error_code() {
+        let timeout_err =
+            ApeError::Io(std::io::Error::new(std::io::ErrorKind::TimedOut, "timeout"));
+        assert_eq!(
+            map_ape_error(timeout_err, "open ape").code,
+            ErrorCode::Network
+        );
+
+        let wrapped = ApeError::Io(std::io::Error::other(LekisError::new(
+            ErrorCode::RateLimited,
+            "429",
+        )));
+        assert_eq!(
+            map_ape_error(wrapped, "read ape").code,
+            ErrorCode::RateLimited
+        );
+
+        assert_eq!(
+            map_ape_error(ApeError::InvalidChecksum, "decode ape").code,
+            ErrorCode::Decode
+        );
     }
 }

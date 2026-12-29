@@ -51,18 +51,21 @@ pub fn parse_filename_meta(path: &str) -> FilenameMeta {
         .unwrap_or(name)
         .trim();
 
-    let (disc_no, track_no, remainder) = match parse_leading_numbers(raw_stem) {
+    let (raw_disc_no, track_no, remainder) = match parse_leading_numbers(raw_stem) {
         Some((disc, track, tail)) => (
             disc,
             Some(track),
-            tail.trim_start_matches(['.', ' ', '-', '_']).trim(),
+            tail.trim_start_matches(is_separator_char).trim(),
         ),
         None => (None, None, raw_stem),
     };
+    let disc_no = raw_disc_no.or_else(|| {
+        track_no.and_then(|_| dir_parts.last().and_then(|seg| parse_disc_folder_hint(seg)))
+    });
 
     let has_non_numeric_content = remainder
         .chars()
-        .any(|c| !c.is_ascii_digit() && !matches!(c, '.' | ' ' | '-' | '_'));
+        .any(|c| !c.is_ascii_digit() && !is_separator_char(c));
 
     let (artists, title) = if has_non_numeric_content {
         match remainder.split_once(" - ") {
@@ -87,20 +90,30 @@ pub fn parse_filename_meta(path: &str) -> FilenameMeta {
     }
 }
 
-/// Extract leading `(disc_no, track_no)` from a file path, ignoring directories and extension.
+/// Extract leading `(disc_no, track_no)` from a file path.
+///
+/// Falls back to an immediate parent disc folder hint (`CD1`, `Disc 1`, `Disk 1`, etc.)
+/// when a track number is present and the filename itself does not specify a disc number.
 pub fn parse_path_numbers(path: &str) -> Option<(Option<u32>, u32)> {
     let trimmed_path = path.trim_matches(['/', '\\']);
-    let name = trimmed_path
-        .rsplit_once(['/', '\\'])
-        .map(|(_, n)| n)
-        .unwrap_or(trimmed_path)
-        .trim();
+    let (raw_dir, raw_name) = match trimmed_path.rsplit_once(['/', '\\']) {
+        Some((d, n)) => (d, n),
+        None => ("", trimmed_path),
+    };
+    let name = raw_name.trim();
     let stem = name
         .rsplit_once('.')
         .map(|(stem, _)| stem)
         .unwrap_or(name)
         .trim();
-    parse_leading_numbers(stem).map(|(disc, track, _)| (disc, track))
+    let (disc, track, _) = parse_leading_numbers(stem)?;
+    let disc = disc.or_else(|| {
+        raw_dir
+            .rsplit(['/', '\\'])
+            .find(|seg| !seg.is_empty())
+            .and_then(parse_disc_folder_hint)
+    });
+    Some((disc, track))
 }
 
 /// Extract `(normalized_dir, Option<(disc_no, track_no)>)` from a file path.
@@ -116,8 +129,29 @@ pub fn parse_path_dir_and_stem(path: &str) -> (String, String) {
     (meta.dir, meta.raw_stem.to_ascii_lowercase())
 }
 
+fn is_separator_char(c: char) -> bool {
+    matches!(c, '.' | ' ' | '-' | '_' | '、' | '．' | '\u{3000}')
+}
+
 fn is_number_boundary(rest: &str) -> bool {
-    rest.is_empty() || rest.starts_with(['.', ' ', '-', '_'])
+    rest.is_empty() || rest.starts_with(is_separator_char)
+}
+
+fn parse_disc_folder_hint(segment: &str) -> Option<u32> {
+    let trimmed = segment.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let after_prefix = lower
+        .strip_prefix("disc")
+        .or_else(|| lower.strip_prefix("disk"))
+        .or_else(|| lower.strip_prefix("cd"))?;
+    let digits = after_prefix.trim_start_matches([' ', '_', '-', '\u{3000}']);
+    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    digits
+        .parse::<u32>()
+        .ok()
+        .filter(|&n| (1..=99).contains(&n))
 }
 
 fn leading_u32(value: &str) -> Option<(u32, &str)> {
@@ -130,20 +164,51 @@ fn leading_u32(value: &str) -> Option<(u32, &str)> {
     Some((number, &value[end..]))
 }
 
+/// Parse bracketed leading numbers like `(01) Title`, `[01] Title`, `[1-02] Title`,
+/// `（01）Title`, or `【01】Title`.
+fn parse_bracketed_numbers(stem: &str) -> Option<(Option<u32>, u32, &str)> {
+    let (open, close) = [('(', ')'), ('[', ']'), ('（', '）'), ('【', '】')]
+        .into_iter()
+        .find(|(o, _)| stem.starts_with(*o))?;
+    let inner_and_rest = stem.strip_prefix(open)?;
+    let (inner, after_close) = inner_and_rest.split_once(close)?;
+    let inner = inner.trim();
+    let (first, rest) = leading_u32(inner)?;
+    let (disc, track) = if rest.is_empty() {
+        (None, first)
+    } else {
+        let sep = rest.trim_start();
+        if !sep.starts_with(['-', '_']) {
+            return None;
+        }
+        let after_sep = sep.trim_start_matches(is_separator_char);
+        let (second, second_rest) = leading_u32(after_sep)?;
+        if !second_rest.trim().is_empty() {
+            return None;
+        }
+        (Some(first), second)
+    };
+    Some((disc, track, after_close))
+}
+
 /// Parse leading `track` or `disc-track` / `disc - track` / `disc_track` from a trimmed stem.
 ///
-/// Requires a separator (`.`, space, `-`, `_`) or end-of-stem after each parsed number so
-/// titles like `24K Magic` or `3AM` are not misclassified as track numbers.
+/// Supports ASCII/CJK separators (`.`, space, `-`, `_`, `、`, `．`, fullwidth space `\u{3000}`)
+/// and bracketed prefixes (`(01) Title`, `[01] Title`), while requiring a separator or
+/// end-of-stem after unbracketed numbers so titles like `24K Magic` or `3AM` are preserved.
 fn parse_leading_numbers(stem: &str) -> Option<(Option<u32>, u32, &str)> {
+    if let Some(bracketed) = parse_bracketed_numbers(stem) {
+        return Some(bracketed);
+    }
     let (first, rest) = leading_u32(stem)?;
     if !is_number_boundary(rest) {
         return None;
     }
 
-    let sep = rest.trim_start();
+    let sep = rest.trim_start_matches([' ', '\u{3000}']);
     let has_disc_separator = sep.starts_with(['-', '_']);
     if has_disc_separator {
-        let after_sep = sep.trim_start_matches(['.', ' ', '-', '_']);
+        let after_sep = sep.trim_start_matches(is_separator_char);
         if let Some((second, second_rest)) = leading_u32(after_sep) {
             if is_number_boundary(second_rest) {
                 return Some((Some(first), second, second_rest));
@@ -350,6 +415,96 @@ mod tests {
                 track: Some(5),
                 artists: &[],
                 title: "Track Name",
+            },
+            Case {
+                path: "Album/01、歌名.flac",
+                dir: "Album",
+                album: Some("Album"),
+                disc: None,
+                track: Some(1),
+                artists: &[],
+                title: "歌名",
+            },
+            Case {
+                path: "Album/02．晴天.flac",
+                dir: "Album",
+                album: Some("Album"),
+                disc: None,
+                track: Some(2),
+                artists: &[],
+                title: "晴天",
+            },
+            Case {
+                path: "Album/03\u{3000}夜曲.flac",
+                dir: "Album",
+                album: Some("Album"),
+                disc: None,
+                track: Some(3),
+                artists: &[],
+                title: "夜曲",
+            },
+            Case {
+                path: "Album/(01) Title.flac",
+                dir: "Album",
+                album: Some("Album"),
+                disc: None,
+                track: Some(1),
+                artists: &[],
+                title: "Title",
+            },
+            Case {
+                path: "Album/[02] 标题.flac",
+                dir: "Album",
+                album: Some("Album"),
+                disc: None,
+                track: Some(2),
+                artists: &[],
+                title: "标题",
+            },
+            Case {
+                path: "Album/【1-03】序曲.flac",
+                dir: "Album",
+                album: Some("Album"),
+                disc: Some(1),
+                track: Some(3),
+                artists: &[],
+                title: "序曲",
+            },
+            Case {
+                path: "Album/CD1/01. Intro.flac",
+                dir: "Album/CD1",
+                album: Some("CD1"),
+                disc: Some(1),
+                track: Some(1),
+                artists: &[],
+                title: "Intro",
+            },
+            Case {
+                path: "Album/Disc 2/01. Intro.flac",
+                dir: "Album/Disc 2",
+                album: Some("Disc 2"),
+                disc: Some(2),
+                track: Some(1),
+                artists: &[],
+                title: "Intro",
+            },
+            Case {
+                path: "Album/Disk 3/04.mp3",
+                dir: "Album/Disk 3",
+                album: Some("Disk 3"),
+                disc: Some(3),
+                track: Some(4),
+                artists: &[],
+                title: "04",
+            },
+            Case {
+                path: "Album/(01).flac",
+                dir: "Album",
+                album: Some("Album"),
+                disc: None,
+                track: Some(1),
+                artists: &[],
+                title: "(01)",
             },
         ];
 

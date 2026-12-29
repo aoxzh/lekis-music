@@ -207,6 +207,57 @@ static void apply_window_appearance(MyApplication* self, gboolean dark) {
   }
 }
 
+static gboolean bus_name_has_owner(GDBusConnection* bus, const gchar* name) {
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
+      bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+      "org.freedesktop.DBus", "NameHasOwner", g_variant_new("(s)", name),
+      G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, 200, nullptr, &error);
+  if (reply == nullptr) {
+    return FALSE;
+  }
+  gboolean has_owner = FALSE;
+  g_variant_get(reply, "(b)", &has_owner);
+  return has_owner;
+}
+
+static gboolean status_notifier_watcher_has_host(GDBusConnection* bus,
+                                                 const gchar* watcher) {
+  if (!bus_name_has_owner(bus, watcher)) {
+    return FALSE;
+  }
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
+      bus, watcher, "/StatusNotifierWatcher",
+      "org.freedesktop.DBus.Properties", "Get",
+      g_variant_new("(ss)", watcher, "IsStatusNotifierHostRegistered"),
+      G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, 200, nullptr, &error);
+  if (reply == nullptr) {
+    // Minimal watchers may omit IsStatusNotifierHostRegistered.
+    return TRUE;
+  }
+  g_autoptr(GVariant) boxed = nullptr;
+  g_variant_get(reply, "(v)", &boxed);
+  if (boxed != nullptr &&
+      g_variant_is_of_type(boxed, G_VARIANT_TYPE_BOOLEAN)) {
+    return g_variant_get_boolean(boxed);
+  }
+  return TRUE;
+}
+
+static gboolean has_status_notifier_watcher() {
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
+  if (bus == nullptr) {
+    return FALSE;
+  }
+  return status_notifier_watcher_has_host(bus,
+                                          "org.kde.StatusNotifierWatcher") ||
+         status_notifier_watcher_has_host(
+             bus, "com.canonical.StatusNotifierWatcher");
+}
+
 static void window_method_call_cb(FlMethodChannel* /*channel*/,
                                   FlMethodCall* method_call,
                                   gpointer user_data) {
@@ -231,6 +282,10 @@ static void window_method_call_cb(FlMethodChannel* /*channel*/,
   } else if (g_strcmp0(method, "isIntegratedChrome") == 0) {
     g_autoptr(FlValue) result =
         fl_value_new_bool(self->integrated_chrome != FALSE);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+  } else if (g_strcmp0(method, "isStatusNotifierAvailable") == 0) {
+    g_autoptr(FlValue) result =
+        fl_value_new_bool(has_status_notifier_watcher() != FALSE);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
   } else if (g_strcmp0(method, "closeWindow") == 0) {
     if (self->window != nullptr) {

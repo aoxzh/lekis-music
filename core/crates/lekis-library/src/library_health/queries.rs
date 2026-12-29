@@ -82,6 +82,13 @@ versions AS (
   SELECT file_id, track_id, title, title_sort_key, artist_line, album_id,
          album_title, duration_ms, mbid_recording, track_no, disc_no,
          path_track_no, path_disc_no,
+         COALESCE(track_no, path_track_no) AS eff_track_no,
+         CASE WHEN COALESCE(disc_no, path_disc_no) IS NULL
+                   AND COALESCE(track_no, path_track_no) IS NULL
+              THEN NULL
+              WHEN COALESCE(disc_no, path_disc_no, 1) <= 0
+              THEN 1
+              ELSE COALESCE(disc_no, path_disc_no, 1) END AS eff_disc_no,
          path, size, audio_json, quality_score, source_id,
          'meta:' || lekis_norm(title) || char(31)
                  || lekis_norm(artist_line) || char(31)
@@ -95,19 +102,33 @@ versions AS (
 ),
 marked AS (
   SELECT *,
-         CASE WHEN meta_key = LAG(meta_key) OVER (
-                      ORDER BY meta_key, duration_ms, track_id, file_id
-                    )
-                   AND duration_ms - LAG(duration_ms) OVER (
-                      ORDER BY meta_key, duration_ms, track_id, file_id
-                    ) <= 2000
+         CASE WHEN meta_key = LAG(meta_key) OVER w
+                   AND duration_ms - LAG(duration_ms) OVER w <= 2000
+                   AND NOT (
+                     eff_track_no IS NOT NULL
+                     AND LAG(eff_track_no) OVER w IS NOT NULL
+                     AND (
+                       eff_track_no <> LAG(eff_track_no) OVER w
+                       OR COALESCE(eff_disc_no, 1) <> COALESCE(LAG(eff_disc_no) OVER w, 1)
+                     )
+                   )
+                   AND NOT (
+                     eff_disc_no IS NOT NULL
+                     AND LAG(eff_disc_no) OVER w IS NOT NULL
+                     AND eff_disc_no <> LAG(eff_disc_no) OVER w
+                   )
               THEN 0 ELSE 1 END AS is_new
   FROM versions
+  WINDOW w AS (
+    ORDER BY meta_key, duration_ms, COALESCE(eff_disc_no, 0),
+             COALESCE(eff_track_no, 0), track_id, file_id
+  )
 ),
 grouped AS (
   SELECT *,
          SUM(is_new) OVER (
-           ORDER BY meta_key, duration_ms, track_id, file_id
+           ORDER BY meta_key, duration_ms, COALESCE(eff_disc_no, 0),
+                    COALESCE(eff_track_no, 0), track_id, file_id
            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
          ) AS grp
   FROM marked
@@ -121,15 +142,8 @@ groups AS (
   GROUP BY grp
   HAVING COUNT(*) > 1
      AND COUNT(DISTINCT NULLIF(TRIM(mbid_recording), '')) <= 1
-     AND (
-       lekis_norm(COALESCE(MAX(album_title), '')) = ''
-       OR (
-         COUNT(DISTINCT track_no) <= 1
-         AND COUNT(DISTINCT disc_no) <= 1
-         AND COUNT(DISTINCT path_track_no) <= 1
-         AND COUNT(DISTINCT path_disc_no) <= 1
-       )
-     )
+     AND COUNT(DISTINCT eff_track_no) <= 1
+     AND COUNT(DISTINCT eff_disc_no) <= 1
 )
 ";
 

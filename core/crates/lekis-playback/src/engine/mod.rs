@@ -382,12 +382,78 @@ impl Default for PlaybackSnapshot {
 /// 把曲目解析成可播放的媒体（由 lekis-core 实现：选源、离线优先、网络感知）。
 pub type ResolveRequest = (TrackId, oneshot::Sender<Result<MediaSource>>);
 
+/// 同步跟踪已入队、尚未被引擎控制任务消费的输出设备与输出模式目标，
+/// 消除 `set_output_device` / `set_output_mode` 返回后立即读取 `snapshot()` 时的瞬态回退。
+#[derive(Debug, Default)]
+pub(super) struct PendingOutputTarget {
+    state: std::sync::Mutex<PendingOutputState>,
+}
+
+#[derive(Debug, Default)]
+struct PendingOutputState {
+    device_gen: u64,
+    device: Option<Option<String>>,
+    mode_gen: u64,
+    mode: Option<OutputMode>,
+}
+
+impl PendingOutputTarget {
+    pub(super) fn set_device(&self, device_id: Option<String>) {
+        if let Ok(mut guard) = self.state.lock() {
+            guard.device_gen = guard.device_gen.wrapping_add(1);
+            guard.device = Some(device_id);
+        }
+    }
+
+    pub(super) fn set_mode(&self, mode: OutputMode) {
+        if let Ok(mut guard) = self.state.lock() {
+            guard.mode_gen = guard.mode_gen.wrapping_add(1);
+            guard.mode = Some(mode);
+        }
+    }
+
+    pub(super) fn device_gen(&self) -> u64 {
+        self.state.lock().map(|g| g.device_gen).unwrap_or(0)
+    }
+
+    pub(super) fn mode_gen(&self) -> u64 {
+        self.state.lock().map(|g| g.mode_gen).unwrap_or(0)
+    }
+
+    pub(super) fn clear_device_if_gen(&self, expected_gen: u64) {
+        if let Ok(mut guard) = self.state.lock() {
+            if guard.device_gen == expected_gen {
+                guard.device = None;
+            }
+        }
+    }
+
+    pub(super) fn clear_mode_if_gen(&self, expected_gen: u64) {
+        if let Ok(mut guard) = self.state.lock() {
+            if guard.mode_gen == expected_gen {
+                guard.mode = None;
+            }
+        }
+    }
+
+    pub(super) fn overlay(&self, snap: &mut PlaybackSnapshot) {
+        if let Ok(guard) = self.state.lock() {
+            if let Some(ref device) = guard.device {
+                snap.output_device = device.clone();
+            }
+            if let Some(mode) = guard.mode {
+                snap.output_mode = mode;
+            }
+        }
+    }
+}
+
 /// 引擎句柄。
 #[derive(Clone)]
-
 pub struct PlaybackEngine {
     commands: mpsc::UnboundedSender<EngineCommand>,
     snapshot: watch::Receiver<PlaybackSnapshot>,
+    pending_output: Arc<PendingOutputTarget>,
     session_signal: watch::Receiver<SessionSignalInfo>,
     end_info: watch::Receiver<Option<PlaybackEndInfo>>,
     skipped_tx: broadcast::Sender<SkippedTrackNotice>,
@@ -576,9 +642,11 @@ impl PlaybackEngine {
         let spectrum = Arc::new(SpectrumTap::new());
         let fx = Arc::new(DspFxControl::default());
         let tempo = Arc::new(TempoControl::default());
+        let pending_output = Arc::new(PendingOutputTarget::default());
         tokio::spawn(run(
             cmd_rx,
             snap_tx,
+            pending_output.clone(),
             sig_tx,
             end_tx,
             skipped_tx.clone(),
@@ -599,6 +667,7 @@ impl PlaybackEngine {
         Self {
             commands: cmd_tx,
             snapshot: snap_rx,
+            pending_output,
             session_signal: sig_rx,
             end_info: end_rx,
             skipped_tx,
@@ -658,6 +727,15 @@ impl PlaybackEngine {
 
     /// 发送命令。
     pub fn send(&self, cmd: EngineCommand) -> Result<()> {
+        match &cmd {
+            EngineCommand::SetOutputDevice(device_id) => {
+                self.pending_output.set_device(device_id.clone());
+            }
+            EngineCommand::SetOutputMode(mode) => {
+                self.pending_output.set_mode(*mode);
+            }
+            _ => {}
+        }
         self.commands
             .send(cmd)
             .map_err(|_| LekisError::internal("playback engine has stopped"))
@@ -665,7 +743,9 @@ impl PlaybackEngine {
 
     /// 当前快照。
     pub fn snapshot(&self) -> PlaybackSnapshot {
-        self.snapshot.borrow().clone()
+        let mut snap = self.snapshot.borrow().clone();
+        self.pending_output.overlay(&mut snap);
+        snap
     }
 
     /// 订阅快照变化。
@@ -726,7 +806,7 @@ impl PlaybackEngine {
     /// 读取当前实时音频信号路径遥测快照（音源属性、重采样、比特完美 / DoP 与全量 DSP 状态）。
     pub fn signal_path(&self) -> SignalPathInfo {
         let session = self.session_signal.borrow().clone();
-        let output_device = self.snapshot.borrow().output_device.clone();
+        let output_device = self.snapshot().output_device;
         build_signal_path(&session, output_device, &self.eq, &self.fx, &self.tempo)
     }
 }

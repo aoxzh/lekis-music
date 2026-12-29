@@ -1,7 +1,11 @@
 //! Compile the macOS-only AppKit renderer and carry Swift's runtime link information into Cargo.
 #![allow(clippy::panic, clippy::expect_used)] // Build failures must stop compilation with a useful diagnostic.
 
-use std::{env, path::PathBuf, process::Command};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 fn checked(command: &mut Command, description: &str) -> Vec<u8> {
     let output = command
@@ -23,28 +27,40 @@ fn checked(command: &mut Command, description: &str) -> Vec<u8> {
 
 fn main() {
     println!("cargo:rerun-if-changed=src/mac/DesktopLyricsPanel.swift");
-    for name in ["SWIFTC", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"] {
+    for name in ["SWIFTC", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "AR"] {
         println!("cargo:rerun-if-env-changed={name}");
     }
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
         return;
     }
-    let swift = env::var("SWIFTC").unwrap_or_else(|_| "swiftc".into());
+    let swift = env::var("SWIFTC")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "swiftc".into());
     let architecture = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
         Ok("aarch64") => "arm64",
         Ok("x86_64") => "x86_64",
         other => panic!("unsupported macOS desktop lyrics architecture: {other:?}"),
     };
-    let deployment = env::var("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|_| "12.0".into());
+    let deployment = env::var("MACOSX_DEPLOYMENT_TARGET")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "12.0".into());
     let triple = format!("{architecture}-apple-macos{deployment}");
-    let sdk = env::var("SDKROOT").unwrap_or_else(|_| {
-        String::from_utf8_lossy(&checked(
-            Command::new("xcrun").args(["--sdk", "macosx", "--show-sdk-path"]),
-            "find macOS SDK (install Xcode or Command Line Tools)",
-        ))
-        .trim()
-        .to_string()
-    });
+    let sdk = env::var("SDKROOT")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && Path::new(s).is_dir())
+        .unwrap_or_else(|| {
+            String::from_utf8_lossy(&checked(
+                Command::new("xcrun").args(["--sdk", "macosx", "--show-sdk-path"]),
+                "find macOS SDK (install Xcode or Command Line Tools)",
+            ))
+            .trim()
+            .to_string()
+        });
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR"));
     let object = out.join("DesktopLyricsPanel.o");
     checked(
@@ -66,17 +82,39 @@ fn main() {
         "compile macOS desktop lyrics AppKit backend",
     );
     let archive = out.join("liblekis_lyrics_macos.a");
-    checked(
-        Command::new("ar").arg("rcs").arg(&archive).arg(&object),
-        "archive macOS desktop lyrics backend",
-    );
+    let _ = std::fs::remove_file(&archive);
+    let archiver_override = env::var("AR")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(ar) = archiver_override {
+        checked(
+            Command::new(ar).arg("rcs").arg(&archive).arg(&object),
+            "archive macOS desktop lyrics backend",
+        );
+    } else {
+        checked(
+            Command::new("xcrun")
+                .args([
+                    "--sdk",
+                    "macosx",
+                    "libtool",
+                    "-static",
+                    "-no_warning_for_no_symbols",
+                    "-o",
+                ])
+                .arg(&archive)
+                .arg(&object),
+            "archive macOS desktop lyrics backend",
+        );
+    }
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=lekis_lyrics_macos");
 
     // Do not assume Xcode's location. Newer Swift compilers need their static back-deployment
     // libraries even though the system Swift runtime is provided by macOS 12 and later.
     let info: serde_json::Value = serde_json::from_slice(&checked(
-        Command::new(&swift).args(["-print-target-info", "-target", &triple]),
+        Command::new(&swift).args(["-print-target-info", "-target", &triple, "-sdk", &sdk]),
         "query Swift runtime paths",
     ))
     .expect("Swift target-info JSON");

@@ -15,6 +15,7 @@
 #[cfg(target_os = "android")]
 pub mod aaudio_direct;
 pub mod bitperfect;
+pub(crate) mod cpal_device_match;
 pub mod cpal_output;
 #[cfg(target_os = "linux")]
 pub mod linux_alsa;

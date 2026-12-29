@@ -524,3 +524,287 @@ async fn numbered_file_names_keep_same_title_album_tracks_separate() -> Result<(
     assert!(lib.duplicate_groups(0, 10).await?.is_empty());
     Ok(())
 }
+
+/// Issue #31 Bug 3:
+/// 1. Empty album must NOT short-circuit distinct track numbers as duplicates;
+/// 2. `disc_no = NULL` (Disc 1) vs `disc_no = 2` (Disc 2) must NOT be duplicates;
+/// 3. `track_no = 1, path_track_no = NULL` vs `track_no = NULL, path_track_no = 2` must NOT be duplicates;
+/// 4. Window chaining `[01. Prelude.flac 120.0s, 01. Prelude.mp3 120.05s, 02. Prelude.flac 121.5s]`
+///    must still report Track 1 as a 2-file duplicate.
+#[tokio::test]
+async fn duplicate_cte_handles_empty_album_null_disc_coalesced_slot_and_window_chaining(
+) -> Result<()> {
+    let lib = temp_library("health-duplicates-issue-31-cte")?;
+    let src = source(&lib).await?;
+
+    let flac = Some(AudioProps {
+        codec: Codec::Flac,
+        sample_rate: 44_100,
+        bit_depth: Some(16),
+        channels: 2,
+        bitrate_kbps: Some(900),
+    });
+    let mp3 = Some(AudioProps {
+        codec: Codec::Mp3,
+        sample_rate: 44_100,
+        bit_depth: None,
+        channels: 2,
+        bitrate_kbps: Some(320),
+    });
+
+    lib.upsert_scanned(vec![
+        // 1) Empty album with different track numbers.
+        ScannedFile {
+            source_id: src,
+            path: "01 - 无题.mp3".into(),
+            size: 5_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "无题".into(),
+                artists: vec!["A".into()],
+                album: None,
+                track_no: Some(1),
+                duration_ms: 180_000,
+                audio: mp3.clone(),
+                ..Default::default()
+            },
+        },
+        ScannedFile {
+            source_id: src,
+            path: "02 - 无题.mp3".into(),
+            size: 5_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "无题".into(),
+                artists: vec!["A".into()],
+                album: None,
+                track_no: Some(2),
+                duration_ms: 180_000,
+                audio: mp3.clone(),
+                ..Default::default()
+            },
+        },
+        // 2) Disc 1 (NULL) vs Disc 2 (2).
+        ScannedFile {
+            source_id: src,
+            path: "Multi/IntroA.flac".into(),
+            size: 10_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "MultiIntro".into(),
+                artists: vec!["B".into()],
+                album: Some("Box".into()),
+                disc_no: None,
+                track_no: Some(1),
+                duration_ms: 100_000,
+                audio: flac.clone(),
+                ..Default::default()
+            },
+        },
+        ScannedFile {
+            source_id: src,
+            path: "Multi/IntroB.flac".into(),
+            size: 10_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "MultiIntro".into(),
+                artists: vec!["B".into()],
+                album: Some("Box".into()),
+                disc_no: Some(2),
+                track_no: Some(1),
+                duration_ms: 100_000,
+                audio: flac.clone(),
+                ..Default::default()
+            },
+        },
+        // 3) Tagged track_no=1 (no filename number) vs untagged track_no=NULL (filename 02.).
+        ScannedFile {
+            source_id: src,
+            path: "Coalesce/Theme.flac".into(),
+            size: 10_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Theme".into(),
+                artists: vec!["C".into()],
+                album: Some("OST".into()),
+                track_no: Some(1),
+                duration_ms: 140_000,
+                audio: flac.clone(),
+                ..Default::default()
+            },
+        },
+        ScannedFile {
+            source_id: src,
+            path: "Coalesce/02. Theme.flac".into(),
+            size: 10_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Theme".into(),
+                artists: vec!["C".into()],
+                album: Some("OST".into()),
+                track_no: None,
+                duration_ms: 140_000,
+                audio: flac.clone(),
+                ..Default::default()
+            },
+        },
+        // 4) Window chaining case: Track 1 has a real duplicate (FLAC + MP3), Track 2 is within 2s.
+        ScannedFile {
+            source_id: src,
+            path: "Chain/01. Prelude.flac".into(),
+            size: 12_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Prelude".into(),
+                artists: vec!["D".into()],
+                album: Some("Suite".into()),
+                track_no: Some(1),
+                duration_ms: 120_000,
+                audio: flac.clone(),
+                ..Default::default()
+            },
+        },
+        ScannedFile {
+            source_id: src,
+            path: "Chain/01. Prelude.mp3".into(),
+            size: 5_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Prelude".into(),
+                artists: vec!["D".into()],
+                album: Some("Suite".into()),
+                track_no: Some(1),
+                duration_ms: 120_050,
+                audio: mp3,
+                ..Default::default()
+            },
+        },
+        ScannedFile {
+            source_id: src,
+            path: "Chain/02. Prelude.flac".into(),
+            size: 12_500_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Prelude".into(),
+                artists: vec!["D".into()],
+                album: Some("Suite".into()),
+                track_no: Some(2),
+                duration_ms: 121_500,
+                audio: flac,
+                ..Default::default()
+            },
+        },
+    ])
+    .await?;
+
+    let groups = lib.duplicate_groups(0, 10).await?;
+    assert_eq!(
+        groups.len(),
+        1,
+        "only Prelude track 1 should be a duplicate group"
+    );
+    assert_eq!(groups[0].title, "Prelude");
+    assert_eq!(groups[0].tracks.len(), 2);
+    Ok(())
+}
+
+/// Regression (#18): `{01. Song.flac (disc=2, track=1) + Song.mp3 (disc=NULL, track=NULL)}`
+/// must still be detected as a duplicate, while `{01. Song.flac (disc=NULL, track=1) +
+/// 2-01. Song.flac (disc=2, track=1)}` stays separate.
+#[tokio::test]
+async fn duplicate_cte_matches_numbered_copy_with_unnumbered_copy_without_merging_discs(
+) -> Result<()> {
+    let lib = temp_library("health-duplicates-numbered-vs-unnumbered")?;
+    let src = source(&lib).await?;
+
+    let flac = Some(AudioProps {
+        codec: Codec::Flac,
+        sample_rate: 44_100,
+        bit_depth: Some(16),
+        channels: 2,
+        bitrate_kbps: Some(900),
+    });
+    let mp3 = Some(AudioProps {
+        codec: Codec::Mp3,
+        sample_rate: 44_100,
+        bit_depth: None,
+        channels: 2,
+        bitrate_kbps: Some(320),
+    });
+
+    lib.upsert_scanned(vec![
+        // Pair 1: numbered disc 2 track 1 + completely unnumbered copy -> DUPLICATE.
+        ScannedFile {
+            source_id: src,
+            path: "Match/01. Song.flac".into(),
+            size: 12_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Song".into(),
+                artists: vec!["Artist".into()],
+                album: Some("Double".into()),
+                disc_no: Some(2),
+                track_no: Some(1),
+                duration_ms: 200_000,
+                audio: flac.clone(),
+                ..Default::default()
+            },
+        },
+        ScannedFile {
+            source_id: src,
+            path: "Match/Song.mp3".into(),
+            size: 5_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Song".into(),
+                artists: vec!["Artist".into()],
+                album: Some("Double".into()),
+                disc_no: None,
+                track_no: None,
+                duration_ms: 200_000,
+                audio: mp3,
+                ..Default::default()
+            },
+        },
+        // Pair 2: Disc 1 (disc=NULL, track=1) vs Disc 2 (disc=2, track=1) -> NOT duplicate.
+        ScannedFile {
+            source_id: src,
+            path: "Split/01. Other.flac".into(),
+            size: 12_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Other".into(),
+                artists: vec!["Artist".into()],
+                album: Some("Double".into()),
+                disc_no: None,
+                track_no: Some(1),
+                duration_ms: 210_000,
+                audio: flac.clone(),
+                ..Default::default()
+            },
+        },
+        ScannedFile {
+            source_id: src,
+            path: "Split/2-01. Other.flac".into(),
+            size: 12_000_000,
+            mtime_ms: 1,
+            tags: ScannedTags {
+                title: "Other".into(),
+                artists: vec!["Artist".into()],
+                album: Some("Double".into()),
+                disc_no: Some(2),
+                track_no: Some(1),
+                duration_ms: 210_000,
+                audio: flac,
+                ..Default::default()
+            },
+        },
+    ])
+    .await?;
+
+    let groups = lib.duplicate_groups(0, 10).await?;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].title, "Song");
+    assert_eq!(groups[0].tracks.len(), 2);
+    Ok(())
+}

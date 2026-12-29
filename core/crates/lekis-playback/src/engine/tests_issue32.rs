@@ -486,3 +486,65 @@ async fn parallel_engines_isolate_same_source_id_via_injected_vfs_provider() {
     let _ = std::fs::remove_dir_all(&dir_a);
     let _ = std::fs::remove_dir_all(&dir_b);
 }
+
+#[tokio::test]
+async fn dsd_decoder_preserves_transient_io_error_code() {
+    struct FailingReader {
+        code: ErrorCode,
+    }
+    impl std::io::Read for FailingReader {
+        fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other(LekisError::new(
+                self.code,
+                "transient nas hiccup",
+            )))
+        }
+    }
+    impl std::io::Seek for FailingReader {
+        fn seek(&mut self, _pos: std::io::SeekFrom) -> std::io::Result<u64> {
+            Err(std::io::Error::other(LekisError::new(
+                self.code,
+                "transient nas seek hiccup",
+            )))
+        }
+    }
+
+    let err = match crate::decode::DsdAudioDecoder::open(FailingReader {
+        code: ErrorCode::Network,
+    }) {
+        Ok(_) => panic!("expected transient network error"),
+        Err(err) => err,
+    };
+    assert_eq!(err.code, ErrorCode::Network);
+}
+
+#[tokio::test]
+async fn pending_output_target_overlays_snapshot_synchronously() {
+    let dir = temp_dir("pending-output-target");
+    let source_id = SourceId(1);
+    let provider = Arc::new(MapVfsProvider::new());
+    let resolve_tx = spawn_vfs_folder_resolver(source_id, Vec::new());
+    let factory = Arc::new(NullOutputFactory::new(PcmFormat {
+        sample_rate: 44_100,
+        channels: 2,
+    }));
+    let engine = PlaybackEngine::spawn_with_test_output_and_vfs(resolve_tx, factory, provider);
+
+    engine
+        .send(EngineCommand::SetOutputDevice(Some("dac-1".into())))
+        .unwrap();
+    engine
+        .send(EngineCommand::SetOutputMode(
+            crate::output::OutputMode::Exclusive,
+        ))
+        .unwrap();
+
+    // Immediately after send (before engine task processes inbox), snapshot reflects targets.
+    let snap = engine.snapshot();
+    assert_eq!(snap.output_device.as_deref(), Some("dac-1"));
+    assert_eq!(snap.output_mode, crate::output::OutputMode::Exclusive);
+
+    let _ = engine.send(EngineCommand::Shutdown);
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}

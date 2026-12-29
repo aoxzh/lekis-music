@@ -87,6 +87,31 @@ class AppUpdaterState {
   );
 }
 
+/// 更新检查外部边界（可在单元测试中替换）。
+class AppUpdaterGateway {
+  const AppUpdaterGateway({
+    this.checkForUpdate = checkForAppUpdate,
+    this.getSetting = _defaultGetSetting,
+    this.setSetting = _defaultSetSetting,
+    this.checkCapability = checkSelfUpdateCapability,
+  });
+
+  final Future<AppUpdateCheckResult> Function() checkForUpdate;
+  final Future<String?> Function(String key) getSetting;
+  final Future<void> Function(String key, String value) setSetting;
+  final SelfUpdateCapability Function() checkCapability;
+
+  static Future<String?> _defaultGetSetting(String key) =>
+      core.getSetting(key: key);
+
+  static Future<void> _defaultSetSetting(String key, String value) =>
+      core.setSetting(key: key, value: value);
+}
+
+final appUpdaterGatewayProvider = Provider<AppUpdaterGateway>(
+  (_) => const AppUpdaterGateway(),
+);
+
 final appUpdaterProvider =
     NotifierProvider<AppUpdaterNotifier, AppUpdaterState>(
       AppUpdaterNotifier.new,
@@ -98,6 +123,8 @@ class AppUpdaterNotifier extends Notifier<AppUpdaterState> {
   DateTime? _lastAutoErrorAt;
   String? _lastAutoCheckedDay;
   bool _dailyCheckInFlight = false;
+
+  AppUpdaterGateway get _gateway => ref.read(appUpdaterGatewayProvider);
 
   @override
   AppUpdaterState build() => const AppUpdaterState();
@@ -132,7 +159,7 @@ class AppUpdaterNotifier extends Notifier<AppUpdaterState> {
     _dailyCheckInFlight = true;
     try {
       try {
-        final saved = await core.getSetting(key: kLastAutoUpdateCheckDayKey);
+        final saved = await _gateway.getSetting(kLastAutoUpdateCheckDayKey);
         if (saved == today) {
           _lastAutoCheckedDay = today;
           return null;
@@ -142,11 +169,16 @@ class AppUpdaterNotifier extends Notifier<AppUpdaterState> {
       }
 
       final result = await checkForUpdates(silent: true, bypassThrottle: true);
-      if (result is AppUpdateUpToDate || result is AppUpdateAvailable) {
+      // Do not consume today's check window when a release exists without a
+      // matching platform asset (e.g. macOS two-stage publish-macos gap).
+      final shouldRecordDay =
+          result is AppUpdateUpToDate ||
+          (result is AppUpdateAvailable && result.info.assetName != null);
+      if (shouldRecordDay) {
         _lastAutoCheckedDay = today;
         _lastAutoErrorAt = null;
         try {
-          await core.setSetting(key: kLastAutoUpdateCheckDayKey, value: today);
+          await _gateway.setSetting(kLastAutoUpdateCheckDayKey, today);
         } catch (_) {}
       } else if (result is AppUpdateError) {
         _lastAutoErrorAt = current;
@@ -186,7 +218,7 @@ class AppUpdaterNotifier extends Notifier<AppUpdaterState> {
       state = state.copyWith(phase: AppUpdaterPhase.checking, clearError: true);
     }
 
-    final result = await checkForAppUpdate();
+    final result = await _gateway.checkForUpdate();
     _lastCheckedAt = DateTime.now();
 
     switch (result) {
@@ -208,7 +240,7 @@ class AppUpdaterNotifier extends Notifier<AppUpdaterState> {
           );
         }
       case AppUpdateAvailable(:final info):
-        final capability = checkSelfUpdateCapability();
+        final capability = _gateway.checkCapability();
         // If we already staged this exact version, stay in `ready`.
         if (state.staged != null && state.staged!.version == info.version) {
           state = state.copyWith(
@@ -226,7 +258,7 @@ class AppUpdaterNotifier extends Notifier<AppUpdaterState> {
             clearProgress: true,
             clearStaged: true,
             clearError: true,
-            promptPending: silent,
+            promptPending: silent && info.assetName != null,
           );
         }
     }

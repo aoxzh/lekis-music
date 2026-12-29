@@ -92,7 +92,7 @@ impl CatalogIdentity {
             } => {
                 let scoped_title = match scope {
                     DisambiguationScope::AlbumSlot { disc_no, track_no } => {
-                        format!("{title}\x1fslot:{}:{track_no}", disc_no.unwrap_or(0))
+                        format!("{title}\x1fslot:{}:{track_no}", canonical_disc(*disc_no))
                     }
                     DisambiguationScope::SourceDirStem {
                         source_id,
@@ -224,46 +224,53 @@ pub(super) fn resolve_catalog_identity(
     let has_album = album_id.is_some() && !album_str.trim().is_empty();
 
     // 3. 检查是否需要按 AlbumSlot 对称消歧。
-    if has_album {
-        let cur_slot =
-            effective_album_slot(t.disc_no, t.track_no, &f.path, path_numbers_are_stable);
-        if let Some(cur_slot) = cur_slot {
-            let distinct_other = family.iter().any(|m| {
-                member_album_slot(m, f.source_id.0, &f.path, path_numbers_are_stable)
-                    .is_some_and(|other_slot| slots_differ(cur_slot, other_slot))
+    // - 有专辑时允许同一专辑跨子目录（如 CD1 / CD2）按规范化 (disc_no, track_no) 消歧；
+    // - 无专辑时仍允许同一 (source_id, dir) 内按规范化 (disc_no, track_no) 消歧（如根目录无标签文件）。
+    let same_dir_only = !has_album;
+    let cur_slot = effective_album_slot(t.disc_no, t.track_no, &f.path, path_numbers_are_stable);
+    if let Some(cur_slot) = cur_slot {
+        let distinct_other = family.iter().any(|m| {
+            member_album_slot(
+                m,
+                f.source_id.0,
+                &f.path,
+                path_numbers_are_stable,
+                same_dir_only,
+            )
+            .is_some_and(|other_slot| slots_differ(cur_slot, other_slot))
+        });
+        if distinct_other {
+            // 对称重键：把同家族中仍占着未消歧 base_uid 的曲目也升级到各自的规范化 AlbumSlot，
+            // 确保无论谁先被扫描，所有曲目最终落到完全相同的 TrackUid 集合。
+            rekey_base_family_members_by_slot(
+                tx,
+                &family,
+                &base_uid,
+                artist_line,
+                &t.title,
+                album_str,
+                f.source_id.0,
+                &f.path,
+                path_numbers_are_stable,
+                same_dir_only,
+            )?;
+            let identity = CatalogIdentity::ScopedFallback {
+                artist_line: artist_line.to_string(),
+                title: t.title.clone(),
+                album: album_str.to_string(),
+                duration_ms: t.duration_ms,
+                scope: DisambiguationScope::AlbumSlot {
+                    disc_no: Some(canonical_disc(cur_slot.0)),
+                    track_no: cur_slot.1,
+                },
+            };
+            let uid = identity.to_uid();
+            let existing_track_id = find_track_id_by_uid(tx, &uid)?;
+            return Ok(ResolvedIdentity {
+                identity,
+                uid,
+                existing_track_id,
             });
-            if distinct_other {
-                // 对称重键：把同家族中仍占着未消歧 base_uid 的曲目也升级到各自的 AlbumSlot，
-                // 确保无论谁先被扫描，所有曲目最终落到完全相同的 TrackUid 集合。
-                rekey_base_family_members_by_slot(
-                    tx,
-                    &family,
-                    &base_uid,
-                    artist_line,
-                    &t.title,
-                    album_str,
-                    f.source_id.0,
-                    &f.path,
-                    path_numbers_are_stable,
-                )?;
-                let identity = CatalogIdentity::ScopedFallback {
-                    artist_line: artist_line.to_string(),
-                    title: t.title.clone(),
-                    album: album_str.to_string(),
-                    duration_ms: t.duration_ms,
-                    scope: DisambiguationScope::AlbumSlot {
-                        disc_no: cur_slot.0,
-                        track_no: cur_slot.1,
-                    },
-                };
-                let uid = identity.to_uid();
-                let existing_track_id = find_track_id_by_uid(tx, &uid)?;
-                return Ok(ResolvedIdentity {
-                    identity,
-                    uid,
-                    existing_track_id,
-                });
-            }
         }
     }
 
@@ -466,6 +473,14 @@ fn path_numbers_stable_for_file(
             .any(|old| norm_key(old) == norm_key(current_title)))
 }
 
+fn canonical_disc(disc_no: Option<u32>) -> u32 {
+    disc_no.filter(|&d| d > 0).unwrap_or(1)
+}
+
+fn canonical_slot(slot: (Option<u32>, u32)) -> (u32, u32) {
+    (canonical_disc(slot.0), slot.1)
+}
+
 fn effective_album_slot(
     tag_disc: Option<u32>,
     tag_track: Option<u32>,
@@ -473,7 +488,14 @@ fn effective_album_slot(
     allow_path_numbers: bool,
 ) -> Option<(Option<u32>, u32)> {
     if let Some(track) = tag_track {
-        return Some((tag_disc, track));
+        let disc = tag_disc.filter(|&d| d > 0).or_else(|| {
+            if allow_path_numbers {
+                parse_path_numbers(path).and_then(|(d, _)| d.filter(|&n| n > 0))
+            } else {
+                None
+            }
+        });
+        return Some((disc, track));
     }
     if allow_path_numbers {
         return parse_path_numbers(path);
@@ -486,30 +508,56 @@ fn member_album_slot(
     cur_source_id: i64,
     cur_path: &str,
     allow_path_numbers: bool,
+    same_dir_only: bool,
 ) -> Option<(Option<u32>, u32)> {
+    let (cur_dir, _) = parse_path_dir_and_numbers(cur_path);
+    if same_dir_only {
+        let shares_dir = member.files.iter().any(|lf| {
+            if lf.source_id != cur_source_id || lf.path.is_empty() {
+                return false;
+            }
+            let (other_dir, _) = parse_path_dir_and_numbers(&lf.path);
+            other_dir == cur_dir
+        });
+        if !shares_dir {
+            return None;
+        }
+    }
     if let Some(track) = member.track_no {
-        return Some((member.disc_no, track));
+        let disc = member.disc_no.filter(|&d| d > 0).or_else(|| {
+            if !allow_path_numbers {
+                return None;
+            }
+            member.files.iter().find_map(|lf| {
+                if (same_dir_only && lf.source_id != cur_source_id) || lf.path.is_empty() {
+                    return None;
+                }
+                let (other_dir, numbers) = parse_path_dir_and_numbers(&lf.path);
+                if same_dir_only && other_dir != cur_dir {
+                    return None;
+                }
+                numbers.and_then(|(d, _)| d.filter(|&n| n > 0))
+            })
+        });
+        return Some((disc, track));
     }
     if !allow_path_numbers {
         return None;
     }
-    let (cur_dir, _) = parse_path_dir_and_numbers(cur_path);
     for lf in &member.files {
-        if lf.source_id != cur_source_id || lf.path.is_empty() {
+        if (same_dir_only && lf.source_id != cur_source_id) || lf.path.is_empty() {
             continue;
         }
         let (other_dir, numbers) = parse_path_dir_and_numbers(&lf.path);
-        if other_dir == cur_dir {
-            if let Some(nums) = numbers {
-                return Some(nums);
-            }
+        if (!same_dir_only || other_dir == cur_dir) && numbers.is_some() {
+            return numbers;
         }
     }
     None
 }
 
 fn slots_differ(a: (Option<u32>, u32), b: (Option<u32>, u32)) -> bool {
-    a.1 != b.1 || a.0.zip(b.0).is_some_and(|(da, db)| da != db)
+    canonical_slot(a) != canonical_slot(b)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -523,14 +571,19 @@ fn rekey_base_family_members_by_slot(
     cur_source_id: i64,
     cur_path: &str,
     allow_path_numbers: bool,
+    same_dir_only: bool,
 ) -> Result<()> {
     for member in family {
         if member.uid != base_uid.0 {
             continue;
         }
-        let Some((disc_no, track_no)) =
-            member_album_slot(member, cur_source_id, cur_path, allow_path_numbers)
-        else {
+        let Some((disc_no, track_no)) = member_album_slot(
+            member,
+            cur_source_id,
+            cur_path,
+            allow_path_numbers,
+            same_dir_only,
+        ) else {
             continue;
         };
         let scoped = CatalogIdentity::ScopedFallback {
@@ -538,7 +591,10 @@ fn rekey_base_family_members_by_slot(
             title: title.to_string(),
             album: album_str.to_string(),
             duration_ms: member.duration_ms.max(0) as u64,
-            scope: DisambiguationScope::AlbumSlot { disc_no, track_no },
+            scope: DisambiguationScope::AlbumSlot {
+                disc_no: Some(canonical_disc(disc_no)),
+                track_no,
+            },
         };
         UserDataMigrator::rekey_track_uid(tx, member.id, &scoped.to_uid())?;
     }

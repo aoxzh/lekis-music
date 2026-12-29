@@ -77,7 +77,6 @@ const LEGACY_RATCHET: &[(&str, usize)] = &[
         "core/crates/lekis-playback/src/output/usb_uac/descriptor.rs",
         1_423,
     ),
-    ("core/crates/lekis-library/src/unified.rs", 1_409),
     ("core/crates/lekis-core/tests/regression_library.rs", 1_400),
     (
         "core/crates/lekis-playback/src/output/cpal_output.rs",

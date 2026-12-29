@@ -180,6 +180,20 @@ impl Services {
                     .unwrap_or(false);
                 let _ = self.engine.send(EngineCommand::SetDopEnabled(enabled));
             }
+            settings::OUTPUT_DEVICE => {
+                let device_id = value
+                    .map(str::trim)
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_string);
+                let _ = self.engine.send(EngineCommand::SetOutputDevice(device_id));
+            }
+            settings::OUTPUT_MODE => {
+                let mode = match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+                    Some("exclusive") => lekis_playback::OutputMode::Exclusive,
+                    _ => lekis_playback::OutputMode::Shared,
+                };
+                let _ = self.engine.send(EngineCommand::SetOutputMode(mode));
+            }
             settings::AUTOPLAY_ENABLED => {
                 let enabled = value
                     .map(|v| v.trim() == "true" || v.trim() == "1")
@@ -222,5 +236,130 @@ fn crossfeed_preset_params(preset: &str) -> (f32, f32) {
         "cmoy" => (700.0, 6.0),
         "jmeier" => (650.0, 9.5),
         _ => (700.0, 4.5),
+    }
+}
+
+/// Resolve the startup `(output_device, allow_exclusive)` target from saved settings
+/// and currently enumerated devices.
+///
+/// - In headless environments (`devices.is_empty()`), keeps the saved preference verbatim.
+/// - When other devices are online but a saved external DAC is offline, returns `(None, false)`
+///   so we neither queue an invalid ID, apply the unplugged DAC's EQ to laptop speakers, nor
+///   force fallback speakers into `Exclusive` mode.
+pub(crate) fn resolve_startup_output_target(
+    saved_device_id: Option<&str>,
+    saved_device_name: Option<&str>,
+    want_exclusive: bool,
+    devices: &[lekis_playback::OutputDevice],
+) -> (Option<String>, bool) {
+    let Some(id) = saved_device_id.map(str::trim).filter(|s| !s.is_empty()) else {
+        let allow_exclusive = if !want_exclusive {
+            false
+        } else if devices.is_empty() {
+            true
+        } else {
+            devices
+                .iter()
+                .find(|d| d.is_default)
+                .is_some_and(|d| d.supports_exclusive)
+        };
+        return (None, allow_exclusive);
+    };
+
+    if devices.is_empty() {
+        return (Some(id.to_string()), want_exclusive);
+    }
+
+    if let Some(exact) = devices.iter().find(|d| d.id == id) {
+        return (
+            Some(exact.id.clone()),
+            want_exclusive && exact.supports_exclusive,
+        );
+    }
+
+    if let Some(name) = saved_device_name.map(str::trim).filter(|s| !s.is_empty()) {
+        let prefix = id
+            .strip_prefix("alsa:")
+            .and_then(|r| r.split_once(':'))
+            .map(|(p, _)| format!("alsa:{p}:"));
+        if let Some(matched) = devices.iter().find(|d| {
+            d.name.trim().eq_ignore_ascii_case(name)
+                && prefix.as_deref().is_none_or(|p| d.id.starts_with(p))
+        }) {
+            return (
+                Some(matched.id.clone()),
+                want_exclusive && matched.supports_exclusive,
+            );
+        }
+    }
+
+    // Other devices are online, saved DAC is genuinely offline at t=0:
+    // fall back to system default in Shared mode and default EQ.
+    (None, false)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use lekis_playback::OutputDevice;
+
+    fn dev(id: &str, name: &str, is_default: bool, supports_exclusive: bool) -> OutputDevice {
+        OutputDevice {
+            id: id.into(),
+            name: name.into(),
+            is_default,
+            supports_exclusive,
+        }
+    }
+
+    #[test]
+    fn offline_saved_dac_falls_back_to_default_shared_mode() {
+        let online = vec![dev("alsa:hw:CARD=0,DEV=0", "HDA Intel PCH", true, true)];
+        let (target, exclusive) = resolve_startup_output_target(
+            Some("alsa:hw:CARD=1,DEV=0"),
+            Some("USB Audio DAC"),
+            true,
+            &online,
+        );
+        assert_eq!(target, None);
+        assert!(
+            !exclusive,
+            "unplugged DAC exclusive preference must never lock fallback speakers"
+        );
+    }
+
+    #[test]
+    fn online_shifted_alsa_card_matches_by_name_and_prefix() {
+        let online = vec![
+            dev("alsa:hw:CARD=0,DEV=0", "HDA Intel PCH", true, false),
+            dev("alsa:plughw:CARD=2,DEV=0", "USB Audio DAC", false, true),
+            dev("alsa:hw:CARD=2,DEV=0", "USB Audio DAC", false, true),
+        ];
+        let (target, exclusive) = resolve_startup_output_target(
+            Some("alsa:hw:CARD=1,DEV=0"),
+            Some("USB Audio DAC"),
+            true,
+            &online,
+        );
+        assert_eq!(target.as_deref(), Some("alsa:hw:CARD=2,DEV=0"));
+        assert!(exclusive);
+    }
+
+    #[test]
+    fn headless_and_exact_matches_respect_device_exclusive_capability() {
+        assert_eq!(
+            resolve_startup_output_target(Some("dac-1"), None, true, &[]),
+            (Some("dac-1".into()), true)
+        );
+        let online = vec![dev("speakers", "Built-in", true, false)];
+        assert_eq!(
+            resolve_startup_output_target(Some("speakers"), None, true, &online),
+            (Some("speakers".into()), false)
+        );
+        assert_eq!(
+            resolve_startup_output_target(None, None, true, &online),
+            (None, false)
+        );
     }
 }

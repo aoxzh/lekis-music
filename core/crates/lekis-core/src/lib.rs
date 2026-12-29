@@ -180,6 +180,12 @@ pub mod settings {
     pub const BALANCE: &str = "playback.balance";
     /// 独占比特完美模式下的 DSD DoP 开关（`"true"` / `"false"`，默认关）。
     pub const DOP_ENABLED: &str = "playback.dop_enabled";
+    /// 输出设备 ID（空串或未设置表示跟随系统默认，PLY-05）。
+    pub const OUTPUT_DEVICE: &str = "playback.output_device";
+    /// 上次保存的输出设备显示名（用于 Linux ALSA 数字卡号漂移时安全匹配）。
+    pub const OUTPUT_DEVICE_NAME: &str = "playback.output_device_name";
+    /// 输出模式：`shared`（默认）/ `exclusive`（PLY-05）。
+    pub const OUTPUT_MODE: &str = "playback.output_mode";
     /// 无限电台 / Autoplay（`∞`）开关（`"true"` / `"false"`，默认关）。
     pub const AUTOPLAY_ENABLED: &str = "playback.autoplay_enabled";
     /// 队列播完自动漫游续播（`"true"` / `"false"`，默认关）。

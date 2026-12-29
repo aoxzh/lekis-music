@@ -41,6 +41,9 @@ abstract final class SettingKeys {
   /// 上次选择的输出设备 ID；空字符串表示跟随系统默认。
   static const outputDevice = 'playback.output_device';
 
+  /// 上次选择的输出设备显示名称（Linux ALSA 声卡索引漂移时用于回退匹配）。
+  static const outputDeviceName = 'playback.output_device_name';
+
   /// `shared` / `exclusive`。
   static const outputMode = 'playback.output_mode';
 
@@ -495,6 +498,40 @@ final playbackOutputGatewayProvider = Provider<PlaybackOutputGateway>(
   (_) => const PlaybackOutputGateway(),
 );
 
+String? _alsaPrefixFamily(String id) {
+  if (!id.startsWith('alsa:')) return null;
+  final secondColon = id.indexOf(':', 5);
+  return secondColon == -1 ? null : id.substring(0, secondColon + 1);
+}
+
+/// 先按精确 `id` 匹配；若未命中（例如重启后 Linux ALSA `CARD=N` 索引变化），
+/// 再按显示名称回退并优先保留相同的 ALSA PCM 前缀家族。
+OutputDeviceDto? _matchSavedDevice(
+  List<OutputDeviceDto> devices,
+  String? savedId,
+  String? savedName,
+) {
+  if (savedId == null || savedId.isEmpty) return null;
+  final exact = devices.where((d) => d.id == savedId).firstOrNull;
+  if (exact != null) return exact;
+  if (savedName == null || savedName.trim().isEmpty) return null;
+  final nameMatches = devices.where((d) => d.name == savedName).toList();
+  if (nameMatches.isEmpty) return null;
+  final family = _alsaPrefixFamily(savedId);
+  if (family != null) {
+    final sameFamily = nameMatches
+        .where((d) => _alsaPrefixFamily(d.id) == family)
+        .toList();
+    if (sameFamily.isNotEmpty) return sameFamily.first;
+  }
+  return nameMatches.first;
+}
+
+/// 启动时 DAC 尚未就绪时的有界重探延迟序列。
+final playbackOutputRetryDelaysProvider = Provider<List<Duration>>(
+  (_) => const [Duration(milliseconds: 750), Duration(milliseconds: 2000)],
+);
+
 /// 输出设备与输出模式。
 final playbackOutputProvider =
     NotifierProvider<PlaybackOutputNotifier, PlaybackOutputState>(
@@ -504,11 +541,123 @@ final playbackOutputProvider =
 class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
   bool _userEdited = false;
   int _refreshGeneration = 0;
+  String? _savedDeviceId;
+  String? _savedDeviceName;
+  String? _savedMode;
+  bool _savedSettingsLoaded = false;
+  String? _pendingDeviceId;
+  bool _hasPendingDevice = false;
+  OutputModeDto? _pendingMode;
+  Timer? _retryTimer;
+  int _retryAttempt = 0;
 
   PlaybackOutputGateway get _gateway => ref.read(playbackOutputGatewayProvider);
 
   @override
-  PlaybackOutputState build() => _read();
+  PlaybackOutputState build() {
+    ref.onDispose(_cancelRetry);
+    return _read();
+  }
+
+  void _cancelRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+  }
+
+  void _scheduleStartupRetry() {
+    _cancelRetry();
+    final delays = ref.read(playbackOutputRetryDelaysProvider);
+    if (_retryAttempt >= delays.length) return;
+    final delay = delays[_retryAttempt++];
+    _retryTimer = Timer(delay, _onStartupRetry);
+  }
+
+  void _onStartupRetry() {
+    _retryTimer = null;
+    if (!ref.mounted || _userEdited || _hasPendingDevice) return;
+    final savedId = _savedDeviceId;
+    if (savedId == null || savedId.isEmpty) return;
+    try {
+      final gateway = _gateway;
+      final devices = gateway.listOutputDevices();
+      final matched = _matchSavedDevice(devices, savedId, _savedDeviceName);
+      if (matched == null) {
+        _scheduleStartupRetry();
+        return;
+      }
+      final snapshot = gateway.playbackSnapshot();
+      _applyMatchedSavedDevice(
+        gateway: gateway,
+        devices: devices,
+        matched: matched,
+        savedId: savedId,
+        savedMode: _savedMode,
+        fallbackMode: snapshot.outputMode,
+      );
+    } catch (_) {
+      _scheduleStartupRetry();
+    }
+  }
+
+  void _persistMatchedShift({
+    required PlaybackOutputGateway gateway,
+    required OutputDeviceDto matched,
+    required String savedId,
+  }) {
+    if (matched.id != savedId) {
+      _savedDeviceId = matched.id;
+      _savedDeviceName = matched.name;
+      unawaited(
+        gateway
+            .setSetting(SettingKeys.outputDevice, matched.id)
+            .catchError((Object _) {}),
+      );
+      unawaited(
+        gateway
+            .setSetting(SettingKeys.outputDeviceName, matched.name)
+            .catchError((Object _) {}),
+      );
+    } else if (_savedDeviceName == null || _savedDeviceName!.isEmpty) {
+      _savedDeviceName = matched.name;
+      unawaited(
+        gateway
+            .setSetting(SettingKeys.outputDeviceName, matched.name)
+            .catchError((Object _) {}),
+      );
+    }
+  }
+
+  void _applyMatchedSavedDevice({
+    required PlaybackOutputGateway gateway,
+    required List<OutputDeviceDto> devices,
+    required OutputDeviceDto matched,
+    required String savedId,
+    required String? savedMode,
+    required OutputModeDto fallbackMode,
+    bool force = false,
+  }) {
+    _cancelRetry();
+    _retryAttempt = 0;
+    gateway.setOutputDevice(matched.id);
+    _pendingDeviceId = matched.id;
+    _hasPendingDevice = true;
+    var effectiveMode = fallbackMode;
+    if (savedMode == OutputModeDto.exclusive.name &&
+        matched.supportsExclusive) {
+      effectiveMode = gateway.setOutputMode(OutputModeDto.exclusive);
+      _pendingMode = effectiveMode;
+    } else if (force && savedMode == OutputModeDto.shared.name) {
+      effectiveMode = gateway.setOutputMode(OutputModeDto.shared);
+      _pendingMode = effectiveMode;
+    }
+    _persistMatchedShift(gateway: gateway, matched: matched, savedId: savedId);
+    adoptRestored(
+      devices: devices,
+      selectedDeviceId: matched.id,
+      mode: effectiveMode,
+      force: force,
+    );
+  }
 
   PlaybackOutputState _read() {
     try {
@@ -526,16 +675,74 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
 
   void refresh() {
     final next = _read();
-    state = next;
-    // 若启动时外接 DAC 尚未就绪导致引擎停在系统默认，后续接上 DAC 并点击刷新时
-    // 自动接回之前保存的设备（仅当用户本轮未手动改选时触发）。
-    if (next.error == null &&
-        next.selectedDeviceId == null &&
-        !_userEdited &&
-        next.devices.isNotEmpty) {
-      final generation = ++_refreshGeneration;
-      unawaited(_reapplySavedIfReconnected(next.devices, generation));
+    if (next.error != null) {
+      state = next;
+      return;
     }
+
+    var effectiveDeviceId = next.selectedDeviceId;
+    var effectiveMode = next.mode;
+
+    if (_hasPendingDevice) {
+      if (next.selectedDeviceId == _pendingDeviceId ||
+          (_pendingDeviceId != null &&
+              !next.devices.any((d) => d.id == _pendingDeviceId))) {
+        _hasPendingDevice = false;
+      } else {
+        effectiveDeviceId = _pendingDeviceId;
+      }
+    }
+    if (_pendingMode != null) {
+      if (next.mode == _pendingMode) {
+        _pendingMode = null;
+      } else {
+        effectiveMode = _pendingMode!;
+      }
+    }
+
+    // 若启动时外接 DAC 尚未就绪导致引擎停在系统默认，后续接上 DAC 并刷新时
+    // 优先使用已缓存的保存设置同步重连，避免 PlayerBar 立即读到旧状态。
+    if (effectiveDeviceId == null &&
+        !_userEdited &&
+        !_hasPendingDevice &&
+        next.devices.isNotEmpty) {
+      if (_savedSettingsLoaded) {
+        final savedId = _savedDeviceId;
+        if (savedId != null && savedId.isNotEmpty) {
+          final matched = _matchSavedDevice(
+            next.devices,
+            savedId,
+            _savedDeviceName,
+          );
+          if (matched != null) {
+            _applyMatchedSavedDevice(
+              gateway: _gateway,
+              devices: next.devices,
+              matched: matched,
+              savedId: savedId,
+              savedMode: _savedMode,
+              fallbackMode: effectiveMode,
+            );
+            return;
+          }
+        }
+      } else {
+        state = PlaybackOutputState(
+          devices: next.devices,
+          selectedDeviceId: effectiveDeviceId,
+          mode: effectiveMode,
+        );
+        final generation = ++_refreshGeneration;
+        unawaited(_reapplySavedIfReconnected(next.devices, generation));
+        return;
+      }
+    }
+
+    state = PlaybackOutputState(
+      devices: next.devices,
+      selectedDeviceId: effectiveDeviceId,
+      mode: effectiveMode,
+    );
   }
 
   Future<void> _reapplySavedIfReconnected(
@@ -545,26 +752,25 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
     try {
       final gateway = _gateway;
       final savedId = await gateway.getSetting(SettingKeys.outputDevice);
-      if (!ref.mounted || _userEdited || generation != _refreshGeneration) {
-        return;
-      }
-      if (savedId == null || savedId.isEmpty) return;
-      final device = devices.where((d) => d.id == savedId).firstOrNull;
-      if (device == null) return;
-      gateway.setOutputDevice(device.id);
-      var effectiveMode = state.mode;
+      final savedName = await gateway.getSetting(SettingKeys.outputDeviceName);
       final savedMode = await gateway.getSetting(SettingKeys.outputMode);
       if (!ref.mounted || _userEdited || generation != _refreshGeneration) {
         return;
       }
-      if (savedMode == OutputModeDto.exclusive.name &&
-          device.supportsExclusive) {
-        effectiveMode = gateway.setOutputMode(OutputModeDto.exclusive);
-      }
-      adoptRestored(
+      _savedDeviceId = savedId ?? '';
+      _savedDeviceName = savedName ?? '';
+      _savedMode = savedMode;
+      _savedSettingsLoaded = true;
+      if (savedId == null || savedId.isEmpty) return;
+      final matched = _matchSavedDevice(devices, savedId, savedName);
+      if (matched == null) return;
+      _applyMatchedSavedDevice(
+        gateway: gateway,
         devices: devices,
-        selectedDeviceId: device.id,
-        mode: effectiveMode,
+        matched: matched,
+        savedId: savedId,
+        savedMode: savedMode,
+        fallbackMode: state.mode,
       );
     } catch (_) {}
   }
@@ -594,6 +800,7 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
     try {
       final gateway = _gateway;
       final savedId = await gateway.getSetting(SettingKeys.outputDevice);
+      final savedName = await gateway.getSetting(SettingKeys.outputDeviceName);
       final savedMode = await gateway.getSetting(SettingKeys.outputMode);
       if (!ref.mounted) return;
       final devices = gateway.listOutputDevices();
@@ -601,28 +808,52 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
         state = state.copyWith(devices: devices);
         return;
       }
-      final snapshot = gateway.playbackSnapshot();
-      final matched = (savedId != null && savedId.isNotEmpty)
-          ? devices.where((d) => d.id == savedId).firstOrNull
-          : null;
+      _savedDeviceId = savedId ?? '';
+      _savedDeviceName = savedName ?? '';
+      _savedMode = savedMode;
+      _savedSettingsLoaded = true;
 
-      String? effectiveDeviceId = snapshot.outputDevice;
-      if (matched != null) {
-        gateway.setOutputDevice(matched.id);
-        effectiveDeviceId = matched.id;
-      } else if (force && (savedId == null || savedId.isEmpty)) {
+      final snapshot = gateway.playbackSnapshot();
+      final matched = _matchSavedDevice(devices, savedId, savedName);
+
+      if (matched != null && savedId != null) {
+        _applyMatchedSavedDevice(
+          gateway: gateway,
+          devices: devices,
+          matched: matched,
+          savedId: savedId,
+          savedMode: savedMode,
+          fallbackMode: snapshot.outputMode,
+          force: force,
+        );
+        return;
+      }
+
+      final snapId = _hasPendingDevice
+          ? _pendingDeviceId
+          : snapshot.outputDevice;
+      String? effectiveDeviceId =
+          (snapId != null && devices.any((d) => d.id == snapId))
+          ? snapId
+          : null;
+      if (force && (savedId == null || savedId.isEmpty)) {
+        _cancelRetry();
+        _retryAttempt = 0;
         gateway.setOutputDevice(null);
+        _pendingDeviceId = null;
+        _hasPendingDevice = true;
         effectiveDeviceId = null;
       }
 
-      var effectiveMode = snapshot.outputMode;
-      final targetDevice =
-          matched ?? devices.where((d) => d.isDefault).firstOrNull;
+      var effectiveMode = _pendingMode ?? snapshot.outputMode;
+      final targetDevice = devices.where((d) => d.isDefault).firstOrNull;
       if (savedMode == OutputModeDto.exclusive.name &&
           targetDevice?.supportsExclusive == true) {
         effectiveMode = gateway.setOutputMode(OutputModeDto.exclusive);
+        _pendingMode = effectiveMode;
       } else if (force && savedMode == OutputModeDto.shared.name) {
         effectiveMode = gateway.setOutputMode(OutputModeDto.shared);
+        _pendingMode = effectiveMode;
       }
 
       adoptRestored(
@@ -631,15 +862,34 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
         mode: effectiveMode,
         force: force,
       );
+
+      if (!force && !_userEdited && savedId != null && savedId.isNotEmpty) {
+        _scheduleStartupRetry();
+      }
     } catch (_) {}
   }
 
   /// 切换输出设备（`null` = 跟随系统）。失败时抛出核心错误。
   Future<void> selectDevice(String? id) async {
     final gateway = _gateway;
+    final deviceName = id == null
+        ? ''
+        : (state.devices.where((d) => d.id == id).firstOrNull?.name ??
+              gateway
+                  .listOutputDevices()
+                  .where((d) => d.id == id)
+                  .firstOrNull
+                  ?.name ??
+              '');
+    gateway.setOutputDevice(id);
+    _cancelRetry();
     _userEdited = true;
     _refreshGeneration++;
-    gateway.setOutputDevice(id);
+    _savedDeviceId = id ?? '';
+    _savedDeviceName = deviceName;
+    _savedSettingsLoaded = true;
+    _pendingDeviceId = id;
+    _hasPendingDevice = true;
     state = id == null
         ? state.copyWith(clearSelected: true)
         : state.copyWith(selectedDeviceId: id);
@@ -649,6 +899,7 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
       await setMode(OutputModeDto.shared);
     }
     await gateway.setSetting(SettingKeys.outputDevice, id ?? '');
+    await gateway.setSetting(SettingKeys.outputDeviceName, deviceName);
   }
 
   /// 切换输出模式。失败时抛出核心错误。
@@ -657,11 +908,15 @@ class PlaybackOutputNotifier extends Notifier<PlaybackOutputState> {
   /// 请求被拒时不改写保存的设置。
   Future<void> setMode(OutputModeDto mode) async {
     final gateway = _gateway;
+    _cancelRetry();
     _userEdited = true;
     _refreshGeneration++;
     final effective = gateway.setOutputMode(mode);
+    _pendingMode = effective;
     state = state.copyWith(mode: effective);
     if (effective != mode) return;
+    _savedMode = mode.name;
+    _savedSettingsLoaded = true;
     await gateway.setSetting(SettingKeys.outputMode, mode.name);
   }
 
@@ -680,10 +935,9 @@ Future<void> restorePlaybackOutput([ProviderContainer? container]) async {
   }
   try {
     final deviceId = await core.getSetting(key: SettingKeys.outputDevice);
+    final deviceName = await core.getSetting(key: SettingKeys.outputDeviceName);
     final devices = core.listOutputDevices();
-    final device = (deviceId != null && deviceId.isNotEmpty)
-        ? devices.where((d) => d.id == deviceId).firstOrNull
-        : null;
+    final device = _matchSavedDevice(devices, deviceId, deviceName);
     if (device != null) core.setOutputDevice(deviceId: device.id);
     final mode = await core.getSetting(key: SettingKeys.outputMode);
     if (mode == OutputModeDto.exclusive.name &&

@@ -77,13 +77,8 @@ async fn find_and_store_inner(
 }
 
 pub(crate) async fn vfs_for(services: &Arc<Services>, source_id: SourceId) -> Option<Arc<dyn Vfs>> {
-    if let Some(vfs) = services.vfs_get(source_id) {
-        return Some(vfs);
-    }
-    let source = services.library.get_source(source_id).await.ok()?;
-    let vfs = services.open_vfs(&source).ok()?;
-    services.vfs_put(source_id, vfs.clone());
-    Some(vfs)
+    use lekis_playback::VfsProvider;
+    services.vfs_provider.get_vfs(source_id).await.ok()
 }
 
 #[cfg(test)]

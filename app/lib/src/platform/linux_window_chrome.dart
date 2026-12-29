@@ -278,17 +278,12 @@ class _NativeLinuxWindowChromeGateway implements LinuxWindowChromeGateway {
 
   @override
   void close() {
-    try {
-      final w = _resolve();
-      if (w != null) {
-        w.close();
-        return;
-      }
-    } catch (_) {}
     unawaited(
-      _windowChannel
-          .invokeMethod<void>('closeWindow')
-          .catchError((Object _) {}),
+      _windowChannel.invokeMethod<void>('closeWindow').catchError((Object _) {
+        try {
+          _resolve()?.close();
+        } catch (_) {}
+      }),
     );
   }
 }

@@ -35,6 +35,9 @@ pub(crate) use watchers::{
     should_trigger_auto_continue, AutoplayGuard,
 };
 
+/// `(epoch, vfs)` entry stored per `SourceId` so stale opens cannot overwrite newer config/evictions.
+pub(crate) type VfsCacheEntry = (u64, Option<Arc<dyn lekis_vfs::Vfs>>);
+
 pub(crate) struct Services {
     pub(crate) config: CoreConfig,
     pub(crate) device_id: DeviceId,
@@ -57,8 +60,8 @@ pub(crate) struct Services {
     /// 批量元数据补全取消标记。
     pub(crate) enrich_cancel: Arc<std::sync::atomic::AtomicBool>,
     pub(crate) lyrics_lookup: lyrics_lookup::LyricsLookup,
-    /// 已经打开的 VFS 缓存（由 [`CoreVfsProvider`] 单飞管理）。
-    pub(crate) vfs: std::sync::Mutex<std::collections::HashMap<SourceId, Arc<dyn lekis_vfs::Vfs>>>,
+    /// 已经打开的 VFS 缓存及其单调递增 epoch（由 [`CoreVfsProvider`] 单飞管理）。
+    pub(crate) vfs: std::sync::Mutex<std::collections::HashMap<SourceId, VfsCacheEntry>>,
     /// 实例注入的 VFS 提供器（替代旧的全局 `vfs_access` 注册表）。
     pub(crate) vfs_provider: Arc<CoreVfsProvider>,
     /// 选源器（持有服务器客户端缓存和 ReplayGain 模式）。
@@ -140,24 +143,47 @@ impl Services {
     }
 
     pub(crate) fn vfs_get(&self, source_id: SourceId) -> Option<Arc<dyn lekis_vfs::Vfs>> {
-        self.vfs.lock().ok()?.get(&source_id).cloned()
+        self.vfs.lock().ok()?.get(&source_id)?.1.clone()
     }
 
-    pub(crate) fn vfs_put(&self, source_id: SourceId, vfs: Arc<dyn lekis_vfs::Vfs>) {
+    pub(crate) fn vfs_epoch(&self, source_id: SourceId) -> u64 {
+        self.vfs
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&source_id).map(|(epoch, _)| *epoch))
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn vfs_bump_and_clear(&self, source_id: SourceId) -> u64 {
         if let Ok(mut map) = self.vfs.lock() {
-            map.insert(source_id, vfs);
+            let entry = map.entry(source_id).or_insert((0, None));
+            entry.0 = entry.0.wrapping_add(1);
+            entry.1 = None;
+            return entry.0;
         }
+        0
     }
 
-    pub(crate) fn vfs_put_if_absent(
+    /// 仅当 `source_id` 的当前 epoch 仍等于 `expected_epoch` 时安装 `vfs`；
+    /// 否则返回 `None`，防止过期异步打开覆盖新配置/新凭据或复活已删除音源。
+    pub(crate) fn vfs_put_for_epoch(
         &self,
         source_id: SourceId,
+        expected_epoch: u64,
         vfs: Arc<dyn lekis_vfs::Vfs>,
-    ) -> Arc<dyn lekis_vfs::Vfs> {
+        overwrite: bool,
+    ) -> Option<Arc<dyn lekis_vfs::Vfs>> {
         if let Ok(mut map) = self.vfs.lock() {
-            return map.entry(source_id).or_insert(vfs).clone();
+            let entry = map.entry(source_id).or_insert((0, None));
+            if entry.0 != expected_epoch {
+                return None;
+            }
+            if overwrite || entry.1.is_none() {
+                entry.1 = Some(vfs);
+            }
+            return entry.1.clone();
         }
-        vfs
+        None
     }
 
     /// 按源配置打开 VFS；密码按 `credential_ref` 从平台钥匙串读（没有引用时退回地址里的密码）。
@@ -223,11 +249,15 @@ impl Services {
         if !source.kind.is_filesystem() || !source.enabled {
             return;
         }
+        let epoch = self.vfs_epoch(id);
         let vfs = if let Some(existing) = self.vfs_get(id) {
             existing
         } else {
             match self.open_vfs(source) {
-                Ok(opened) => self.vfs_put_if_absent(id, opened),
+                Ok(opened) => match self.vfs_put_for_epoch(id, epoch, opened, false) {
+                    Some(installed) => installed,
+                    None => return,
+                },
                 Err(e) => {
                     tracing::debug!(target: "core", %id, code = %e.code.as_str(), "cannot pre-open source");
                     return;
@@ -470,9 +500,57 @@ pub(crate) fn build_services(
                     s.apply_setting(key, Some(value.as_str()));
                 }
             }
-            // 若用户为系统默认输出保存了专属 EQ 配置，且启动期间外部尚未改写 EQ，则直接应用。
+            // 先恢复输出设备与输出模式，再按恢复后的设备加载专属 EQ 配置，避免启动时落回默认 EQ。
+            let saved_device_id = s
+                .library
+                .get_setting(settings::OUTPUT_DEVICE)
+                .await
+                .ok()
+                .flatten()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty());
+            let saved_device_name = s
+                .library
+                .get_setting(settings::OUTPUT_DEVICE_NAME)
+                .await
+                .ok()
+                .flatten()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty());
+            let mode_raw = s
+                .library
+                .get_setting(settings::OUTPUT_MODE)
+                .await
+                .ok()
+                .flatten();
+            let want_exclusive = mode_raw
+                .as_deref()
+                .is_some_and(|v| v.trim().eq_ignore_ascii_case("exclusive"));
+            let devices = lekis_playback::list_output_devices().unwrap_or_default();
+            let (restored_device, allow_exclusive) = settings_apply::resolve_startup_output_target(
+                saved_device_id.as_deref(),
+                saved_device_name.as_deref(),
+                want_exclusive,
+                &devices,
+            );
+            if let Some(ref dev) = restored_device {
+                s.apply_setting(settings::OUTPUT_DEVICE, Some(dev.as_str()));
+            }
+            if mode_raw.is_some() {
+                let mode_str = if allow_exclusive {
+                    "exclusive"
+                } else {
+                    "shared"
+                };
+                s.apply_setting(settings::OUTPUT_MODE, Some(mode_str));
+            }
+            // 若用户为恢复后的输出设备（或系统默认输出）保存了专属 EQ 配置，且启动期间外部尚未改写 EQ，则直接应用。
             if !s.eq_overridden.load(std::sync::atomic::Ordering::Acquire) {
-                let _ = crate::services::playback::apply_eq_for_device_inner(&s, None).await;
+                let _ = crate::services::playback::apply_eq_for_device_inner(
+                    &s,
+                    restored_device.as_deref(),
+                )
+                .await;
             }
             let _ = settings_ready_tx.send(true);
         }
@@ -499,11 +577,14 @@ pub(crate) fn build_services(
                         let Some(id) = src.id else { continue };
                         // 经由 `CoreVfsProvider` 按音源单飞预热，避免绕过单飞门控与并发播放/重连竞态。
                         if let Ok(vfs) = s.vfs_provider.get_vfs(id).await {
-                            if src.kind == SourceKind::Local
-                                && crate::source_browse::scan_mode(src)
-                                    != crate::source_browse::SourceScanMode::Manual
-                            {
-                                s.start_local_watcher(id, src, vfs);
+                            if let Ok(latest) = s.library.get_source(id).await {
+                                if latest.enabled
+                                    && latest.kind == SourceKind::Local
+                                    && crate::source_browse::scan_mode(&latest)
+                                        != crate::source_browse::SourceScanMode::Manual
+                                {
+                                    s.start_local_watcher(id, &latest, vfs);
+                                }
                             }
                         }
                     }

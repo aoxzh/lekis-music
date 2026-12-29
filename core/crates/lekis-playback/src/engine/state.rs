@@ -2,8 +2,8 @@
 
 use super::{
     list_output_devices, CacheInvalidationRequest, EngineCommand, LoadErrorNotice, LoadOptions,
-    PlaybackEndInfo, PlaybackEndReason, PlaybackSnapshot, ResolveRequest, SkippedTrackNotice,
-    TICK_MS,
+    PendingOutputTarget, PlaybackEndInfo, PlaybackEndReason, PlaybackSnapshot, ResolveRequest,
+    SkippedTrackNotice, TICK_MS,
 };
 use crate::crossfade::CrossfadeControl;
 use crate::dsp::DspFxControl;
@@ -113,6 +113,8 @@ pub(super) struct State {
     pub(super) pending: VecDeque<EngineCommand>,
     /// 快照通道（加载期间也要把音量 / 暂停之类的变化推出去）。
     pub(super) snapshot_tx: watch::Sender<PlaybackSnapshot>,
+    /// 同步记录尚未被引擎消费的输出设备 / 模式目标，与 [`PlaybackEngine::snapshot`] 共享。
+    pub(super) pending_output: Arc<PendingOutputTarget>,
     /// 会话侧信号路径遥测通道。
     pub(super) session_signal_tx: watch::Sender<SessionSignalInfo>,
     /// 结束态元信息及其发布通道。
@@ -146,6 +148,7 @@ impl State {
         vfs_provider: Arc<dyn VfsProvider>,
         inbox: mpsc::UnboundedReceiver<EngineCommand>,
         snapshot_tx: watch::Sender<PlaybackSnapshot>,
+        pending_output: Arc<PendingOutputTarget>,
         session_signal_tx: watch::Sender<SessionSignalInfo>,
         end_info_tx: watch::Sender<Option<PlaybackEndInfo>>,
         skipped_tx: broadcast::Sender<SkippedTrackNotice>,
@@ -194,6 +197,7 @@ impl State {
             duck: 1.0,
             pending: VecDeque::new(),
             snapshot_tx,
+            pending_output,
             session_signal_tx,
             end_info: None,
             end_seq: 0,
@@ -288,7 +292,9 @@ impl State {
     pub(super) fn device_exists(&self, device_id: &str) -> bool {
         match list_output_devices() {
             Ok(devices) if devices.is_empty() => true,
-            Ok(devices) => devices.iter().any(|device| device.id == device_id),
+            Ok(devices) => {
+                crate::output::cpal_device_match::output_device_matches(device_id, &devices)
+            }
             Err(e) => {
                 tracing::debug!(target: "playback", error = %e, "cannot enumerate devices");
                 true
@@ -597,6 +603,7 @@ impl State {
 pub(super) async fn run(
     commands: mpsc::UnboundedReceiver<EngineCommand>,
     snapshot: watch::Sender<PlaybackSnapshot>,
+    pending_output: Arc<PendingOutputTarget>,
     session_signal: watch::Sender<SessionSignalInfo>,
     end_info: watch::Sender<Option<PlaybackEndInfo>>,
     skipped_tx: broadcast::Sender<SkippedTrackNotice>,
@@ -630,6 +637,7 @@ pub(super) async fn run(
         vfs_provider,
         commands,
         snapshot,
+        pending_output,
         session_signal,
         end_info,
         skipped_tx,

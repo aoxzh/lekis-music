@@ -223,7 +223,10 @@ impl Library {
         .await
     }
 
-    /// 这个音源里曲目时长为 0 或标题为空的文件路径。
+    /// 这个音源里需要重读的文件路径：
+    /// - 曲目时长为 0 或标题为空；
+    /// - 升级自旧版本时非 CUE 文件在同一音源下共享同一个 `track_id`（`COUNT(*) > 1`）；
+    /// - 或同专辑同名碰撞里缺少 `track_no` 但文件名带前导曲号的文件（Issue #31）。
     pub async fn zero_duration_paths(&self, source_id: SourceId) -> Result<Vec<String>> {
         self.read(move |conn| {
             let mut stmt = conn
@@ -232,7 +235,45 @@ impl Library {
                      JOIN track_file tf ON tf.file_id = f.id
                      JOIN track t ON t.id = tf.track_id
                      WHERE f.source_id = ?1
-                       AND (t.duration_ms <= 0 OR TRIM(t.title) = '')",
+                       AND (
+                         t.duration_ms <= 0
+                         OR TRIM(t.title) = ''
+                         OR (
+                           (tf.cue_path IS NULL OR TRIM(tf.cue_path) = '')
+                           AND tf.start_ms = 0
+                           AND tf.end_ms IS NULL
+                           AND (
+                             EXISTS (
+                               SELECT 1
+                               FROM track_file tf2
+                               WHERE tf2.track_id = tf.track_id
+                                 AND tf2.source_id = tf.source_id
+                                 AND tf2.file_id IS NOT NULL
+                                 AND tf2.file_id <> tf.file_id
+                                 AND (tf2.cue_path IS NULL OR TRIM(tf2.cue_path) = '')
+                                 AND tf2.start_ms = 0
+                                 AND tf2.end_ms IS NULL
+                             )
+                             OR (
+                               t.track_no IS NULL
+                               AND lekis_path_track_no(f.path) IS NOT NULL
+                               AND EXISTS (
+                                 SELECT 1
+                                 FROM track t2
+                                 JOIN track_file tf3 ON tf3.track_id = t2.id
+                                 WHERE t2.id <> t.id
+                                   AND tf3.source_id = tf.source_id
+                                   AND COALESCE(t2.album_id, -1) = COALESCE(t.album_id, -1)
+                                   AND lekis_norm(t2.title) = lekis_norm(t.title)
+                                   AND lekis_norm(t2.artist_line) = lekis_norm(t.artist_line)
+                                   AND (tf3.cue_path IS NULL OR TRIM(tf3.cue_path) = '')
+                                   AND tf3.start_ms = 0
+                                   AND tf3.end_ms IS NULL
+                               )
+                             )
+                           )
+                         )
+                       )",
                 )
                 .db()?;
             let rows = stmt

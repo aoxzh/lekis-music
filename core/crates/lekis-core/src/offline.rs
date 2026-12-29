@@ -656,13 +656,8 @@ async fn maybe_transcode_local(
 }
 
 async fn vfs_for(s: &Arc<Services>, source_id: SourceId) -> Result<Arc<dyn lekis_vfs::Vfs>> {
-    if let Some(vfs) = s.vfs_get(source_id) {
-        return Ok(vfs);
-    }
-    let config = s.library.get_source(source_id).await?;
-    let vfs = s.open_vfs(&config)?;
-    s.vfs_put(source_id, vfs.clone());
-    Ok(vfs)
+    use lekis_playback::VfsProvider;
+    s.vfs_provider.get_vfs(source_id).await
 }
 
 async fn media_total_hint(s: &Arc<Services>, media: &MediaSource) -> Result<Option<u64>> {

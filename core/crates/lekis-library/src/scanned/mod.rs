@@ -17,6 +17,8 @@ mod queries;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_issue31;
 
 pub(crate) use file_ingest::{upsert_album, upsert_artist};
 pub use identity::{CatalogIdentity, DisambiguationScope};

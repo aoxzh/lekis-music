@@ -86,6 +86,15 @@ class NowPlayingBackdrop extends StatefulWidget {
   /// or clearing caches) so idle RAM returns to the OS.
   static void clearCache() => _Bakery.clear();
 
+  @visibleForTesting
+  static Future<ui.Image> rememberInCacheForTest(
+    String key,
+    Future<ui.Image> Function() bake,
+  ) => _Bakery._remember(key, bake);
+
+  @visibleForTesting
+  static int get cacheLengthForTest => _Bakery._cache.length;
+
   /// Artwork hash of the current track; null when there is no cover.
   final String? hash;
 
@@ -417,6 +426,14 @@ abstract final class _Bakery {
     }
     final future = bake();
     _cache[key] = future;
+    future.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_cache[key], future)) {
+          _cache.remove(key);
+        }
+      },
+    );
     while (_cache.length > _cacheLimit) {
       _cache.remove(_cache.keys.first);
     }
