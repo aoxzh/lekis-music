@@ -106,7 +106,20 @@ class NowPlayingActions extends ConsumerWidget {
     );
 
     final scheme = Theme.of(context).colorScheme;
-    final mutedIconColor = scheme.onSurface.withValues(alpha: 0.76);
+    final onMedia = context.lekisSurface.onMedia;
+    final mutedIconColor = onMedia
+        ? Colors.white.withValues(alpha: 0.56)
+        : scheme.onSurface.withValues(alpha: 0.76);
+    final activeIconColor = onMedia ? Colors.white : scheme.primary;
+    final selectedBg = onMedia
+        ? Colors.white.withValues(alpha: 0.18)
+        : scheme.primary.withValues(alpha: 0.16);
+    final selectedHoverBg = onMedia
+        ? Colors.white.withValues(alpha: 0.24)
+        : scheme.primary.withValues(alpha: 0.22);
+    final idleHoverBg = onMedia
+        ? Colors.white.withValues(alpha: 0.10)
+        : scheme.onSurface.withValues(alpha: 0.08);
 
     Widget action({
       required Key key,
@@ -122,7 +135,7 @@ class NowPlayingActions extends ConsumerWidget {
         final glyph = Icon(
           data,
           size: iconSize,
-          color: active ? scheme.primary : mutedIconColor,
+          color: active ? activeIconColor : mutedIconColor,
         );
         return decorate?.call(glyph) ?? glyph;
       }
@@ -133,12 +146,10 @@ class NowPlayingActions extends ConsumerWidget {
         isSelected: selected,
         style: selected
             ? IconButton.styleFrom(
-                backgroundColor: scheme.primary.withValues(alpha: 0.16),
-                hoverColor: scheme.primary.withValues(alpha: 0.22),
+                backgroundColor: selectedBg,
+                hoverColor: selectedHoverBg,
               )
-            : IconButton.styleFrom(
-                hoverColor: scheme.onSurface.withValues(alpha: 0.08),
-              ),
+            : IconButton.styleFrom(hoverColor: idleHoverBg),
         constraints: const BoxConstraints(
           minWidth: LekisSizes.touchTargetMin,
           minHeight: LekisSizes.touchTargetMin,
@@ -285,7 +296,9 @@ class NowPlayingControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final compact = context.widthClass == WindowWidthClass.compact;
     final sectionGap = compact ? LekisSpacing.sm : LekisSpacing.md;
-    return ConstrainedBox(
+    final onMedia = context.lekisSurface.onMedia;
+    final baseSliderTheme = SliderTheme.of(context);
+    final Widget column = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: nowPlayingControlsMaxWidth),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.md),
@@ -330,6 +343,22 @@ class NowPlayingControls extends StatelessWidget {
         ),
       ),
     );
+    if (!onMedia) return column;
+    // Apple Music translucent white glass sliders over blurred artwork instead
+    // of jarring neon-saturated album accents.
+    return SliderTheme(
+      data: baseSliderTheme.copyWith(
+        activeTrackColor: Colors.white.withValues(alpha: 0.88),
+        inactiveTrackColor: Colors.white.withValues(alpha: 0.20),
+        thumbColor: Colors.white,
+        overlayColor: Colors.white.withValues(alpha: 0.14),
+        disabledActiveTrackColor: Colors.white.withValues(alpha: 0.34),
+        disabledInactiveTrackColor: Colors.white.withValues(alpha: 0.12),
+        disabledThumbColor: Colors.white.withValues(alpha: 0.45),
+        trackHeight: 4.5,
+      ),
+      child: column,
+    );
   }
 }
 
@@ -361,11 +390,13 @@ class _NowPlayingTitle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final track = ref.watch(currentTrackProvider).value;
+    final onMedia = context.lekisSurface.onMedia;
     final titleStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
       fontSize: compact ? 18 : 20,
       fontWeight: FontWeight.w600,
       height: 1.2,
       letterSpacing: -0.1,
+      color: onMedia ? Colors.white.withValues(alpha: 0.96) : null,
     );
     final titleText = track?.title ?? context.l10n.notPlaying;
     final Widget title = compact
@@ -597,6 +628,7 @@ class _NowPlayingSubtitle extends ConsumerWidget {
     final albumId = track.albumId;
     final hasArtist = artists.isNotEmpty;
     final hasAlbum = album != null && album.isNotEmpty;
+    final onMedia = context.lekisSurface.onMedia;
     final subtitleStyle =
         (compact
                 ? theme.textTheme.bodyMedium?.copyWith(
@@ -604,7 +636,11 @@ class _NowPlayingSubtitle extends ConsumerWidget {
                     height: 1.25,
                   )
                 : theme.textTheme.bodyLarge)
-            ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+            ?.copyWith(
+              color: onMedia
+                  ? Colors.white.withValues(alpha: 0.66)
+                  : theme.colorScheme.onSurfaceVariant,
+            );
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxW = constraints.maxWidth;

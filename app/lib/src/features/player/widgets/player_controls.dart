@@ -71,42 +71,41 @@ class PlayPauseButton extends ConsumerWidget {
     final onMedia = context.lekisSurface.onMedia;
     Widget button;
     if (filled) {
-      // 播放页深色媒体背景上使用高对比近白主圆盘 + 深色图标，并配轻微立体光边与投影，
-      // 让主 CTA 成为清晰视觉锚点。
-      final bg = onMedia ? scheme.onSurface : scheme.primary;
-      final fg = onMedia ? scheme.surfaceDim : scheme.onPrimary;
-      final filledButton = IconButton.filled(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        style: IconButton.styleFrom(
-          backgroundColor: bg,
-          foregroundColor: fg,
-          side: onMedia
-              ? BorderSide(
-                  color: Colors.white.withValues(alpha: 0.45),
-                  width: 0.8,
-                )
-              : null,
-        ),
-        constraints: _touchTarget,
-        iconSize: size,
-        icon: icon,
-      );
-      button = onMedia
-          ? DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.38),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: filledButton,
-            )
-          : filledButton;
+      if (onMedia) {
+        // Apple Music-inspired clean white transport icon over blurred
+        // artwork with a subtle frosted glass hover/press halo (no harsh
+        // opaque white disc clashing with the cover art).
+        button = IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          style: IconButton.styleFrom(
+            foregroundColor: Colors.white.withValues(alpha: 0.96),
+            disabledForegroundColor: Colors.white.withValues(alpha: 0.34),
+            hoverColor: Colors.white.withValues(alpha: 0.12),
+            highlightColor: Colors.white.withValues(alpha: 0.18),
+            shape: const CircleBorder(),
+            padding: const EdgeInsets.all(LekisSpacing.sm),
+          ),
+          constraints: const BoxConstraints(
+            minWidth: LekisSizes.touchTargetMin + LekisSpacing.md,
+            minHeight: LekisSizes.touchTargetMin + LekisSpacing.md,
+          ),
+          iconSize: size,
+          icon: icon,
+        );
+      } else {
+        button = IconButton.filled(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          style: IconButton.styleFrom(
+            backgroundColor: scheme.primary,
+            foregroundColor: scheme.onPrimary,
+          ),
+          constraints: _touchTarget,
+          iconSize: size,
+          icon: icon,
+        );
+      }
     } else {
       button = IconButton(
         tooltip: tooltip,
@@ -141,10 +140,19 @@ class NextButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(playbackProvider.select((s) => s.hasTrack));
+    final onMedia = context.lekisSurface.onMedia;
     return IconButton(
       tooltip: context.l10n.arb.nowPlayingNext2,
       constraints: _touchTarget,
       iconSize: size,
+      style: onMedia
+          ? IconButton.styleFrom(
+              foregroundColor: Colors.white.withValues(alpha: 0.92),
+              disabledForegroundColor: Colors.white.withValues(alpha: 0.30),
+              hoverColor: Colors.white.withValues(alpha: 0.10),
+              highlightColor: Colors.white.withValues(alpha: 0.16),
+            )
+          : null,
       onPressed: enabled ? ref.read(playerActionsProvider).next : null,
       icon: const Icon(Icons.skip_next_rounded),
     );
@@ -158,10 +166,19 @@ class PreviousButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(playbackProvider.select((s) => s.canGoPrevious));
+    final onMedia = context.lekisSurface.onMedia;
     return IconButton(
       tooltip: context.l10n.arb.nowPlayingPrevious,
       constraints: _touchTarget,
       iconSize: size,
+      style: onMedia
+          ? IconButton.styleFrom(
+              foregroundColor: Colors.white.withValues(alpha: 0.92),
+              disabledForegroundColor: Colors.white.withValues(alpha: 0.30),
+              hoverColor: Colors.white.withValues(alpha: 0.10),
+              highlightColor: Colors.white.withValues(alpha: 0.16),
+            )
+          : null,
       onPressed: enabled ? ref.read(playerActionsProvider).previous : null,
       icon: const Icon(Icons.skip_previous_rounded),
     );
@@ -176,6 +193,7 @@ class ShuffleButton extends ConsumerWidget {
     final mode = ref.watch(playbackProvider.select((s) => s.shuffle));
     final on = mode != ShuffleModeDto.off;
     final scheme = Theme.of(context).colorScheme;
+    final onMedia = context.lekisSurface.onMedia;
     final (selectedIcon, tip) = switch (mode) {
       ShuffleModeDto.off => (
         Icons.shuffle_rounded,
@@ -194,12 +212,25 @@ class ShuffleButton extends ConsumerWidget {
       tooltip: tip,
       isSelected: on,
       constraints: _touchTarget,
+      style: onMedia
+          ? IconButton.styleFrom(
+              backgroundColor: on
+                  ? Colors.white.withValues(alpha: 0.16)
+                  : Colors.transparent,
+              hoverColor: Colors.white.withValues(alpha: on ? 0.22 : 0.10),
+            )
+          : null,
       onPressed: ref.read(playerActionsProvider).toggleShuffle,
       icon: Icon(
         Icons.shuffle_rounded,
-        color: scheme.onSurface.withValues(alpha: 0.68),
+        color: onMedia
+            ? Colors.white.withValues(alpha: 0.50)
+            : scheme.onSurface.withValues(alpha: 0.68),
       ),
-      selectedIcon: Icon(selectedIcon, color: scheme.primary),
+      selectedIcon: Icon(
+        selectedIcon,
+        color: onMedia ? Colors.white : scheme.primary,
+      ),
     );
   }
 }
@@ -212,6 +243,7 @@ class RepeatButton extends ConsumerWidget {
     final mode = ref.watch(playbackProvider.select((s) => s.repeat));
     final on = mode != RepeatModeDto.off;
     final scheme = Theme.of(context).colorScheme;
+    final onMedia = context.lekisSurface.onMedia;
     final (icon, selectedIcon, tip) = switch (mode) {
       RepeatModeDto.off => (
         Icons.repeat_rounded,
@@ -233,9 +265,25 @@ class RepeatButton extends ConsumerWidget {
       tooltip: tip,
       isSelected: on,
       constraints: _touchTarget,
+      style: onMedia
+          ? IconButton.styleFrom(
+              backgroundColor: on
+                  ? Colors.white.withValues(alpha: 0.16)
+                  : Colors.transparent,
+              hoverColor: Colors.white.withValues(alpha: on ? 0.22 : 0.10),
+            )
+          : null,
       onPressed: ref.read(playerActionsProvider).cycleRepeat,
-      icon: Icon(icon, color: scheme.onSurface.withValues(alpha: 0.68)),
-      selectedIcon: Icon(selectedIcon, color: scheme.primary),
+      icon: Icon(
+        icon,
+        color: onMedia
+            ? Colors.white.withValues(alpha: 0.50)
+            : scheme.onSurface.withValues(alpha: 0.68),
+      ),
+      selectedIcon: Icon(
+        selectedIcon,
+        color: onMedia ? Colors.white : scheme.primary,
+      ),
     );
   }
 }
@@ -457,6 +505,7 @@ class _SeekBarState extends ConsumerState<SeekBar> {
       duration > 0 ? duration.toDouble() : 0.0,
     );
     final theme = Theme.of(context);
+    final onMedia = context.lekisSurface.onMedia;
     final baseTimeStyle = widget.inlineTimes
         ? theme.textTheme.labelSmall
         : theme.textTheme.labelMedium;
@@ -464,6 +513,8 @@ class _SeekBarState extends ConsumerState<SeekBar> {
       fontWeight: widget.inlineTimes ? null : FontWeight.w500,
       color: widget.inlineTimes
           ? theme.colorScheme.onSurfaceVariant
+          : onMedia
+          ? Colors.white.withValues(alpha: 0.62)
           : theme.colorScheme.onSurface.withValues(alpha: 0.78),
       letterSpacing: 0,
       fontFeatures: LekisText.tabularFigures,
@@ -847,8 +898,10 @@ class _VolumeControlState extends ConsumerState<VolumeControl> {
     }
 
     if (widget.expand) {
-      final iconColor = Theme.of(context).colorScheme.onSurface
-          .withValues(alpha: 0.76);
+      final onMedia = context.lekisSurface.onMedia;
+      final iconColor = onMedia
+          ? Colors.white.withValues(alpha: 0.64)
+          : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.76);
       return Row(
         children: [
           IconButton(

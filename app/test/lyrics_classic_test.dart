@@ -178,10 +178,11 @@ void main() {
 
     double alphaOf(String text) =>
         tester.widget<Text>(find.text(text)).style!.color!.a;
-    expect(alphaOf('second'), closeTo(1, 0.01));
-    // 邻句提亮过（0.55/0.4 → 0.62/0.45）：亮封面下远处歌词原来会糊掉。
-    expect(alphaOf('third'), closeTo(0.62, 0.01));
-    expect(alphaOf('first'), closeTo(0.45, 0.01));
+    expect(alphaOf('second'), closeTo(0.98, 0.01));
+    // Apple Music pure-white alpha hierarchy: active 0.98, adjacent upcoming
+    // 0.44, adjacent already-sung 0.38, distant down to 0.24.
+    expect(alphaOf('third'), closeTo(0.44, 0.01));
+    expect(alphaOf('first'), closeTo(0.38, 0.01));
     expect(find.byType(AnimatedOpacity), findsNothing);
     expect(tester.takeException(), isNull);
   });

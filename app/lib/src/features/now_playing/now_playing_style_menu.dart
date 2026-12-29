@@ -98,13 +98,13 @@ class NowPlayingStyleMenuButton extends ConsumerWidget {
               height: 36,
               padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.md),
               decoration: BoxDecoration(
-                color: (iconColor ?? scheme.onSurface).withValues(alpha: 0.08),
+                color: (iconColor ?? scheme.onSurface).withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(LekisRadius.pill),
                 border: Border.all(
                   color: (iconColor ?? scheme.onSurface).withValues(
-                    alpha: 0.18,
+                    alpha: 0.16,
                   ),
-                  width: 0.85,
+                  width: 0.75,
                 ),
               ),
               child: Row(

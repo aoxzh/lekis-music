@@ -119,9 +119,9 @@ class _KaraokeLineState extends ConsumerState<_KaraokeLine>
       art = _art = _KaraokeArt(
         line: widget.line,
         style: style,
-        sungColor: fg,
-        // Unsung words stay readable but recede until the wipe reaches them.
-        unsungColor: fg.withValues(alpha: fg.a * 0.5),
+        sungColor: fg.withValues(alpha: fg.a * 0.98),
+        // Unsung words stay clean translucent white until the wipe reaches them.
+        unsungColor: fg.withValues(alpha: fg.a * 0.42),
         textScaler: scaler,
         textDirection: direction,
         locale: locale,
