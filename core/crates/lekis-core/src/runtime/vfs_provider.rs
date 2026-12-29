@@ -86,8 +86,7 @@ impl VfsProvider for CoreVfsProvider {
             return Ok(vfs);
         }
         let vfs = Self::open_from_db(&services, source_id).await?;
-        services.vfs_put(source_id, vfs.clone());
-        Ok(vfs)
+        Ok(services.vfs_put_if_absent(source_id, vfs))
     }
 
     async fn reopen_vfs(&self, source_id: SourceId) -> Result<Arc<dyn Vfs>> {

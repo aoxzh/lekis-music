@@ -146,6 +146,17 @@ impl Services {
         }
     }
 
+    pub(crate) fn vfs_put_if_absent(
+        &self,
+        source_id: SourceId,
+        vfs: Arc<dyn lekis_vfs::Vfs>,
+    ) -> Arc<dyn lekis_vfs::Vfs> {
+        if let Ok(mut map) = self.vfs.lock() {
+            return map.entry(source_id).or_insert(vfs).clone();
+        }
+        vfs
+    }
+
     /// 按源配置打开 VFS；密码按 `credential_ref` 从平台钥匙串读（没有引用时退回地址里的密码）。
     pub(crate) fn open_vfs(&self, source: &SourceConfig) -> Result<Arc<dyn lekis_vfs::Vfs>> {
         let password = source
@@ -201,24 +212,30 @@ impl Services {
     }
 
     /// 文件系统源：预先登记 VFS（不发网络请求），并为本地源启动实时文件监听（LIB-04）。
+    ///
+    /// 若该音源已被 `CoreVfsProvider` 按需懒打开，保留既有实例不覆盖，避免后台启动预热
+    /// 与并发重连（`reopen_if_stale`）竞态覆写正在使用的 VFS 连接。
     pub(crate) fn register_vfs(&self, source: &SourceConfig) {
         let Some(id) = source.id else { return };
         if !source.kind.is_filesystem() || !source.enabled {
             return;
         }
-        match self.open_vfs(source) {
-            Ok(vfs) => {
-                self.vfs_put(id, vfs.clone());
-                if source.kind == SourceKind::Local
-                    && crate::source_browse::scan_mode(source)
-                        != crate::source_browse::SourceScanMode::Manual
-                {
-                    self.start_local_watcher(id, source, vfs);
+        let vfs = if let Some(existing) = self.vfs_get(id) {
+            existing
+        } else {
+            match self.open_vfs(source) {
+                Ok(opened) => self.vfs_put_if_absent(id, opened),
+                Err(e) => {
+                    tracing::debug!(target: "core", %id, code = %e.code.as_str(), "cannot pre-open source");
+                    return;
                 }
             }
-            Err(e) => {
-                tracing::debug!(target: "core", %id, code = %e.code.as_str(), "cannot pre-open source")
-            }
+        };
+        if source.kind == SourceKind::Local
+            && crate::source_browse::scan_mode(source)
+                != crate::source_browse::SourceScanMode::Manual
+        {
+            self.start_local_watcher(id, source, vfs);
         }
     }
 
