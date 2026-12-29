@@ -1,7 +1,7 @@
 part of 'lyrics_classic.dart';
 
 /// Formats a lyric timestamp as `mm:ss` (or `h:mm:ss` for tracks >= 1 hour)
-/// so the scroll-to-seek guide pill keeps a steady width while scrolling.
+/// with tabular figures for crisp, non-jittering row hover timestamps.
 String formatLyricTimestamp(int ms) {
   final clamped = ms < 0 ? 0 : ms;
   final totalSeconds = clamped ~/ 1000;
@@ -13,228 +13,261 @@ String formatLyricTimestamp(int ms) {
   return hours > 0 ? '$hours:$mm:$ss' : '$mm:$ss';
 }
 
-/// Center-line scroll-to-seek guide shown while the user manually scrolls
-/// synced lyrics. Uses a dedicated [AnimationController] + [FadeTransition]
-/// (unmounted when dismissed) so idle lyrics pay zero layer or ticker cost.
-class _ScrollSeekGuide extends StatefulWidget {
-  const _ScrollSeekGuide({
-    required this.visible,
-    required this.focusedLine,
-    required this.lines,
-    required this.horizontalPadding,
+/// A single synced lyric row with Apple Music / Spotify direct-click seek,
+/// soft frosted hover glass pill (`14 dp` radius), progressive distance blur
+/// that clears while hovering/browsing, and a clean trailing tabular-figures
+/// timestamp on hover that never overlaps the lyric characters.
+class _LyricLineTile extends StatefulWidget {
+  const _LyricLineTile({
+    super.key,
+    required this.index,
+    required this.line,
+    required this.nextStartMs,
+    required this.style,
+    required this.distance,
+    required this.blur,
+    required this.browsing,
+    required this.showHoverTimestamp,
     required this.lowPower,
-    required this.onSeek,
+    required this.onTap,
   });
 
-  final bool visible;
-  final ValueListenable<int?> focusedLine;
-  final List<LyricLine> lines;
-  final double horizontalPadding;
+  final int index;
+  final LyricLine line;
+  final int? nextStartMs;
+  final TextStyle style;
+
+  /// Line index minus the active index (`0` = currently playing).
+  final int distance;
+  final bool blur;
+
+  /// True while the user is hovering the lyrics area or scrolling manually.
+  final bool browsing;
+
+  /// Reserves a neat trailing timestamp slot on desktop/wide viewports so
+  /// hovering reveals the line's time without shifting or overlapping text.
+  final bool showHoverTimestamp;
   final bool lowPower;
-  final ValueChanged<int> onSeek;
+  final VoidCallback onTap;
 
   @override
-  State<_ScrollSeekGuide> createState() => _ScrollSeekGuideState();
+  State<_LyricLineTile> createState() => _LyricLineTileState();
 }
 
-class _ScrollSeekGuideState extends State<_ScrollSeekGuide>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _fade = AnimationController(
-    vsync: this,
-    duration: LekisMotion.fast,
-    value: widget.visible ? 1.0 : 0.0,
-  )..addStatusListener(_onFadeStatus);
+class _LyricLineTileState extends State<_LyricLineTile> {
+  bool _hovered = false;
+  bool _pressed = false;
 
-  late final CurvedAnimation _curvedFade = CurvedAnimation(
-    parent: _fade,
-    curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
-  );
+  bool get _active => widget.distance == 0;
 
-  int? _lastLineIndex;
-
-  @override
-  void initState() {
-    super.initState();
-    _lastLineIndex = widget.focusedLine.value;
-    widget.focusedLine.addListener(_onFocusedChange);
-  }
-
-  @override
-  void didUpdateWidget(covariant _ScrollSeekGuide oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.focusedLine != widget.focusedLine) {
-      oldWidget.focusedLine.removeListener(_onFocusedChange);
-      widget.focusedLine.addListener(_onFocusedChange);
-      _lastLineIndex = widget.focusedLine.value ?? _lastLineIndex;
-    }
-    if (oldWidget.visible != widget.visible) {
-      final instant =
-          widget.lowPower || MediaQuery.disableAnimationsOf(context);
-      if (instant) {
-        _fade.value = widget.visible ? 1.0 : 0.0;
-      } else if (widget.visible) {
-        _fade.forward();
-      } else {
-        _fade.reverse();
-      }
-    }
-  }
-
-  void _onFocusedChange() {
-    final next = widget.focusedLine.value;
-    if (next != null) {
-      _lastLineIndex = next;
-    }
-  }
-
-  void _onFadeStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && mounted) {
-      setState(() {});
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.focusedLine.removeListener(_onFocusedChange);
-    _fade.removeStatusListener(_onFadeStatus);
-    _curvedFade.dispose();
-    _fade.dispose();
-    super.dispose();
+  double _targetOpacity() {
+    if (_active) return _lineOpacity(0);
+    if (_hovered || _pressed) return 0.92;
+    final base = _lineOpacity(widget.distance);
+    return widget.browsing ? math.max(base, 0.52) : base;
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.visible && _fade.isDismissed) {
-      return const SizedBox.shrink();
+    final line = widget.line;
+    // Empty lines mark instrumental breaks: breathing dots when long enough.
+    if (line.isInstrumental) {
+      final end = widget.nextStartMs;
+      if (end == null || end - line.startMs < _interludeMinMs) {
+        return const SizedBox(height: LekisSpacing.lg);
+      }
+      return _InterludeDots(
+        style: widget.style,
+        active: _active,
+        startMs: line.startMs,
+        endMs: end,
+      );
     }
-    final colors = context.lekisColors;
-    final surface = context.lekisSurface;
-    final theme = Theme.of(context);
-    final hairlineColor = theme.colorScheme.onSurface;
-    final borderColor = surface.onMedia ? surface.panelBorder : colors.outline;
 
-    return RepaintBoundary(
-      child: FadeTransition(
-        opacity: _curvedFade,
-        child: ValueListenableBuilder<int?>(
-          valueListenable: widget.focusedLine,
-          builder: (context, activeIdx, _) {
-            final index = activeIdx ?? _lastLineIndex;
-            if (index == null || index < 0 || index >= widget.lines.length) {
-              return const SizedBox.shrink();
-            }
-            final line = widget.lines[index];
-            final timestamp = formatLyricTimestamp(line.startMs);
-            final seekLabel = context.l10n.arb.nowPlayingSeekToLyricLine(
-              timestamp,
-            );
+    final translation = line.translation;
+    final rawFg =
+        widget.style.color ??
+        DefaultTextStyle.of(context).style.color ??
+        Colors.white;
+    // Use crisp pure white on dark/media backdrops so inactive lines never
+    // shift towards muddy brown or grey.
+    final fg = rawFg.computeLuminance() > 0.5 ? Colors.white : rawFg;
+    final baseStyle = widget.style.copyWith(
+      fontWeight: _active ? FontWeight.w800 : FontWeight.w700,
+      height: 1.28,
+      letterSpacing: _active ? -0.3 : -0.15,
+    );
+    final lineStyle = lyricTextStyleFor(line.text, baseStyle);
+    final translationBase = widget.style.copyWith(
+      fontSize: (widget.style.fontSize ?? 32) * 0.60,
+      fontWeight: FontWeight.w600,
+      height: 1.32,
+      letterSpacing: 0,
+    );
+    final translationStyle = translation == null
+        ? translationBase
+        : lyricTextStyleFor(translation, translationBase);
 
-            return Padding(
-              key: const ValueKey('lyrics.scroll-seek-guide'),
-              padding: EdgeInsets.symmetric(
-                horizontal: widget.horizontalPadding * 0.75,
+    // Subtle soft glow on the active line over dark blurred artwork.
+    final activeGlow =
+        _active && !widget.lowPower && fg.computeLuminance() > 0.5
+        ? [Shadow(color: fg.withValues(alpha: 0.18), blurRadius: 16)]
+        : null;
+    final focusedLineStyle = activeGlow == null
+        ? lineStyle
+        : lineStyle.copyWith(shadows: activeGlow);
+
+    Widget content(double opacity) {
+      final primary = _active && line.hasWordTimings
+          ? _KaraokeLine(
+              line: line,
+              style: focusedLineStyle.copyWith(color: fg),
+              lowPower: widget.lowPower,
+            )
+          : RubyLyricText(
+              text: line.text,
+              style: focusedLineStyle.copyWith(
+                color: fg.withValues(alpha: opacity),
               ),
-              child: Row(
-                children: [
-                  IgnorePointer(
-                    child: Material(
-                      key: const ValueKey('lyrics.scroll-seek-timestamp'),
-                      color: colors.surfaceElevated.withValues(alpha: 0.92),
-                      elevation: 0,
-                      shape: StadiumBorder(
-                        side: BorderSide(color: borderColor),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: LekisSpacing.sm + LekisSpacing.xxs,
-                          vertical: LekisSpacing.xs,
-                        ),
-                        child: Text(
-                          timestamp,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurface,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: LekisText.tabularFigures,
+              opacity: opacity,
+            );
+      if (translation == null) return primary;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          primary,
+          const SizedBox(height: LekisSpacing.xs + LekisSpacing.xxs),
+          Text(
+            translation,
+            style: translationStyle.copyWith(
+              color: fg.withValues(alpha: opacity * 0.78),
+            ),
+          ),
+        ],
+      );
+    }
+
+    Widget textBlock = TweenAnimationBuilder<double>(
+      tween: Tween(end: _targetOpacity()),
+      duration: widget.lowPower ? Duration.zero : LekisMotion.slow,
+      curve: Curves.easeOutCubic,
+      builder: (context, opacity, _) => content(opacity),
+    );
+
+    final sigma = widget.blur && widget.distance.abs() <= _blurWindow
+        ? _lineBlur(widget.distance)
+        : 0.0;
+    if (!widget.lowPower || sigma >= 0.05) {
+      textBlock = TweenAnimationBuilder<double>(
+        tween: Tween(end: sigma),
+        duration: widget.lowPower ? Duration.zero : LekisMotion.normal,
+        curve: Curves.easeOutCubic,
+        builder: (context, s, child) => s < 0.05
+            ? child!
+            : RepaintBoundary(
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: s, sigmaY: s),
+                  child: child,
+                ),
+              ),
+        child: textBlock,
+      );
+    }
+
+    final pillFill = _pressed
+        ? fg.withValues(alpha: 0.13)
+        : _hovered
+        ? fg.withValues(alpha: 0.08)
+        : Colors.transparent;
+    final instant = widget.lowPower || MediaQuery.disableAnimationsOf(context);
+    final timestampStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.w500,
+      color: fg.withValues(alpha: 0.62),
+      fontFeatures: LekisText.tabularFigures,
+    );
+
+    return Semantics(
+      button: true,
+      selected: _active,
+      label: translation == null ? line.text : '${line.text}，$translation',
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) {
+          if (!_hovered) setState(() => _hovered = true);
+        },
+        onExit: (_) {
+          if (_hovered || _pressed) {
+            setState(() {
+              _hovered = false;
+              _pressed = false;
+            });
+          }
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onTapDown: (_) {
+            if (!_pressed) setState(() => _pressed = true);
+          },
+          onTapUp: (_) {
+            if (_pressed) setState(() => _pressed = false);
+          },
+          onTapCancel: () {
+            if (_pressed) setState(() => _pressed = false);
+          },
+          child: AnimatedContainer(
+            key: ValueKey('lyrics.line-${widget.index}'),
+            duration: instant ? Duration.zero : LekisMotion.fast,
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              color: pillFill,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: LekisSpacing.md,
+              vertical: LekisSpacing.md,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: AnimatedScale(
+                    scale: _active ? 1.0 : 0.96,
+                    alignment: Alignment.centerLeft,
+                    duration: instant
+                        ? Duration.zero
+                        : LekisMotion.settleDuration(
+                            LekisMotion.springStandard,
                           ),
-                        ),
-                      ),
-                    ),
+                    curve: LekisSpringCurve(LekisMotion.springStandard),
+                    child: textBlock,
                   ),
-                  Expanded(
-                    child: IgnorePointer(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: LekisSpacing.sm,
-                        ),
-                        child: SizedBox(
-                          height: 1,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  hairlineColor.withValues(alpha: 0.28),
-                                  hairlineColor.withValues(alpha: 0.08),
-                                  hairlineColor.withValues(alpha: 0.08),
-                                  hairlineColor.withValues(alpha: 0.28),
-                                ],
-                                stops: const [0.0, 0.22, 0.78, 1.0],
+                ),
+                if (widget.showHoverTimestamp) ...[
+                  const SizedBox(width: LekisSpacing.md),
+                  SizedBox(
+                    width: 52,
+                    child: _hovered
+                        ? Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Text(
+                              formatLyricTimestamp(line.startMs),
+                              key: ValueKey(
+                                'lyrics.line-timestamp-${widget.index}',
                               ),
+                              maxLines: 1,
+                              softWrap: false,
+                              style: timestampStyle,
                             ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Semantics(
-                    button: true,
-                    label: seekLabel,
-                    child: Tooltip(
-                      message: seekLabel,
-                      child: Material(
-                        color: Color.alphaBlend(
-                          colors.accentSoft,
-                          colors.surfaceElevated,
-                        ),
-                        elevation: 0,
-                        shape: StadiumBorder(
-                          side: BorderSide(
-                            color: colors.accent.withValues(alpha: 0.55),
-                          ),
-                        ),
-                        child: InkWell(
-                          key: const ValueKey('lyrics.scroll-seek-button'),
-                          customBorder: const StadiumBorder(),
-                          onTap: () => widget.onSeek(index),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minWidth: 40,
-                              minHeight: 34,
-                            ),
-                            child: Center(
-                              widthFactor: 1,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal:
-                                      LekisSpacing.sm + LekisSpacing.xxs,
-                                  vertical: LekisSpacing.xs + LekisSpacing.xxs,
-                                ),
-                                child: Icon(
-                                  Icons.play_arrow_rounded,
-                                  size: 18,
-                                  color: theme.colorScheme.onSecondaryContainer,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                          )
+                        : null,
                   ),
                 ],
-              ),
-            );
-          },
+              ],
+            ),
+          ),
         ),
       ),
     );

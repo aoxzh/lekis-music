@@ -91,93 +91,93 @@ void main() {
     });
   });
 
-  group('ClassicLyrics scroll-to-seek center guide', () {
-    testWidgets('shows center guide on manual drag and seeks on pill tap', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(420, 760);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-
-      late _FakePlayerActions fakeActions;
-      final lyrics = _longSyncedLyrics();
-      final container = ProviderContainer(
-        overrides: [
-          playbackProvider.overrideWith(_FakePlayback.new),
-          positionProvider.overrideWith(() => _FakePosition(5000)),
-          playerActionsProvider.overrideWith((ref) {
-            fakeActions = _FakePlayerActions(ref);
-            return fakeActions;
-          }),
-          lyricsProvider.overrideWith((ref, id) async => lyrics),
-          lyricsStyleProvider.overrideWithValue(LyricsStyle.classic),
-          settingProvider.overrideWith2((k) => _StaticSetting(k, const {})),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: LekisLocale(
-            locale: const Locale('en'),
-            child: MaterialApp(
-              theme: lekisDarkTheme(),
-              home: const Scaffold(body: LyricsView(trackId: 1)),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-
-      // Guide is completely absent at rest.
-      expect(
-        find.byKey(const ValueKey('lyrics.scroll-seek-guide')),
-        findsNothing,
-      );
-
-      // Manually drag the lyrics list up to inspect later lines.
-      await tester.drag(
-        find.byType(SingleChildScrollView),
-        const Offset(0, -320),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-
-      expect(
-        find.byKey(const ValueKey('lyrics.scroll-seek-guide')),
-        findsOneWidget,
-      );
-      final timestampFinder = find.descendant(
-        of: find.byKey(const ValueKey('lyrics.scroll-seek-timestamp')),
-        matching: find.byType(Text),
-      );
-      expect(timestampFinder, findsOneWidget);
-      final shownTimestamp = tester.widget<Text>(timestampFinder).data!;
-      expect(shownTimestamp, matches(RegExp(r'^\d{2}:\d{2}$')));
-
-      // Tapping the inline play/seek pill seeks to that exact timestamp and hides the guide.
-      await tester.tap(find.byKey(const ValueKey('lyrics.scroll-seek-button')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(fakeActions.seekCalls, hasLength(1));
-      expect(
-        formatLyricTimestamp(fakeActions.seekCalls.single),
-        shownTimestamp,
-      );
-      expect(
-        find.byKey(const ValueKey('lyrics.scroll-seek-guide')),
-        findsNothing,
-      );
-      expect(tester.takeException(), isNull);
-    });
-
+  group('ClassicLyrics Apple Music direct-seek & hover UX', () {
     testWidgets(
-      'shows center guide on desktop wheel scroll and fades away after pause',
+      'omits side scroll-seek bar and scrollbars, and seeks directly on line tap',
       (tester) async {
         tester.view.physicalSize = const Size(520, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        late _FakePlayerActions fakeActions;
+        final lyrics = _longSyncedLyrics();
+        final container = ProviderContainer(
+          overrides: [
+            playbackProvider.overrideWith(_FakePlayback.new),
+            positionProvider.overrideWith(() => _FakePosition(5000)),
+            playerActionsProvider.overrideWith((ref) {
+              fakeActions = _FakePlayerActions(ref);
+              return fakeActions;
+            }),
+            lyricsProvider.overrideWith((ref, id) async => lyrics),
+            lyricsStyleProvider.overrideWithValue(LyricsStyle.classic),
+            settingProvider.overrideWith2((k) => _StaticSetting(k, const {})),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: LekisLocale(
+              locale: const Locale('en'),
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                home: const Scaffold(body: LyricsView(trackId: 1)),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        // Scrollbars are hidden on the classic lyrics viewport.
+        expect(
+          find.descendant(
+            of: find.byType(ClassicLyrics),
+            matching: find.byType(RawScrollbar),
+          ),
+          findsNothing,
+        );
+
+        // Manually drag the lyrics list up to inspect later lines.
+        await tester.drag(
+          find.byType(SingleChildScrollView),
+          const Offset(0, -320),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // Legacy right-side scroll-seek overlay and hairline must never render.
+        expect(
+          find.byKey(const ValueKey('lyrics.scroll-seek-guide')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('lyrics.scroll-seek-button')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('lyrics.scroll-seek-timestamp')),
+          findsNothing,
+        );
+        // Manual scrolling clears depth-of-field blur immediately for crisp reading.
+        expect(find.byType(ImageFiltered), findsNothing);
+
+        // Directly tapping a lyric line seeks to its exact timestamp.
+        await tester.tap(find.text('Lyric line number 5'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(fakeActions.seekCalls, [25000]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'desktop hover highlights row with glass pill, shows non-overlapping trailing timestamp, and clears depth blur',
+      (tester) async {
+        tester.view.physicalSize = const Size(640, 760);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
 
@@ -203,29 +203,103 @@ void main() {
           ),
         );
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 450));
 
-        // Send a mouse wheel scroll event over the center of the lyrics list.
-        final center = tester.getCenter(find.byType(ClassicLyrics));
-        final pointer = TestPointer(1, PointerDeviceKind.mouse);
-        tester.binding.handlePointerEvent(pointer.hover(center));
-        tester.binding.handlePointerEvent(pointer.scroll(const Offset(0, 220)));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
-
+        // At rest (auto-following), inactive lines carry progressive depth blur.
+        expect(find.byType(ImageFiltered), findsWidgets);
         expect(
-          find.byKey(const ValueKey('lyrics.scroll-seek-guide')),
-          findsOneWidget,
+          find.byKey(const ValueKey('lyrics.line-timestamp-2')),
+          findsNothing,
         );
 
-        // After the 3s resume timeout + fade-out animation, the guide cleanly disappears.
-        await tester.pump(const Duration(seconds: 3, milliseconds: 50));
-        await tester.pump(const Duration(milliseconds: 300));
+        // Hover over lyric line index 2 ("Lyric line number 3", 00:15).
+        final lineFinder = find.byKey(const ValueKey('lyrics.line-2'));
+        final gesture = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.addPointer(location: Offset.zero);
+        addTearDown(gesture.removePointer);
+        await gesture.moveTo(tester.getCenter(lineFinder));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
 
+        // Hovered row shows its trailing tabular timestamp without overlapping text.
+        final tsFinder = find.byKey(const ValueKey('lyrics.line-timestamp-2'));
+        expect(tsFinder, findsOneWidget);
+        expect(tester.widget<Text>(tsFinder).data, '00:15');
+        final textRect = tester.getRect(find.text('Lyric line number 3'));
+        final tsRect = tester.getRect(tsFinder);
+        expect(tsRect.left, greaterThanOrEqualTo(textRect.right));
+
+        // Hovering over the lyrics area smoothly clears depth blur to 0px.
+        expect(find.byType(ImageFiltered), findsNothing);
+
+        // Moving pointer outside the viewport hides the timestamp and restores blur.
+        await gesture.moveTo(const Offset(1, 1));
+        await gesture.removePointer();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tsFinder, findsNothing);
+
+        // Wheel scroll pauses follow cleanly without any scroll-seek overlay and
+        // resumes after the 3.5s idle timeout.
+        final center = tester.getCenter(find.byType(ClassicLyrics));
+        final wheel = TestPointer(2, PointerDeviceKind.mouse);
+        tester.binding.handlePointerEvent(wheel.hover(center));
+        tester.binding.handlePointerEvent(wheel.scroll(const Offset(0, 220)));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
         expect(
           find.byKey(const ValueKey('lyrics.scroll-seek-guide')),
           findsNothing,
         );
+        await tester.pump(const Duration(milliseconds: 3600));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'supports 200% font scale and 200% lyrics scale without overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(520, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final lyrics = _longSyncedLyrics();
+        final container = ProviderContainer(
+          overrides: [
+            playbackProvider.overrideWith(_FakePlayback.new),
+            positionProvider.overrideWith(() => _FakePosition(5000)),
+            lyricsProvider.overrideWith((ref, id) async => lyrics),
+            lyricsStyleProvider.overrideWithValue(LyricsStyle.classic),
+            settingProvider.overrideWith2(
+              (k) =>
+                  _StaticSetting(k, const {SettingKeys.lyricsFontScale: '2.0'}),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: const MediaQuery(
+                data: MediaQueryData(
+                  size: Size(520, 760),
+                  textScaler: TextScaler.linear(2.0),
+                  disableAnimations: true,
+                ),
+                child: Scaffold(body: LyricsView(trackId: 1)),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(ClassicLyrics), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

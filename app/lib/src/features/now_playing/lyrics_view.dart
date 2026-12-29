@@ -149,7 +149,7 @@ class LyricsView extends ConsumerWidget {
         final scaleValue = double.tryParse(
           ref.watch(settingProvider(SettingKeys.lyricsFontScale)).value ?? '',
         );
-        final scale = (scaleValue ?? 1.0).clamp(0.7, 1.6);
+        final scale = (scaleValue ?? 1.0).clamp(0.7, 2.0);
         final style = base.copyWith(
           fontSize: (base.fontSize ?? 30) * (compact ? 0.8 : 1.0) * scale,
         );
@@ -689,7 +689,7 @@ Widget _edgeFade({required Widget child}) => ShaderMask(
       Color(0xFF000000),
       Color(0x00000000),
     ],
-    stops: [0, 0.12, 0.85, 1],
+    stops: [0.0, 0.08, 0.86, 1.0],
   ).createShader(rect),
   blendMode: BlendMode.dstIn,
   child: child,
@@ -848,36 +848,39 @@ class _PlainLyrics extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return _edgeFade(
-      child: SingleChildScrollView(
-        primary: false,
-        padding: const EdgeInsets.symmetric(
-          horizontal: LekisSpacing.xl,
-          vertical: LekisSpacing.xxxl,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              context.l10n.arb.nowPlayingLyricsAreNotSyncedWith,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(
-                  alpha: LekisType.lyricsInactiveOpacity,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: SingleChildScrollView(
+          primary: false,
+          padding: const EdgeInsets.symmetric(
+            horizontal: LekisSpacing.xl,
+            vertical: LekisSpacing.xxxl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                context.l10n.arb.nowPlayingLyricsAreNotSyncedWith,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurface.withValues(
+                    alpha: LekisType.lyricsInactiveOpacity,
+                  ),
+                  letterSpacing: 1.2,
                 ),
-                letterSpacing: 1.2,
               ),
-            ),
-            const SizedBox(height: LekisSpacing.md),
-            SelectableText(
-              lyrics.lines.map((l) => l.text).join('\n'),
-              style: lyricTextStyleFor(
+              const SizedBox(height: LekisSpacing.md),
+              SelectableText(
                 lyrics.lines.map((l) => l.text).join('\n'),
-                style.copyWith(
-                  fontSize: (style.fontSize ?? 30) * 0.75,
-                  height: 1.5,
+                style: lyricTextStyleFor(
+                  lyrics.lines.map((l) => l.text).join('\n'),
+                  style.copyWith(
+                    fontSize: (style.fontSize ?? 30) * 0.75,
+                    height: 1.5,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

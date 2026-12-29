@@ -1,24 +1,20 @@
-// The base layer of Now Playing, drawn as a handful of baked textures.
+// The base layer of Now Playing: an Apple Music-inspired fluid album-artwork
+// mesh background rendered from compact baked textures.
 //
-// It used to be drawn live: a blurred copy of the cover, four drifting
-// radial-gradient blobs, a tiled noise shader and a top-bar gradient, every
-// frame. Under Impeller (the default renderer on Windows since 3.47, and on
-// Android) each of those keeps device-sized GPU memory alive for as long as
-// it exists — roughly 100 bytes per covered pixel per live gradient, blur or
-// shader (flutter#196198) — which made opening this page cost over a
-// gigabyte of private bytes on a 2880×1800 window.
+// Under Impeller (the default renderer on Windows and Android), live full-size
+// BackdropFilter / blur / gradient shaders allocate device-sized GPU targets
+// (flutter#196198). To keep memory tiny while achieving a lush, silky liquid
+// aesthetic with zero film-grain noise:
 //
-// Everything here is therefore rendered once into a small [ui.Image] and
-// then blitted as an ordinary texture:
-//
-//   cover      the artwork blurred inside a 128 px canvas (per track)
-//   gradient   the palette gradient at half size      (per palette, size)
-//   scrim      the top-bar protection gradient         (per scene, size)
-//   grain      one screen-size tile of the noise       (per size)
-//
-// The drift is a slow pan of the baked gradient instead of four moving
-// gradient shaders, so per frame nothing but image draws happen. Track
-// changes cross-fade the whole backdrop, exactly like the live version did.
+//   cover     saturation-boosted (1.45x) & heavily Gaussian-blurred album art
+//             baked once into a compact 192 px texture, then composited as
+//             three oversized, compositionally offset & rotated layers that
+//             slowly breathe/orbit while playing;
+//   ambient   smooth multi-layer saturated palette bloom used when a track has
+//             no album cover;
+//   vignette  smooth vertical contrast scrim + radial edge vignette ensuring
+//             effortless white text & frosted-glass control legibility even
+//             over pure-white album covers.
 
 import 'dart:async';
 import 'dart:io';
@@ -30,36 +26,59 @@ import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/theme/tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Source pixels of the baked blurred cover. The result is scaled to the
-/// window, so a bigger canvas buys nothing.
-const int _coverPx = 128;
+/// Source pixels of the baked saturation-boosted blurred cover.
+const int _coverPx = 192;
 
-/// Longest side of the baked gradient. Soft radial blobs scaled with
-/// [FilterQuality.low] look identical at 256 px while using 16x less RAM
-/// than 1024 px (~256 KB vs 4 MB per palette).
-const int _gradientPx = 256;
+/// Source pixels of the baked no-cover ambient bloom texture.
+const int _ambientPx = 256;
 
-/// Longest side of the baked grain layer (16x less RAM than 2048 px while
-/// avoiding live ImageShader memory bugs on Impeller).
-const int _screenLayerPx = 512;
+/// Source pixels of the baked smooth dark contrast scrim + radial vignette.
+const int _vignettePx = 256;
 
-/// How much larger than the window the gradient is drawn, so the drift never
-/// exposes an edge.
-const double _gradientOverdraw = 1.14;
+/// Luminance-preserving saturation boost matrix (Rec.709 coefficients) so
+/// album covers produce vibrant, luminous Apple Music color fields instead of
+/// flat muddy tones while keeping neutral whites/greys faithful.
+List<double> _saturationMatrix(double saturation) {
+  final inv = 1.0 - saturation;
+  const lr = 0.2126;
+  const lg = 0.7152;
+  const lb = 0.0722;
+  return <double>[
+    lr * inv + saturation,
+    lg * inv,
+    lb * inv,
+    0,
+    0,
+    lr * inv,
+    lg * inv + saturation,
+    lb * inv,
+    0,
+    0,
+    lr * inv,
+    lg * inv,
+    lb * inv + saturation,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
+}
 
-/// Now Playing's background: the blurred cover, the palette gradient, the
-/// top-bar scrim and the grain, cross-faded as a whole when the track, the
-/// palette or the scene colour changes.
+/// Now Playing's fluid background: three oversized, saturation-boosted,
+/// heavily blurred album-cover layers (or a smooth ambient gradient fallback
+/// when the track has no cover) under an adaptive dark contrast scrim + radial
+/// vignette, cross-fading smoothly when track artwork changes.
 class NowPlayingBackdrop extends StatefulWidget {
   const NowPlayingBackdrop({
     super.key,
     required this.hash,
     required this.colors,
-    required this.opacity,
     required this.scrim,
     required this.cycle,
     this.protectionOpacity = LekisNowPlaying.protectionOpacity,
-    this.grain = true,
     this.crossfade = Duration.zero,
   });
 
@@ -70,27 +89,22 @@ class NowPlayingBackdrop extends StatefulWidget {
   /// Artwork hash of the current track; null when there is no cover.
   final String? hash;
 
-  /// Gradient colours, from the core's palette.
+  /// Fallback palette colours when the track has no cover.
   final List<Color> colors;
 
-  /// Overall opacity of the gradient over the blurred cover.
-  final double opacity;
-
-  /// Protection tint colour (full-screen subtle veil + top-bar scrim);
-  /// anything transparent disables both.
+  /// Scene tint colour used to harmonize the base fill under the artwork.
   final Color scrim;
 
-  /// Full-screen veil opacity over the blurred cover + gradient.
+  /// Adaptive protection intensity (`protectionOpacity..protectionOpacityMax`),
+  /// mapped into a smooth dark contrast scrim (`~0.34..0.50` black alpha) so
+  /// white text & controls remain crisp even on bright white covers.
   final double protectionOpacity;
 
-  /// Drives the drift. Stopped for low-power / reduced motion.
+  /// Drives the subtle breathing drift while playing. Stopped when paused or
+  /// in low-power / reduced-motion mode.
   final Animation<double> cycle;
 
-  /// Draws the grain. False while the page is still flying in or out: it is
-  /// the last thing to appear and the first to be dropped.
-  final bool grain;
-
-  /// Length of the cross-fade between two backdrops.
+  /// Length of the cross-fade between two track backdrops.
   final Duration crossfade;
 
   @override
@@ -100,13 +114,10 @@ class NowPlayingBackdrop extends StatefulWidget {
 class _NowPlayingBackdropState extends State<NowPlayingBackdrop> {
   @override
   Widget build(BuildContext context) {
-    // One key for the whole scene: when any input changes, the old backdrop
-    // fades out while the new one fades in.
     final signature = [
       widget.hash ?? '-',
       for (final c in widget.colors) c.toARGB32(),
       widget.scrim.toARGB32(),
-      (widget.opacity * 100).round(),
       (widget.protectionOpacity * 100).round(),
     ].join('|');
 
@@ -120,11 +131,9 @@ class _NowPlayingBackdropState extends State<NowPlayingBackdrop> {
         key: ValueKey(signature),
         hash: widget.hash,
         colors: widget.colors,
-        opacity: widget.opacity,
         scrim: widget.scrim,
         protectionOpacity: widget.protectionOpacity,
         cycle: widget.cycle,
-        grain: widget.grain,
       ),
     );
   }
@@ -135,20 +144,16 @@ class _BakedScene extends StatefulWidget {
     super.key,
     required this.hash,
     required this.colors,
-    required this.opacity,
     required this.scrim,
     required this.protectionOpacity,
     required this.cycle,
-    required this.grain,
   });
 
   final String? hash;
   final List<Color> colors;
-  final double opacity;
   final Color scrim;
   final double protectionOpacity;
   final Animation<double> cycle;
-  final bool grain;
 
   @override
   State<_BakedScene> createState() => _BakedSceneState();
@@ -156,13 +161,26 @@ class _BakedScene extends StatefulWidget {
 
 class _BakedSceneState extends State<_BakedScene> {
   ui.Image? _cover;
-  ui.Image? _gradient;
-  ui.Image? _scrim;
-  ui.Image? _grain;
+  ui.Image? _ambient;
+  ui.Image? _vignette;
 
   Size? _px;
   double? _sigma;
   Timer? _resize;
+
+  double get _scrimStrength {
+    final span =
+        LekisNowPlaying.protectionOpacityMax -
+        LekisNowPlaying.protectionOpacity;
+    final t = span > 0
+        ? ((widget.protectionOpacity - LekisNowPlaying.protectionOpacity) /
+                  span)
+              .clamp(0.0, 1.0)
+        : 0.0;
+    // Calibrated smooth dark contrast scrim: ~0.34 on dark/mid covers up to
+    // ~0.50 on bright white covers.
+    return 0.34 + 0.16 * t;
+  }
 
   @override
   void didChangeDependencies() {
@@ -170,28 +188,21 @@ class _BakedSceneState extends State<_BakedScene> {
     final size = MediaQuery.sizeOf(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final px = Size(size.width * dpr, size.height * dpr);
-    // The blur has to look the same at every window size, so it is expressed
-    // in window pixels and converted into the 128 px canvas.
-    final sigma = math
-        .max(
-          LekisNowPlaying.blurRadius * 0.57735 * _coverPx / size.longestSide,
-          1.0,
-        )
-        .clamp(1.0, _coverPx / 4)
-        .toDouble();
+    // Express an ~80 px display Gaussian blur in the 192 px baked canvas so
+    // the liquid softness looks uniform across phone and 4K desktop windows.
+    final longest = math.max(size.longestSide, 1.0);
+    final sigma = (80.0 * _coverPx / longest).clamp(14.0, 28.0).toDouble();
     if (_px == px && _sigma == sigma) return;
     _sigma = sigma;
-    // Re-baking on every frame of a window drag would be wasteful; wait for
-    // the size to hold still.
     _resize?.cancel();
     if (_px == null) {
       _px = px;
-      _bake(px, sigma);
+      _bake(sigma);
     } else {
       _resize = Timer(const Duration(milliseconds: 200), () {
         if (!mounted) return;
         _px = px;
-        _bake(px, sigma);
+        _bake(sigma);
       });
     }
   }
@@ -202,22 +213,13 @@ class _BakedSceneState extends State<_BakedScene> {
     super.dispose();
   }
 
-  void _bake(Size px, double sigma) {
+  void _bake(double sigma) {
     final hash = widget.hash;
     if (hash != null) {
       _load(_Bakery.cover(hash, sigma), (image) => _cover = image);
     }
-    _load(
-      _Bakery.gradient(widget.colors, px, widget.opacity),
-      (image) => _gradient = image,
-    );
-    if (widget.scrim.a > 0 && LekisNowPlaying.topBarProtectionOpacity > 0) {
-      _load(
-        _Bakery.scrim(widget.scrim, px, LekisNowPlaying.topBarProtectionHeight),
-        (image) => _scrim = image,
-      );
-    }
-    _load(_Bakery.grain(px), (image) => _grain = image);
+    _load(_Bakery.ambient(widget.colors), (image) => _ambient = image);
+    _load(_Bakery.vignette(_scrimStrength), (image) => _vignette = image);
   }
 
   void _load(Future<ui.Image> future, void Function(ui.Image) assign) {
@@ -227,24 +229,24 @@ class _BakedSceneState extends State<_BakedScene> {
         setState(() => assign(image));
       },
       onError: (Object _) {
-        // A missing artwork file just leaves the flat palette colour.
+        // A missing artwork file falls back cleanly to the ambient gradient.
       },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final veil = widget.scrim.a > 0 && widget.protectionOpacity > 0
-        ? widget.scrim.withValues(alpha: widget.protectionOpacity)
-        : null;
+    final baseColor = Color.alphaBlend(
+      const Color(0xBA09090D),
+      widget.colors.isNotEmpty ? widget.colors.first : widget.scrim,
+    );
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _BackdropPainter(
+        painter: _FluidBackdropPainter(
+          baseColor: baseColor,
           cover: _cover,
-          gradient: _gradient,
-          veil: veil,
-          scrim: _scrim,
-          grain: widget.grain ? _grain : null,
+          ambient: _ambient,
+          vignette: _vignette,
           cycle: widget.cycle,
         ),
         child: const SizedBox.expand(),
@@ -253,119 +255,131 @@ class _BakedSceneState extends State<_BakedScene> {
   }
 }
 
-class _BackdropPainter extends CustomPainter {
-  _BackdropPainter({
+class _FluidBackdropPainter extends CustomPainter {
+  _FluidBackdropPainter({
+    required this.baseColor,
     required this.cover,
-    required this.gradient,
-    required this.veil,
-    required this.scrim,
-    required this.grain,
+    required this.ambient,
+    required this.vignette,
     required this.cycle,
   }) : super(repaint: cycle);
 
+  final Color baseColor;
   final ui.Image? cover;
-  final ui.Image? gradient;
-  final Color? veil;
-  final ui.Image? scrim;
-  final ui.Image? grain;
+  final ui.Image? ambient;
+  final ui.Image? vignette;
   final Animation<double> cycle;
 
-  static final Paint _lowPaint = Paint()..filterQuality = FilterQuality.low;
-  static final Paint _grainPaint = Paint()
-    ..filterQuality = FilterQuality.none
-    ..color = const Color(0xFFFFFFFF)
-        .withValues(alpha: LekisNowPlaying.noiseOpacity);
-  final Paint _veilPaint = Paint();
+  static final Paint _baseFillPaint = Paint();
+  static final Paint _layer1Paint = Paint()
+    ..filterQuality = FilterQuality.medium;
+  static final Paint _layer2Paint = Paint()
+    ..filterQuality = FilterQuality.medium
+    ..color = const Color(0x96FFFFFF); // ~0.59 alpha
+  static final Paint _layer3Paint = Paint()
+    ..filterQuality = FilterQuality.medium
+    ..color = const Color(0x85FFFFFF); // ~0.52 alpha
+  static final Paint _vignettePaint = Paint()
+    ..filterQuality = FilterQuality.medium;
 
   static Rect _src(ui.Image image) =>
       Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
 
+  void _drawRotatedLayer(
+    Canvas canvas,
+    ui.Image image,
+    Rect src, {
+    required Offset center,
+    required double side,
+    required double angle,
+    required Paint paint,
+  }) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(angle);
+    final half = side * 0.5;
+    canvas.drawImageRect(
+      image,
+      src,
+      Rect.fromLTRB(-half, -half, half, half),
+      paint,
+    );
+    canvas.restore();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final c = cover;
-    if (c != null) {
-      // BoxFit.cover: the blurred cover fills the window.
-      final side = math.max(size.width, size.height);
-      canvas.drawImageRect(
-        c,
-        _src(c),
-        Rect.fromCenter(
-          center: size.center(Offset.zero),
-          width: side,
-          height: side,
+    _baseFillPaint.color = baseColor;
+    canvas.drawRect(Offset.zero & size, _baseFillPaint);
+
+    final t = cycle.value * 2 * math.pi;
+    final longest = math.max(size.width, size.height);
+    final mid = size.center(Offset.zero);
+
+    final texture = cover ?? ambient;
+    if (texture != null) {
+      final src = _src(texture);
+      // Layer 1: full-bleed base artwork field with gentle breathing drift.
+      _drawRotatedLayer(
+        canvas,
+        texture,
+        src,
+        center: Offset(
+          mid.dx + math.sin(t) * size.width * 0.035,
+          mid.dy + math.cos(t) * size.height * 0.03,
         ),
-        _lowPaint,
+        side: longest * (1.42 + 0.04 * math.sin(t)),
+        angle: 0.14 * math.sin(t),
+        paint: _layer1Paint,
+      );
+
+      // Layer 2: oversized upper-left offset & rotated luminous bloom.
+      _drawRotatedLayer(
+        canvas,
+        texture,
+        src,
+        center: Offset(
+          mid.dx + size.width * (-0.18 + 0.09 * math.sin(t + 1.15)),
+          mid.dy + size.height * (-0.16 + 0.08 * math.cos(t + 0.45)),
+        ),
+        side: longest * (1.54 + 0.05 * math.cos(t + 0.8)),
+        angle: 2.04 + 0.22 * math.sin(t + 0.5),
+        paint: _layer2Paint,
+      );
+
+      // Layer 3: oversized lower-right counter-rotated deep colour bloom.
+      _drawRotatedLayer(
+        canvas,
+        texture,
+        src,
+        center: Offset(
+          mid.dx + size.width * (0.20 + 0.09 * math.cos(t + 2.3)),
+          mid.dy + size.height * (0.18 + 0.08 * math.sin(t + 1.7)),
+        ),
+        side: longest * (1.48 + 0.04 * math.sin(t + 2.1)),
+        angle: -2.28 - 0.18 * math.cos(t + 0.9),
+        paint: _layer3Paint,
       );
     }
 
-    final g = gradient;
-    if (g != null) {
-      final t = cycle.value * 2 * math.pi;
-      final over = size * (_gradientOverdraw - 1);
-      // Two different periods so the drift never repeats in a straight line;
-      // the full cycle still loops seamlessly at 2π.
-      canvas.save();
-      canvas.translate(
-        math.sin(t) * over.width * 0.5,
-        math.cos(t * 0.5) * over.height * 0.5,
-      );
-      canvas.drawImageRect(
-        g,
-        _src(g),
-        Rect.fromLTWH(
-          -over.width * 0.5,
-          -over.height * 0.5,
-          size.width + over.width,
-          size.height + over.height,
-        ),
-        _lowPaint,
-      );
-      canvas.restore();
-    }
-
-    final v = veil;
+    final v = vignette;
     if (v != null) {
-      _veilPaint.color = v;
-      canvas.drawRect(Offset.zero & size, _veilPaint);
-    }
-
-    final s = scrim;
-    if (s != null) {
-      canvas.drawImageRect(
-        s,
-        _src(s),
-        Rect.fromLTWH(
-          0,
-          0,
-          size.width,
-          size.height * LekisNowPlaying.topBarProtectionHeight,
-        ),
-        _lowPaint,
-      );
-    }
-
-    final n = grain;
-    if (n != null) {
-      canvas.drawImageRect(n, _src(n), Offset.zero & size, _grainPaint);
+      canvas.drawImageRect(v, _src(v), Offset.zero & size, _vignettePaint);
     }
   }
 
   @override
-  bool shouldRepaint(_BackdropPainter old) =>
+  bool shouldRepaint(_FluidBackdropPainter old) =>
+      old.baseColor != baseColor ||
       old.cover != cover ||
-      old.gradient != gradient ||
-      old.veil != veil ||
-      old.scrim != scrim ||
-      old.grain != grain;
+      old.ambient != ambient ||
+      old.vignette != vignette;
 }
 
-/// The one-time renders, cached by key across scenes: a handful of small
-/// images, so a track change only bakes the gradient (and the cover, when
-/// that track has different artwork).
+/// Compact LRU cache of baked offscreen textures so track transitions and
+/// resizes never bloat Impeller GPU memory.
 abstract final class _Bakery {
-  /// Enough entries that the previous scene's images survive its cross-fade
-  /// plus the active track without keeping stale screen textures around.
-  static const int _cacheLimit = 6;
+  static const int _cacheLimit = 8;
 
   static final Map<String, Future<ui.Image>> _cache = {};
 
@@ -374,34 +388,21 @@ abstract final class _Bakery {
   }
 
   static Future<ui.Image> cover(String hash, double sigma) {
-    final key = 'cover:$hash@$_coverPx:${sigma.toStringAsFixed(2)}';
+    final key = 'cover:$hash@$_coverPx:${sigma.toStringAsFixed(1)}';
     return _remember(key, () => _bakeCover(hash, sigma));
   }
 
-  static Future<ui.Image> gradient(
-    List<Color> colors,
-    Size px,
-    double opacity,
-  ) {
+  static Future<ui.Image> ambient(List<Color> colors) {
     final key =
-        'gradient:${colors.map((c) => c.toARGB32()).join(',')}'
-        '@${px.width.round()}x${px.height.round()}:$opacity';
-    return _remember(key, () => _bakeGradient(colors, px, opacity));
+        'ambient:${colors.map((c) => c.toARGB32()).join(',')}@$_ambientPx';
+    return _remember(key, () => _bakeAmbient(colors));
   }
 
-  static Future<ui.Image> scrim(Color color, Size px, double heightFactor) {
-    final h = math.max(
-      (math.min(px.height, _screenLayerPx.toDouble()) * heightFactor).round(),
-      1,
-    );
-    final key = 'scrim:${color.toARGB32()}@1x$h';
-    return _remember(key, () => _bakeScrim(color, h));
+  static Future<ui.Image> vignette(double strength) {
+    final bucket = (strength * 100).round();
+    final key = 'vignette:$bucket@$_vignettePx';
+    return _remember(key, () => _bakeVignette(bucket / 100.0));
   }
-
-  static Future<ui.Image> grain(Size px) => _remember(
-    'grain:${px.width.round()}x${px.height.round()}',
-    () => _bakeGrain(px),
-  );
 
   static Future<ui.Image> _remember(
     String key,
@@ -409,8 +410,6 @@ abstract final class _Bakery {
   ) {
     final cached = _cache[key];
     if (cached != null) {
-      // Refresh insertion order so the oldest entry is the least recently
-      // used one.
       _cache
         ..remove(key)
         ..[key] = cached;
@@ -435,21 +434,34 @@ abstract final class _Bakery {
     codec.dispose();
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    // The blur is baked inside a 128 px layer instead of being applied to a
-    // window-sized one later; that is the whole saving.
+    final bounds = Rect.fromLTWH(
+      0,
+      0,
+      _coverPx.toDouble(),
+      _coverPx.toDouble(),
+    );
+    // Boost colour saturation (~1.45x) and apply a silky heavy Gaussian blur
+    // inside the compact offscreen canvas (zero live full-screen GPU cost).
     canvas.saveLayer(
-      Rect.fromLTWH(0, 0, _coverPx * 1.0, _coverPx * 1.0),
+      bounds,
       Paint()
+        ..colorFilter = ColorFilter.matrix(_saturationMatrix(1.45))
         ..imageFilter = ui.ImageFilter.blur(
           sigmaX: sigma,
           sigmaY: sigma,
           tileMode: TileMode.clamp,
         ),
     );
-    canvas.drawImage(
+    canvas.drawImageRect(
       frame.image,
-      Offset.zero,
-      Paint()..filterQuality = FilterQuality.low,
+      Rect.fromLTWH(
+        0,
+        0,
+        frame.image.width.toDouble(),
+        frame.image.height.toDouble(),
+      ),
+      bounds,
+      Paint()..filterQuality = FilterQuality.medium,
     );
     canvas.restore();
     final picture = recorder.endRecording();
@@ -461,10 +473,6 @@ abstract final class _Bakery {
     }
   }
 
-  /// The smallest thumbnail the core has actually generated for [hash]. The
-  /// buckets are written on demand, so the 128 px one often does not exist
-  /// yet; decoding the 1024 px file down to 128 costs about the same as
-  /// decoding the small one.
   static Future<Uint8List> _coverBytes(String hash) async {
     for (final bucket in artworkWidthBuckets) {
       final file = File(artworkFilePath(hash, bucket));
@@ -473,142 +481,106 @@ abstract final class _Bakery {
     throw FileSystemException('no artwork bucket for $hash');
   }
 
-  static Future<ui.Image> _bakeGradient(
-    List<Color> colors,
-    Size px,
-    double opacity,
-  ) async {
-    final scale = math.min(1.0, _gradientPx / px.longestSide);
-    final size = _bakeSize(px, scale);
-    final recorder = ui.PictureRecorder();
-    _paintBlobs(Canvas(recorder), size, colors, opacity);
-    final picture = recorder.endRecording();
-    try {
-      return await picture.toImage(size.width.round(), size.height.round());
-    } finally {
-      picture.dispose();
-    }
-  }
-
-  /// Top-bar scrim is purely vertical, so a 1 px wide texture stretches cleanly
-  /// across any window width using ~256 bytes instead of megabytes.
-  static Future<ui.Image> _bakeScrim(Color color, int height) async {
-    final h = height.clamp(1, 128);
-    final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawRect(
-      Rect.fromLTWH(0, 0, 1, h.toDouble()),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            color.withValues(alpha: LekisNowPlaying.topBarProtectionOpacity),
-            color.withValues(alpha: 0),
-          ],
-        ).createShader(Rect.fromLTWH(0, 0, 1, h.toDouble())),
-    );
-    final picture = recorder.endRecording();
-    try {
-      return await picture.toImage(1, h);
-    } finally {
-      picture.dispose();
-    }
-  }
-
-  static Future<ui.Image> _bakeGrain(Size px) async {
-    final scale = math.min(1.0, _screenLayerPx / px.longestSide);
-    final size = _bakeSize(px, scale);
-    final width = size.width.round();
-    final height = size.height.round();
-    final tile = await _grainTile();
-    final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawRect(
-      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
-      Paint()
-        ..shader = ImageShader(
-          tile,
-          TileMode.repeated,
-          TileMode.repeated,
-          Matrix4.identity().storage,
-        ),
-    );
-    final picture = recorder.endRecording();
-    try {
-      return await picture.toImage(width, height);
-    } finally {
-      picture.dispose();
-    }
-  }
-
-  static Size _bakeSize(Size px, double scale) {
-    final w = math.max((px.width * scale).round(), 1);
-    final h = math.max((px.height * scale).round(), 1);
-    return Size(w.toDouble(), h.toDouble());
-  }
-
-  static Future<ui.Image>? _tile;
-
-  /// Static film grain: light and dark specks, drawn source-over so the
-  /// average brightness is kept and no framebuffer read-back is needed.
-  static Future<ui.Image> _grainTile() {
-    const n = 128;
-    return _tile ??= () async {
-      final rnd = math.Random(7);
-      final px = Uint8List(n * n * 4);
-      // Premultiplied: each pixel is white (lighten) or black (darken) with
-      // an alpha of twice its distance from mid-grey.
-      for (var i = 0; i < n * n; i++) {
-        final d = rnd.nextInt(128) - 64;
-        final c = d >= 0 ? 255 : 0;
-        final a = (d.abs() * 2 * 255 / 128).round().clamp(0, 255);
-        final pc = (c * a / 255).round();
-        px[i * 4] = pc;
-        px[i * 4 + 1] = pc;
-        px[i * 4 + 2] = pc;
-        px[i * 4 + 3] = a;
-      }
-      final done = Completer<ui.Image>();
-      ui.decodeImageFromPixels(
-        px,
-        n,
-        n,
-        ui.PixelFormat.rgba8888,
-        done.complete,
-      );
-      return done.future;
-    }();
-  }
-
-  /// Four soft radial blobs on closed Lissajous paths (integer frequencies,
-  /// so the loop is seamless), at the first frame of the cycle.
-  static void _paintBlobs(
-    Canvas canvas,
-    Size size,
-    List<Color> colors,
-    double opacity,
-  ) {
+  /// Smooth saturated ambient mesh fallback when a track has no cover image.
+  static Future<ui.Image> _bakeAmbient(List<Color> colors) async {
+    final size = Size(_ambientPx.toDouble(), _ambientPx.toDouble());
     final rect = Offset.zero & size;
-    Color fade(Color c) => c.withValues(alpha: c.a * opacity);
-    canvas.drawRect(rect, Paint()..color = fade(colors.first));
-    // The live painter's frequencies only shape the motion; at t = 0 all
-    // that is left is the phase.
-    const phase = [0.0, 1.7, 3.1, 4.4];
-    const amplitude = 0.32;
-    const radius = 0.85;
-    final r = size.longestSide * radius;
-    for (var i = 1; i < colors.length; i++) {
-      final k = (i - 1) % phase.length;
+    final palette = colors.isEmpty
+        ? const [
+            Color(0xFF1A162B),
+            Color(0xFF2B2246),
+            Color(0xFF121524),
+            Color(0xFF332652),
+          ]
+        : colors;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.saveLayer(
+      rect,
+      Paint()..colorFilter = ColorFilter.matrix(_saturationMatrix(1.35)),
+    );
+    canvas.drawRect(rect, Paint()..color = palette.first);
+    const centers = <Offset>[
+      Offset(0.22, 0.24),
+      Offset(0.80, 0.30),
+      Offset(0.32, 0.78),
+      Offset(0.76, 0.76),
+    ];
+    final radius = size.longestSide * 0.78;
+    for (var i = 0; i < centers.length; i++) {
+      final c = palette[(i + 1) % palette.length];
       final center = Offset(
-        size.width * (0.5 + amplitude * math.sin(phase[k])),
-        size.height * (0.5 + amplitude * math.cos(phase[k] * 0.7)),
+        size.width * centers[i].dx,
+        size.height * centers[i].dy,
       );
       canvas.drawRect(
         rect,
         Paint()
           ..shader = RadialGradient(
-            colors: [fade(colors[i]), colors[i].withValues(alpha: 0)],
-          ).createShader(Rect.fromCircle(center: center, radius: r)),
+            colors: [
+              c.withValues(alpha: 0.88),
+              c.withValues(alpha: 0.28),
+              c.withValues(alpha: 0.0),
+            ],
+            stops: const [0.0, 0.55, 1.0],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)),
       );
+    }
+    canvas.restore();
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(_ambientPx, _ambientPx);
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  /// Smooth linear contrast scrim + radial dark vignette. Guarantees crisp
+  /// contrast for white lyrics and translucent controls without muddy patches
+  /// or coarse grain.
+  static Future<ui.Image> _bakeVignette(double strength) async {
+    final size = Size(_vignettePx.toDouble(), _vignettePx.toDouble());
+    final rect = Offset.zero & size;
+    final topAlpha = (strength + 0.04).clamp(0.0, 0.78);
+    final midAlpha = (strength - 0.04).clamp(0.0, 0.72);
+    final bottomAlpha = (strength + 0.08).clamp(0.0, 0.82);
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: topAlpha),
+            Colors.black.withValues(alpha: midAlpha),
+            Colors.black.withValues(alpha: bottomAlpha),
+          ],
+          stops: const [0.0, 0.48, 1.0],
+        ).createShader(rect),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: Alignment.center,
+          radius: 0.88,
+          colors: [
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.10),
+            Colors.black.withValues(alpha: 0.26),
+          ],
+          stops: const [0.0, 0.62, 1.0],
+        ).createShader(rect),
+    );
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(_vignettePx, _vignettePx);
+    } finally {
+      picture.dispose();
     }
   }
 }

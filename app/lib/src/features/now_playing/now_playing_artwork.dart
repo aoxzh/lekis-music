@@ -208,7 +208,11 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
           builder: (context, constraints) {
             _width = constraints.maxWidth > 1.0 ? constraints.maxWidth : 1.0;
             final side = constraints.maxWidth;
-            final radius = LekisRadius.artworkFor(side);
+            final showFramedCover =
+                artStyle == NowPlayingStyle.cover && !widget.showDial;
+            final radius = showFramedCover
+                ? (side * 0.055).clamp(12.0, 20.0)
+                : LekisRadius.artworkFor(side);
             final borderRadius = BorderRadius.circular(radius);
             return Semantics(
               key: const ValueKey('now-playing.artwork'),
@@ -241,8 +245,6 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
                       final lift =
                           ((baseScale - _pausedScale) / (1.0 - _pausedScale))
                               .clamp(0.0, 1.0);
-                      final showFramedCover =
-                          artStyle == NowPlayingStyle.cover && !widget.showDial;
                       final Widget framed = showFramedCover
                           ? DecoratedBox(
                               decoration: BoxDecoration(
@@ -250,19 +252,11 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(
-                                      alpha: 0.24 + 0.18 * lift,
+                                      alpha: 0.28 + 0.17 * lift,
                                     ),
-                                    blurRadius: 18 + 18 * lift,
+                                    blurRadius: 24 + 24 * lift,
                                     spreadRadius: -4,
-                                    offset: Offset(0, 8 + 8 * lift),
-                                  ),
-                                  BoxShadow(
-                                    color: accent.withValues(
-                                      alpha: 0.08 + 0.08 * lift,
-                                    ),
-                                    blurRadius: 26 + 14 * lift,
-                                    spreadRadius: -10,
-                                    offset: const Offset(0, 4),
+                                    offset: Offset(0, 12 + 10 * lift),
                                   ),
                                 ],
                               ),
@@ -275,9 +269,9 @@ class _NowPlayingArtworkState extends ConsumerState<NowPlayingArtwork>
                                     borderRadius: borderRadius,
                                     border: Border.all(
                                       color: Colors.white.withValues(
-                                        alpha: 0.14,
+                                        alpha: 0.12,
                                       ),
-                                      width: 0.8,
+                                      width: 0.75,
                                     ),
                                   ),
                                   child: child,
