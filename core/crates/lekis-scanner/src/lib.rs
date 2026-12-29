@@ -477,28 +477,34 @@ impl Scanner {
                                 i,
                                 found,
                                 Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled")),
+                                None,
                             );
                         }
-                        let result = self
-                            .read_tags_cancellable(
+                        let (result, content_sig) = self
+                            .read_tags_with_sig_cancellable(
                                 vfs.as_ref(),
                                 &found,
                                 cancel.as_deref(),
                                 cancel_notify.as_deref(),
                             )
                             .await;
-                        (i, found, result)
+                        (i, found, result, content_sig)
                     }
                 })
                 .buffered(concurrency);
-            while let Some((i, found, result)) = stream.next().await {
+            while let Some((i, found, result, content_sig)) = stream.next().await {
                 if is_cancelled() {
                     drop(stream);
                     self.flush(&mut batch, &mut report).await?;
                     return Err(LekisError::new(ErrorCode::Cancelled, "scan cancelled"));
                 }
                 let tags = match result {
-                    Ok(t) => t,
+                    Ok(mut t) => {
+                        if t.content_sig.is_none() {
+                            t.content_sig = content_sig;
+                        }
+                        t
+                    }
                     Err(e) if e.code == ErrorCode::Cancelled => {
                         drop(stream);
                         self.flush(&mut batch, &mut report).await?;
@@ -513,7 +519,9 @@ impl Scanner {
                     Err(e) => {
                         tracing::debug!(target: "scanner", path = %found.path, error = %e, "tag read failed, using file name");
                         report.fallback += 1;
-                        tags::tags_from_file_name(&found.path)
+                        let mut fallback = tags::tags_from_file_name(&found.path);
+                        fallback.content_sig = content_sig;
+                        fallback
                     }
                 };
                 batch.push(ScannedFile {
@@ -634,39 +642,65 @@ impl Scanner {
     }
 
     async fn read_tags(&self, vfs: &dyn Vfs, found: &FoundFile) -> Result<ScannedTags> {
-        self.read_tags_cancellable(vfs, found, None, None).await
+        let (result, content_sig) = self
+            .read_tags_with_sig_cancellable(vfs, found, None, None)
+            .await;
+        result.map(|mut t| {
+            if t.content_sig.is_none() {
+                t.content_sig = content_sig;
+            }
+            t
+        })
     }
 
-    async fn read_tags_cancellable(
+    async fn read_tags_with_sig_cancellable(
         &self,
         vfs: &dyn Vfs,
         found: &FoundFile,
         cancel: Option<&AtomicBool>,
         cancel_notify: Option<&tokio::sync::Notify>,
-    ) -> Result<ScannedTags> {
+    ) -> (Result<ScannedTags>, Option<String>) {
         let mut head = partial::DEFAULT_HEAD;
         let mut tail = partial::DEFAULT_TAIL;
+        let mut last_sig: Option<String> = None;
         // 第一次只读头尾；元数据比窗口大（内嵌大封面）时按容器结构补读，
         // 最多再来两轮（块头可能要读到才知道下一块多长）。
         for attempt in 0..3 {
-            let data = run_cancellable_io(
+            let data = match run_cancellable_io(
                 partial::read_head_tail(vfs, &found.path, found.size, head, tail),
                 cancel,
                 cancel_notify,
                 SCAN_IO_TIMEOUT,
             )
-            .await?;
+            .await
+            {
+                Ok(data) => data,
+                Err(e) => return (Err(e), last_sig),
+            };
             let reader = self.tag_reader.clone();
             let path = found.path.clone();
-            // 标签解析是 CPU 密集的同步代码，不能在 async 任务里直接跑。
-            let (result, data) = tokio::task::spawn_blocking(move || {
+            // 标签解析和内容签名都是 CPU 密集的同步代码，在一次 spawn_blocking 里完成，零额外 VFS IO。
+            let joined = tokio::task::spawn_blocking(move || {
+                let sig = tags::compute_content_sig(&data);
                 let result = reader.read(&path, &data);
-                (result, data)
+                (result, sig, data)
             })
-            .await
-            .map_err(|e| lekis_types::LekisError::internal(format!("tag task: {e}")))?;
+            .await;
+            let (result, sig, data) = match joined {
+                Ok(triple) => triple,
+                Err(e) => {
+                    return (
+                        Err(lekis_types::LekisError::internal(format!("tag task: {e}"))),
+                        last_sig,
+                    )
+                }
+            };
+            last_sig = Some(sig);
             match result {
-                Ok(tags) => return Ok(tags),
+                Ok(mut tags) => {
+                    tags.content_sig = last_sig.clone();
+                    return (Ok(tags), last_sig);
+                }
                 Err(e) => match tags::wanted_window(&data) {
                     Some(wanted) if attempt < 2 => {
                         tracing::debug!(
@@ -679,11 +713,14 @@ impl Scanner {
                         head = wanted.head;
                         tail = wanted.tail;
                     }
-                    _ => return Err(e),
+                    _ => return (Err(e), last_sig),
                 },
             }
         }
-        Err(lekis_types::LekisError::internal("unreachable tag retry"))
+        (
+            Err(lekis_types::LekisError::internal("unreachable tag retry")),
+            last_sig,
+        )
     }
 
     async fn flush(&self, batch: &mut Vec<ScannedFile>, report: &mut ScanReport) -> Result<()> {
@@ -812,10 +849,10 @@ impl Scanner {
             let mut cue_had_error = false;
             for (audio_path_str, (audio_file, entries)) in grouped {
                 // 只有该音频文件被拆成多首（或明确由 CUE 声明），才覆盖原整轨。
-                let base_tags = match self
-                    .read_tags_cancellable(vfs, audio_file, cancel, cancel_notify)
-                    .await
-                {
+                let (base_tags_res, _) = self
+                    .read_tags_with_sig_cancellable(vfs, audio_file, cancel, cancel_notify)
+                    .await;
+                let base_tags = match base_tags_res {
                     Ok(t) => Some(t),
                     Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
                     Err(_) => None,
@@ -878,6 +915,7 @@ impl Scanner {
                             composer: base_tags.as_ref().and_then(|t| t.composer.clone()),
                             work: base_tags.as_ref().and_then(|t| t.work.clone()),
                             movement: base_tags.as_ref().and_then(|t| t.movement.clone()),
+                            content_sig: base_tags.as_ref().and_then(|t| t.content_sig.clone()),
                         },
                     });
                 }
@@ -1205,6 +1243,75 @@ mod tests {
             .unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].title, "晴天");
+        // 即使标签解析失败回退文件名，扫描器也零额外 IO 写入了物理 content_sig，
+        // 后续移动/重命名文件时可凭 content_sig 迁移收藏等用户数据。
+        let scannable = tmp.library.scannable_files(source_id).await.unwrap();
+        assert_eq!(scannable.len(), 1);
+        assert!(
+            scannable[0].content_sig().is_some_and(|s| s.len() == 32),
+            "fallback file must still carry a 32-hex content_sig"
+        );
+    }
+
+    /// 扫描器零额外 IO 计算 `content_sig`：无标签兜底文件在磁盘移动并重命名后，
+    /// 重扫自动迁移 `loved` 状态与歌单条目。
+    #[tokio::test]
+    async fn scanner_content_sig_preserves_user_data_on_fallback_rename() {
+        let tmp = TempLibrary::new("scanner-sig-rename");
+        let source_id = tmp.add_source().await;
+        let scanner = Scanner::new(tmp.library.clone(), Arc::new(FailingTagReader));
+
+        let vfs = FakeVfs::local_like();
+        vfs.add_file("inbox/01.flac", 26, 100);
+        scanner
+            .scan(source_id, Arc::new(vfs.clone()), noop_progress())
+            .await
+            .unwrap();
+
+        let initial_rows = tmp
+            .library
+            .list_track_rows(lekis_types::TrackQuery {
+                sort: lekis_types::TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await
+            .unwrap();
+        assert_eq!(initial_rows.len(), 1);
+        let old_uid = tmp.library.get_track(initial_rows[0].id).await.unwrap().uid;
+        tmp.library.set_loved(old_uid.clone(), true).await.unwrap();
+        let pl = tmp.library.create_playlist("Pinned", None).await.unwrap();
+        tmp.library
+            .add_to_playlist(pl, old_uid.clone(), None, None)
+            .await
+            .unwrap();
+
+        // 模拟移动并改名（字节内容与大小完全一致）。
+        vfs.remove_file("inbox/01.flac");
+        vfs.add_file("favorites/Renamed Song.flac", 26, 100);
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        scanner
+            .scan(source_id, Arc::new(vfs), noop_progress())
+            .await
+            .unwrap();
+
+        let after_rows = tmp
+            .library
+            .list_track_rows(lekis_types::TrackQuery {
+                sort: lekis_types::TrackSort::Title,
+                offset: 0,
+                limit: 10,
+            })
+            .await
+            .unwrap();
+        assert_eq!(after_rows.len(), 1);
+        assert_eq!(after_rows[0].title, "Renamed Song");
+        let new_uid = tmp.library.get_track(after_rows[0].id).await.unwrap().uid;
+        assert_ne!(new_uid, old_uid);
+        assert!(tmp.library.user_state(new_uid.clone()).await.unwrap().loved);
+        let items = tmp.library.playlist_items(pl, 0, 10).await.unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].item.track_uid, new_uid.0);
     }
 
     /// 摘要里有、本地库里没有的文件（例如来自别的设备的共享索引）必须真读标签入库。

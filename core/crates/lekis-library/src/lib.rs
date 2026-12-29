@@ -75,7 +75,8 @@ pub use playlists::{
 pub use podcast::MAX_EPISODES_PER_FEED;
 pub use remote::{RemoteTrackRow, RemoteUpsertStats};
 pub use scanned::{
-    quality_score, CueTrackSlice, ScannedFile, ScannedTags, SidecarHydrateTarget, UpsertStats,
+    quality_score, CatalogIdentity, CueTrackSlice, DisambiguationScope, ScannedFile, ScannedTags,
+    SidecarHydrateTarget, UpsertStats,
 };
 pub use smart::{AllowedColumns, Rule, RuleField, RuleGroup, RuleOp, RuleValue, SmartRules};
 pub use sources::SourceInfo;

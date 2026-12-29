@@ -1123,42 +1123,55 @@ fn fallback_from_file_name(tags: &mut ScannedTags, path: &VfsPath) {
     }
 }
 
-/// 没有标签时，用文件名兜底：支持 `艺人 - 标题.flac` 和 `01. 标题.flac` 两种常见格式。
+/// 物理内容签名采样窗口（64 KiB 头 + 64 KiB 尾，远小于 `DEFAULT_HEAD` / `DEFAULT_TAIL`，
+/// 确保即使因大封面触发补读扩大窗口，算出的签名仍 100% 稳定一致）。
+const CONTENT_SIG_SAMPLE_LEN: usize = 64 * 1024;
+
+/// 基于已经读入内存的 [`PartialFile`] 计算确定性 128 位内容签名（32 位小写十六进制），零额外 VFS IO。
 ///
-/// 对纯数字或碟号+曲号命名的文件（如 `01.mp3`、`02.flac`、`1-01.wav`、`01 - 02.ape`），
-/// 剥离前缀后会变空或只剩数字，此时保留原始文件名（不含扩展名）作为标题，
-/// 避免同目录下不同数字命名的曲目全部退化为空标题并在入库 / 重复检测时误合并。
-pub fn tags_from_file_name(path: &VfsPath) -> ScannedTags {
-    let name = path.file_name().unwrap_or_default();
-    let raw_stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name).trim();
-    let stripped = raw_stem
-        .trim_start_matches(|c: char| c.is_ascii_digit())
-        .trim_start_matches(['.', ' ', '-', '_'])
-        .trim();
-    let has_non_numeric_content = stripped
-        .chars()
-        .any(|c| !c.is_ascii_digit() && !matches!(c, '.' | ' ' | '-' | '_'));
-    let (artists, title) = if has_non_numeric_content {
-        match stripped.split_once(" - ") {
-            Some((artist, title)) if !artist.trim().is_empty() && !title.trim().is_empty() => {
-                (vec![artist.trim().to_string()], title.trim().to_string())
-            }
-            _ => (Vec::new(), stripped.to_string()),
+/// 签名由 `(file_size, first_64KiB, last_64KiB)` 组成，对全文件读取（`tail` 为空）与
+/// 头尾分段读取产生完全相同的字节序列，因此对 `wanted_window` 补读次数不敏感。
+pub fn compute_content_sig(data: &PartialFile) -> String {
+    const FNV1A_128_OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+    const FNV1A_128_PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+
+    fn feed(hash: &mut u128, bytes: &[u8]) {
+        for &b in bytes {
+            *hash ^= u128::from(b);
+            *hash = hash.wrapping_mul(FNV1A_128_PRIME);
         }
+    }
+
+    let head_slice = &data.head[..data.head.len().min(CONTENT_SIG_SAMPLE_LEN)];
+    let tail_slice = if data.tail.len() >= CONTENT_SIG_SAMPLE_LEN {
+        &data.tail[data.tail.len() - CONTENT_SIG_SAMPLE_LEN..]
+    } else if data.is_complete() {
+        let start = data.head.len().saturating_sub(CONTENT_SIG_SAMPLE_LEN);
+        &data.head[start..]
     } else {
-        let fallback_title = if raw_stem.is_empty() {
-            name.trim()
-        } else {
-            raw_stem
-        };
-        (Vec::new(), fallback_title.to_string())
+        data.tail.as_ref()
     };
-    // 上级目录名当作专辑名（"艺人/专辑/01 歌名.flac" 是最常见的整理方式）。
-    let album = path.parent().and_then(|p| p.file_name().map(str::to_owned));
+
+    let mut hash = FNV1A_128_OFFSET;
+    feed(&mut hash, b"lekis-file-sig-v1\0");
+    feed(&mut hash, &data.size.to_le_bytes());
+    feed(&mut hash, &(head_slice.len() as u64).to_le_bytes());
+    feed(&mut hash, head_slice);
+    feed(&mut hash, &(tail_slice.len() as u64).to_le_bytes());
+    feed(&mut hash, tail_slice);
+    format!("{hash:032x}")
+}
+
+/// 没有标签时，用文件名兜底：统一委托给 [`lekis_types::filename_meta::parse_filename_meta`]。
+///
+/// 支持 `艺人 - 标题.flac`、`01. 标题.flac`、`1-03 标题.flac`、`1 - 03 标题.flac`、
+/// `03.99% (インスト).mp3` 以及纯数字文件名（`01.mp3`、`1-01.wav`、`01 - 02.ape` 保留原始 stem）。
+pub fn tags_from_file_name(path: &VfsPath) -> ScannedTags {
+    let meta = lekis_types::filename_meta::parse_filename_meta(path.as_str());
     ScannedTags {
-        title,
-        artists,
-        album,
+        title: meta.title,
+        artists: meta.artists,
+        album: meta.album,
         ..Default::default()
     }
 }
@@ -1682,6 +1695,43 @@ mod tests {
             );
             assert_eq!(t.album.as_deref(), Some("album"));
         }
+    }
+
+    #[test]
+    fn content_sig_is_deterministic_and_window_size_invariant() {
+        let raw: Vec<u8> = (0..500_000usize)
+            .map(|i| ((i * 31 + 7) % 251) as u8)
+            .collect();
+        let complete = PartialFile {
+            size: raw.len() as u64,
+            head: Bytes::from(raw.clone()),
+            tail: Bytes::new(),
+        };
+        let split_small = PartialFile {
+            size: raw.len() as u64,
+            head: Bytes::copy_from_slice(&raw[..256 * 1024]),
+            tail: Bytes::copy_from_slice(&raw[raw.len() - 128 * 1024..]),
+        };
+        let split_larger = PartialFile {
+            size: raw.len() as u64,
+            head: Bytes::copy_from_slice(&raw[..300 * 1024]),
+            tail: Bytes::copy_from_slice(&raw[raw.len() - 150 * 1024..]),
+        };
+        let sig_complete = compute_content_sig(&complete);
+        let sig_small = compute_content_sig(&split_small);
+        let sig_larger = compute_content_sig(&split_larger);
+        assert_eq!(sig_complete.len(), 32);
+        assert_eq!(sig_complete, sig_small);
+        assert_eq!(sig_complete, sig_larger);
+
+        let mut modified = raw;
+        modified[1024] ^= 0x55;
+        let diff = PartialFile {
+            size: modified.len() as u64,
+            head: Bytes::from(modified),
+            tail: Bytes::new(),
+        };
+        assert_ne!(sig_complete, compute_content_sig(&diff));
     }
 
     #[test]
