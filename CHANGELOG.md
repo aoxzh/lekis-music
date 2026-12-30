@@ -2,6 +2,19 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本（**Patch `x.y.Z` 为日常缺陷修复、小功能与社区 Issue 迭代默认选项，Minor `x.Y.0` 仅用于里程碑特性发布**）；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [2.0.2] - 2026-12-30
+
+### 社区反馈修复（#34、#35）
+
+- **修复直接打开本地文件及已入库曲目的内嵌封面与歌词读取（#34）**：
+  - 抽离单一真实来源 `lekis_scanner::embedded` 读取模块，统一支持 FLAC（原生 `PICTURE`、Vorbis `METADATA_BLOCK_PICTURE`/`COVERART` 与各类 `LYRICS`/`UNSYNCEDLYRICS`/`SYNCEDLYRICS`/`LRC` 字段）、ID3v2（`APIC`/`USLT`/`SYLT` 毫秒时间戳转 LRC/`TXXX`）、MP4（`covr`/`©lyr`）、APE、WAV/AIFF 及 DSF 尾部 ID3v2 内嵌封面与歌词；优先选用 `CoverFront` 封面与同步歌词，提供原生直读与 `wanted_window` 渐进式 VFS 读取，彻底消除大封面（>2 MiB）截断后续标签与歌词的问题。
+  - 新增会话级 `lekis_core::ephemeral_media` 与 `RemoteMediaRegistry` 内存缓存/单飞解析：通过系统「打开方式」直接打开本地音频、桌面拖放（`DroppedFile`）、远程文件夹直播（`UnindexedVfs`）及重复副本试听（`TrackCopy`）在首播时即可即时显示同目录侧车与内嵌封面/歌词（同步支持桌面 SMTC 媒体控制），且严格隔离资料库写边界，零污染 SQLite 资料库表与同步日志。
+  - 为 WebDAV 与极速扫描曲目在开始播放（`PlaybackState::Playing`）后通过 `lazy_tag_hydrator` 按需补全缺失封面，同时保持 `LibraryService::artwork` 非修改行为以保障手动删除/撤销封面不被侧车图复活；兼容独立 `\r` 换行与酷我风格连写 LRC 元数据标签，并为临时播放曲目在歌词页屏蔽仅资料库可用的偏移微调与 AI 翻译控件（保留只读复制/分享歌词）。
+- **修复资料库补全待确认队列「全部接受」失效并返回 0 条（#35）**：
+  - 移除 `LibraryService::accept_all_candidates` 中误查 `SELECT status`（实际列名为 `state`）且吞错导致所有候选被跳过的原始 SQL，全面收敛至 `lekis-library` 键集分页（`list_pending_candidates_after`）与事务批量拒绝（`reject_candidates`），支持超 500 条队列的跨页全局分数排序且失败项不再阻塞后续候选。
+  - 抽离 `enrich_apply` 与 `services::library::enrich_candidates`（同步瘦身核心文件），按类型化 `CandidateTarget` 分组与专辑级封面去重，以 4 路有界并发抓取与落盘侧车（I/O 期间不持 SQLite 锁），外链失效时自动回退至同目标次优候选，并在清理过期候选前准确记录 `accepted` 状态；新增实例级 `enrich_accept_lock` 防止并发冲突。
+  - 为网易云/QQ/酷我等国内 CDN 封面抓取与候选卡片预览补充按域名匹配的 `Referer` 请求头；为待确认队列页「全部接受」按钮补充执行中加载状态、防连点保护与完成后待确认计数刷新。
+
 ## [2.0.1] - 2026-12-30
 
 ### 社区反馈修复（#31、#23、#32、#26）

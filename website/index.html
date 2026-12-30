@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lekis Music · 月兔音乐 — Open-Source Local &amp; NAS Lossless Music Player</title>
-  <meta name="description" content="Lekis Music (月兔音乐) v2.0.1 — Open-source (MPL-2.0), cross-platform local &amp; NAS lossless music player built with Rust and Flutter. #31 cross-source merge/slot/duplicate SQL &amp; upgrade rescan fixes, #23 Linux ALSA DAC restore &amp; window close/tray guard, #32/#26 VFS epoch fencing &amp; DSD/APE transient I/O classification, hardened in-app updater, macOS arm64-only CI, plus v2.0 4-layer identity &amp; two-phase content-signature scanner (SQLite v22), Classic Now Playing fluid blur backdrop &amp; tap-to-seek lyrics." />
-  <meta name="keywords" content="Lekis Music, 月兔音乐, v2.0.1, NAS music player, lossless music player, SMB, WebDAV, NFS, SFTP, DLNA, folder tree, resizable panes, Linux CSD, lyrics scroll-to-seek, EQ presets, natural sort, Opus, PEQ, DSP, FFT, DSD, DoP, Sing vocal attenuation, Audio Signal Path, Autoplay, Lyrics Poster, E2EE sync, Navidrome, Jellyfin, Plex PIN, WASAPI bit-perfect, USB DAC, Braun CD Player, Command Palette, Default Audio Player, Android Car Mode, Android Auto, Rust Flutter, community plugins, Fira Player, 焰狮影院" />
+  <meta name="description" content="Lekis Music (月兔音乐) v2.0.2 — Open-source (MPL-2.0), cross-platform local &amp; NAS lossless music player built with Rust and Flutter. #34 unified embedded cover art &amp; lyrics for direct-open, drag-and-drop &amp; indexed files (FLAC/Vorbis/ID3v2/MP4/APE/DSF), #35 Enrich Review Accept-All fix with >500-item global ranking, dead-URL fallback &amp; CN CDN Referer support, plus v2.0 4-layer identity &amp; two-phase content-signature scanner (SQLite v22), Classic Now Playing fluid blur backdrop &amp; tap-to-seek lyrics." />
+  <meta name="keywords" content="Lekis Music, 月兔音乐, v2.0.2, NAS music player, lossless music player, SMB, WebDAV, NFS, SFTP, DLNA, folder tree, resizable panes, Linux CSD, lyrics scroll-to-seek, EQ presets, natural sort, Opus, PEQ, DSP, FFT, DSD, DoP, Sing vocal attenuation, Audio Signal Path, Autoplay, Lyrics Poster, E2EE sync, Navidrome, Jellyfin, Plex PIN, WASAPI bit-perfect, USB DAC, Braun CD Player, Command Palette, Default Audio Player, Android Car Mode, Android Auto, Rust Flutter, community plugins, Fira Player, 焰狮影院" />
   <meta name="theme-color" content="#060711" />
   <meta name="color-scheme" content="dark light" />
   <link rel="canonical" href="https://lekis.aoxzh.org/" />
@@ -35,12 +35,12 @@
     "operatingSystem": "Android, Windows, macOS, Linux",
     "license": "https://www.mozilla.org/en-US/MPL/2.0/",
     "url": "https://lekis.aoxzh.org/",
-    "downloadUrl": "https://github.com/aoxzh/lekis-music/releases/tag/v2.0.1",
-    "softwareVersion": "2.0.1",
+    "downloadUrl": "https://github.com/aoxzh/lekis-music/releases/tag/v2.0.2",
+    "softwareVersion": "2.0.2",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "author": { "@type": "Person", "name": "aoxzh", "url": "https://x.com/aoxzh" },
-    "description": "Open-source, privacy-first local and NAS lossless music player built with Rust and Flutter. v2.0.1 refines v2.0 with Issue #31 cross-source auto-merge, slot disambiguation, duplicate SQL & upgrade rescan fixes, Issue #23 Linux ALSA DAC restore/card-shift/offline fallback and window close & tray host guards, Issues #32/#26 monotonic VFS epoch fencing and DSD/APE transient I/O classification, hardened in-app updater (lekis-node filter, ABI & two-stage checks), backdrop LRU cache eviction, and macOS arm64-only CI hardening."
+    "description": "Open-source, privacy-first local and NAS lossless music player built with Rust and Flutter. v2.0.2 resolves Issue #34 with a single-source-of-truth embedded cover art and lyrics reader across FLAC, Vorbis, ID3v2, MP4, APE, WAV/AIFF, and DSF for direct-open, drag-and-drop, remote-browse, and indexed tracks without polluting SQLite library tables, plus playback-time cover hydration and CR/Kuwo LRC parsing, and resolves Issue #35 fixing Enrich Review Accept-All with keyset pagination, >500-item global ranking, dead-URL fallback, CN CDN Referer support, and UI double-submit protection."
   }
   </script>
 
@@ -1108,9 +1108,9 @@
   </svg>
 
   <div class="announce">
-    <span class="en">🎉 Lekis Music v2.0.1 is out — #31 Duplicate/Merge &amp; Upgrade Rescan Fixes, #23 Linux ALSA DAC &amp; Tray Close Guards, VFS Epoch Fencing &amp; Updater Hardening!</span>
-    <span class="zh">🎉 月兔音乐 v2.0.1 正式发布——修复 #31 跨源合并/重复检测与升级重扫、#23 Linux DAC 与关闭/托盘异常、VFS 代际栅栏与更新器防错配守卫！</span>
-    <a href="#download"><span class="en">Download v2.0.1 →</span><span class="zh">下载 v2.0.1 →</span></a>
+    <span class="en">🎉 Lekis Music v2.0.2 is out — #34 Embedded Cover &amp; Lyrics for Direct-Open &amp; Indexed Files, Plus #35 Enrich Review Accept-All Fix!</span>
+    <span class="zh">🎉 月兔音乐 v2.0.2 正式发布——修复 #34 直接打开与已入库曲目内嵌封面/歌词读取，以及 #35 资料库补全「全部接受」失效！</span>
+    <a href="#download"><span class="en">Download v2.0.2 →</span><span class="zh">下载 v2.0.2 →</span></a>
   </div>
 
   <header>
@@ -1155,8 +1155,8 @@
           <div class="cta-row">
             <a class="btn btn-moon" href="#download">
               <svg aria-hidden="true"><use href="#i-download"/></svg>
-              <span class="en">Download v2.0.1</span>
-              <span class="zh">立即下载 v2.0.1</span>
+              <span class="en">Download v2.0.2</span>
+              <span class="zh">立即下载 v2.0.2</span>
             </a>
             <a class="btn btn-glass" href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">
               <svg aria-hidden="true"><use href="#i-github"/></svg>
@@ -1214,7 +1214,7 @@
             </div>
           </div>
           <div class="shot-stage">
-            <img id="shotImg" role="tabpanel" src="assets/shots/desktop-now-playing-walkman.webp" width="1600" height="965" alt="Lekis Music v2.0.1 UI Preview" decoding="async" />
+            <img id="shotImg" role="tabpanel" src="assets/shots/desktop-now-playing-walkman.webp" width="1600" height="965" alt="Lekis Music v2.0.2 UI Preview" decoding="async" />
           </div>
         </div>
         <div class="showcase-wrap lg-surface" style="margin-top: 22px;">
@@ -1310,7 +1310,7 @@
         <div class="sec-head">
           <div class="eyebrow"><span class="en">Plugins</span><span class="zh">插件</span></div>
           <h2><span class="en">Community Plugins</span><span class="zh">社区插件</span></h2>
-          <p><span class="en">Lekis Music v2.0.1 includes the built-in open-licensed Internet Archive Audio plugin alongside Declarative JSON Audio Source Rules (Plugin API 1.3), local JavaScript plugins, and sandboxed WebAssembly (`wasmi`) plugins — import from JSON, .zip, or an HTTPS URL and control permissions in Settings. Zero copyrighted third-party streaming rules are bundled.</span><span class="zh">月兔音乐 v2.0.1 默认内置合规的 Internet Archive 开放音频插件，并支持类 Kazumi 思路的声明式 JSON 社区音源规则（Plugin API 1.3）、本地 JavaScript 与沙箱 WebAssembly（`wasmi`）插件——支持从 JSON、.zip 或 HTTPS 链接导入，本体绝不内置任何侵权第三方音源。</span></p>
+          <p><span class="en">Lekis Music v2.0.2 includes the built-in open-licensed Internet Archive Audio plugin alongside Declarative JSON Audio Source Rules (Plugin API 1.3), local JavaScript plugins, and sandboxed WebAssembly (`wasmi`) plugins — import from JSON, .zip, or an HTTPS URL and control permissions in Settings. Zero copyrighted third-party streaming rules are bundled.</span><span class="zh">月兔音乐 v2.0.2 默认内置合规的 Internet Archive 开放音频插件，并支持类 Kazumi 思路的声明式 JSON 社区音源规则（Plugin API 1.3）、本地 JavaScript 与沙箱 WebAssembly（`wasmi`）插件——支持从 JSON、.zip 或 HTTPS 链接导入，本体绝不内置任何侵权第三方音源。</span></p>
         </div>
         <div class="plugin-grid">
           <div class="plugin-card lg-surface">
@@ -1356,33 +1356,33 @@
           <div class="sec-head">
             <div class="eyebrow"><span class="en">Download</span><span class="zh">下载</span></div>
             <h2><span class="en">Download Lekis Music</span><span class="zh">下载月兔音乐</span></h2>
-            <p><span class="en">Latest: <strong>v2.0.1</strong> (2026-12-30). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v2.0.1</strong>（2026-12-30），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
+            <p><span class="en">Latest: <strong>v2.0.2</strong> (2026-12-30). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v2.0.2</strong>（2026-12-30），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
           </div>
-          <p class="whats-new lg-surface"><span class="en">New in v2.0.1: Resolves #31 edge cases (CJK/bracketed filename metadata, canonical disc/slot identity, duplicate SQL boundary fixes, cross-source auto-merge conflict guards &amp; shared-index v2 upgrade rescan repair); fixes #23 on Linux (ALSA DAC exact/card-shift matching, offline-DAC safe Shared/Default-EQ fallback with startup re-probes, native window close &amp; StatusNotifier host check); strengthens #32/#26 with monotonic VFS epoch fencing &amp; DSD/APE transient I/O classification; hardens the in-app updater (lekis-node exclusion, ABI &amp; two-stage checks) and backdrop LRU eviction; plus macOS arm64-only CI and cross-compile hardening.</span><span class="zh">v2.0.1 更新：深化修复 #31（CJK/括号前缀与多碟目录解析、规范化碟号/曲号槽位、重复检测 SQL 边界修复、跨源自动合并防误并与共享索引 v2 升级重扫修复）；修复 #23（Linux ALSA DAC 精确匹配/漂移防护、离线 DAC 安全回退共享模式与默认 EQ 及启动重探、原生关闭通道与托盘宿主校验）；加固 #32/#26（VFS 单调代际栅栏与 DSD/APE 瞬时 I/O 错误分类）；强化应用内更新器（排除 lekis-node、ABI 校验与两阶段检查）及背景 LRU 失败缓存驱逐；并完成 macOS arm64-only CI 与交叉编译加固。</span></p>
+          <p class="whats-new lg-surface"><span class="en">New in v2.0.2: Resolves #34 with a unified embedded cover art &amp; lyrics reader (FLAC/Vorbis/ID3v2/MP4/APE/WAV/AIFF/DSF, progressive VFS reads without &gt;2 MiB header truncation) and session-scoped ephemeral resolution so direct-open, drag-and-drop, remote-browse &amp; copy-preview tracks show cover art and lyrics immediately without polluting SQLite library tables, plus playback-time cover hydration for WebDAV/fast-scan tracks and CR/Kuwo LRC parsing; resolves #35 fixing Enrich Review &ldquo;Accept All&rdquo; returning 0 with keyset pagination, &gt;500-item global ranking, 4-way concurrency, dead-URL fallback, CN CDN Referer headers, and UI double-submit protection.</span><span class="zh">v2.0.2 更新：彻底修复 #34，抽离统一内嵌封面与歌词读取器（覆盖 FLAC/Vorbis/ID3v2/MP4/APE/WAV/AIFF/DSF 与防 &gt;2 MiB 截断渐进式 VFS 读取）并引入会话级临时媒体解析，使系统「打开方式」直播、桌面拖放、远程浏览与副本试听首播即可显示封面与歌词且零污染资料库，同步新增 WebDAV/极速模式开播按需补全封面与独立 CR/酷我连写 LRC 兼容；修复 #35 资料库补全「全部接受」返回 0 条的问题，收敛为键集分页与超 500 条全局排序、4 路有界并发、死链自动回退、国内 CDN Referer 兼容及按钮防连点保护。</span></p>
           <div class="dl-grid">
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.1/lekis-2.0.1-android-arm64.apk" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.2/lekis-2.0.2-android-arm64.apk" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-android"/></svg>Android &amp; Car</div>
               <div class="sub"><span class="en">Android 8.0+ (arm64-v8a APK · Phone / Tablet / Car)</span><span class="zh">Android 8.0+（arm64-v8a 正式签名 APK · 手机/平板/车机）</span></div>
               <div class="tag"><span class="en">Get APK →</span><span class="zh">下载 APK →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.1/lekis-2.0.1-windows-x64-setup.exe" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.2/lekis-2.0.2-windows-x64-setup.exe" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-windows"/></svg>Windows</div>
               <div class="sub"><span class="en">Windows 10/11 x64 Installer · Portable ZIP also available</span><span class="zh">Windows 10/11 x64 安装器 · 另提供免安装 ZIP</span></div>
               <div class="tag"><span class="en">Get Windows Setup →</span><span class="zh">下载 Windows 安装器 →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.1/lekis-2.0.1-x86_64.AppImage" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.2/lekis-2.0.2-x86_64.AppImage" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-linux"/></svg>Linux</div>
               <div class="sub"><span class="en">x86_64 AppImage · .deb / .rpm / tar.gz also available</span><span class="zh">x86_64 AppImage · 另提供 .deb / .rpm / tar.gz</span></div>
               <div class="tag"><span class="en">Get AppImage →</span><span class="zh">下载 AppImage →</span></div>
             </a>
-            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.1/lekis-2.0.1-macos-arm64.dmg" rel="noopener">
+            <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.2/lekis-2.0.2-macos-arm64.dmg" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-apple"/></svg>macOS (Beta)</div>
               <div class="sub"><span class="en">Apple Silicon (arm64) · DMG (Beta)</span><span class="zh">Apple Silicon（arm64）· DMG（Beta 版）</span></div>
               <div class="note"><span class="en">Drag Lekis into Applications. Unsigned: right-click → Open the first time.</span><span class="zh">打开后拖入 Applications。未签名：首次请右键 → 打开。</span></div>
               <div class="tag"><span class="en">Get macOS Beta DMG →</span><span class="zh">下载 macOS Beta DMG →</span></div>
             </a>
           </div>
-          <p class="dl-meta"><a href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.1/lekis-2.0.1-windows-x64.zip">Windows Portable ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.1/lekis-2.0.1-linux-amd64.deb">Linux .deb</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.1/lekis-2.0.1-1.x86_64.rpm">Linux .rpm</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.1/lekis-2.0.1-linux-x64.tar.gz">Linux tar.gz</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.1/lekis-2.0.1-macos-arm64.zip">macOS Beta ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/tag/v2.0.1" target="_blank" rel="noopener"><span class="en">Release notes &amp; SHA256SUMS →</span><span class="zh">更新说明与校验和 →</span></a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases" target="_blank" rel="noopener"><span class="en">All releases</span><span class="zh">全部版本</span></a></p>
+          <p class="dl-meta"><a href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.2/lekis-2.0.2-windows-x64.zip">Windows Portable ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.2/lekis-2.0.2-linux-amd64.deb">Linux .deb</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.2/lekis-2.0.2-1.x86_64.rpm">Linux .rpm</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.2/lekis-2.0.2-linux-x64.tar.gz">Linux tar.gz</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.2/lekis-2.0.2-macos-arm64.zip">macOS Beta ZIP</a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases/tag/v2.0.2" target="_blank" rel="noopener"><span class="en">Release notes &amp; SHA256SUMS →</span><span class="zh">更新说明与校验和 →</span></a> <span class="sep">·</span> <a href="https://github.com/aoxzh/lekis-music/releases" target="_blank" rel="noopener"><span class="en">All releases</span><span class="zh">全部版本</span></a></p>
         </div>
       </div>
     </section>
