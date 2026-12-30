@@ -17,11 +17,8 @@ ignore = [
   "RUSTSEC-2026-0429",
   "RUSTSEC-2026-0545",
   "RUSTSEC-2026-0548",
-  # libsqlite3-sys / url 随上游 crate 升级后移除
+  # libsqlite3-sys 随上游 crate 升级后移除
   "RUSTSEC-2026-0459",
-  "RUSTSEC-2026-0592",
-  # zbus 5.19.0 由 souvlaki 0.9.3 (^5.15) 引入，仅用于 Linux 桌面 MPRIS 会话总线；待 souvlaki 升级至 zbus 6 后移除
-  "RUSTSEC-2026-0724",
 ]
 
 [licenses]
