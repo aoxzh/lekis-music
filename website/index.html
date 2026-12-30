@@ -1108,8 +1108,8 @@
   </svg>
 
   <div class="announce">
-    <span class="en">🎉 Lekis Music v2.0.2 is out — #34 Embedded Cover &amp; Lyrics for Direct-Open &amp; Indexed Files, Plus #35 Enrich Review Accept-All Fix!</span>
-    <span class="zh">🎉 月兔音乐 v2.0.2 正式发布——修复 #34 直接打开与已入库曲目内嵌封面/歌词读取，以及 #35 资料库补全「全部接受」失效！</span>
+    <span class="en">🎉 Lekis Music v2.0.2 is out — #34 Embedded Cover &amp; Lyrics, #35 Enrich Accept-All Fix &amp; Redesigned M-701 CD Player Lyrics Stage!</span>
+    <span class="zh">🎉 月兔音乐 v2.0.2 正式发布——修复 #34 内嵌封面/歌词、#35 补全「全部接受」，全新重做 M-701 CD 机无边框歌词舞台！</span>
     <a href="#download"><span class="en">Download v2.0.2 →</span><span class="zh">下载 v2.0.2 →</span></a>
   </div>
 
@@ -1358,7 +1358,7 @@
             <h2><span class="en">Download Lekis Music</span><span class="zh">下载月兔音乐</span></h2>
             <p><span class="en">Latest: <strong>v2.0.2</strong> (2026-12-30). Built by GitHub Actions with SHA-256 checksums.</span><span class="zh">最新版本：<strong>v2.0.2</strong>（2026-12-30），由 GitHub Actions 自动构建并附带 SHA-256 校验和。</span></p>
           </div>
-          <p class="whats-new lg-surface"><span class="en">New in v2.0.2: Resolves #34 with a unified embedded cover art &amp; lyrics reader (FLAC/Vorbis/ID3v2/MP4/APE/WAV/AIFF/DSF, progressive VFS reads without &gt;2 MiB header truncation) and session-scoped ephemeral resolution so direct-open, drag-and-drop, remote-browse &amp; copy-preview tracks show cover art and lyrics immediately without polluting SQLite library tables, plus playback-time cover hydration for WebDAV/fast-scan tracks and CR/Kuwo LRC parsing; resolves #35 fixing Enrich Review &ldquo;Accept All&rdquo; returning 0 with keyset pagination, &gt;500-item global ranking, 4-way concurrency, dead-URL fallback, CN CDN Referer headers, and UI double-submit protection.</span><span class="zh">v2.0.2 更新：彻底修复 #34，抽离统一内嵌封面与歌词读取器（覆盖 FLAC/Vorbis/ID3v2/MP4/APE/WAV/AIFF/DSF 与防 &gt;2 MiB 截断渐进式 VFS 读取）并引入会话级临时媒体解析，使系统「打开方式」直播、桌面拖放、远程浏览与副本试听首播即可显示封面与歌词且零污染资料库，同步新增 WebDAV/极速模式开播按需补全封面与独立 CR/酷我连写 LRC 兼容；修复 #35 资料库补全「全部接受」返回 0 条的问题，收敛为键集分页与超 500 条全局排序、4 路有界并发、死链自动回退、国内 CDN Referer 兼容及按钮防连点保护。</span></p>
+          <p class="whats-new lg-surface"><span class="en">New in v2.0.2: Resolves #34 with a unified embedded cover art &amp; lyrics reader (FLAC/Vorbis/ID3v2/MP4/APE/WAV/AIFF/DSF, progressive VFS reads without &gt;2 MiB header truncation) and session-scoped ephemeral resolution so direct-open, drag-and-drop, remote-browse &amp; copy-preview tracks show cover art and lyrics immediately without polluting SQLite library tables, plus playback-time cover hydration and CR/Kuwo LRC parsing; resolves #35 fixing Enrich Review &ldquo;Accept All&rdquo; returning 0 with keyset pagination, &gt;500-item global ranking, 4-way concurrency, dead-URL fallback, CN CDN Referer headers, and UI double-submit protection; redesigns the M-701 CD Player lyrics view into an open-air wood-desk stage with spinning mini-CD header, cohesive transport bar, crisp CJK scale &amp; hover guard; and updates Rust dependencies for recent RustSec advisories.</span><span class="zh">v2.0.2 更新：彻底修复 #34，抽离统一内嵌封面与歌词读取器（覆盖 FLAC/Vorbis/ID3v2/MP4/APE/WAV/AIFF/DSF 与防 &gt;2 MiB 截断渐进式 VFS 读取）并引入会话级临时媒体解析，使系统「打开方式」直播、桌面拖放、远程浏览与副本试听首播即可显示封面与歌词且零污染资料库，同步新增 WebDAV/极速模式开播按需补全封面与独立 CR/酷我连写 LRC 兼容；修复 #35 资料库补全「全部接受」返回 0 条的问题，收敛为键集分页与超 500 条全局排序、4 路有界并发、死链自动回退、国内 CDN Referer 兼容及按钮防连点保护；全新重做 M-701 便携 CD 机无边框木纹歌词舞台（旋转迷你 CD 顶栏、完整播控底栏、防孤字排版与悬停守卫）；并升级 zbus/zvariant/url 安全依赖。</span></p>
           <div class="dl-grid">
             <a class="dl-card lg-surface" href="https://github.com/aoxzh/lekis-music/releases/download/v2.0.2/lekis-2.0.2-android-arm64.apk" rel="noopener">
               <div class="plat"><svg aria-hidden="true"><use href="#i-android"/></svg>Android &amp; Car</div>

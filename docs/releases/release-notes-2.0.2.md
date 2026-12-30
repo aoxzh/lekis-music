@@ -1,6 +1,6 @@
 # Lekis Music v2.0.2 (2026-12-30)
 
-**月兔音乐（Lekis Music）v2.0.2** 是针对 v2.0 系列的稳定修复版本，集中解决 **Issue #34（直接打开本地文件与已入库曲目的内嵌封面与歌词读取）** 与 **Issue #35（资料库补全待确认队列「全部接受」失效返回 0 条）**，并同步完善大封面渐进读取、国内 CDN 封面防盗链兼容与临时播放歌词页体验。
+**月兔音乐（Lekis Music）v2.0.2** 是针对 v2.0 系列的稳定修复版本，集中解决 **Issue #34（直接打开本地文件与已入库曲目的内嵌封面与歌词读取）** 与 **Issue #35（资料库补全待确认队列「全部接受」失效返回 0 条）**，全新重做 **便携 CD 机（M-701）无边框木纹歌词舞台**，并同步升级 `zbus`/`zvariant`/`url` 安全依赖。
 
 ---
 
@@ -17,6 +17,12 @@
 - **根治「全部接受」返回 0 条失效**：移除误查 `SELECT status`（实际列名为 `state`）且吞掉 SQL 错误的旧查询，全面收敛至 `lekis-library` 键集分页（`list_pending_candidates_after`）与事务批量拒绝（`reject_candidates`），确保超过 500 条候选时仍按全局最高分排序且失败项不卡死队列。
 - **类型化去重、有界并发与死链自动回退**：按 `CandidateTarget` 分组与专辑级封面去重，以 4 路有界并发拉取并写入侧车（I/O 全程不持 SQLite 锁）；单条封面 URL 失效时自动尝试同目标下一候选，并在清理过期候选前准确记录 `accepted` 状态，搭配实例级 `enrich_accept_lock` 杜绝并发竞争。
 - **国内 CDN 封面兼容与界面防连点**：为 `music.126.net`、`y.gtimg.cn`、`kuwo.cn` 封面拉取与候选卡片预览添加按域名匹配的 `Referer` 请求头；为「全部接受」按钮补充加载态、禁用防重入及完成后待确认计数刷新。
+
+### 便携 CD 机（M-701）开放式歌词舞台与依赖安全更新
+
+- **CD 机无边框木纹歌词舞台**：移除旧版糊在 CD 机身上方的暗色边框浮卡，改为随木纹桌面自然融合的无边框柔光幕布（同时满足深胡桃木暗色与暖橡木亮色 WCAG AA 对比度）；窄屏新增可点击返回机身的旋转迷你 CD + 迷你 LCD 顶栏与含博朗橙播放键的完整播控底栏，宽屏调整为均衡 `52:48` 并排阅读布局。
+- **CD 机专用排版与悬停修复**：引入独立 `.cdLiner` 排版配置（经典播放页完全不受影响），提供窄屏防孤字响应式字号、`w700`/`w500` 清晰字重对比（修复 Windows 微软雅黑粗细不分）、博朗橙当前行侧边竖标，以及按指针位移触发的悬停守卫（消除未移动光标或自动滚行时残留的灰色选中框）。
+- **依赖安全更新**：升级 `zbus 5.19.2`、`zvariant 5.15.2`、`url 2.5.9` 与 `form_urlencoded 1.2.3`，修复 `RUSTSEC-2026-0740` / `0741` / `0724` / `0592`。
 
 ## 下载产物
 
@@ -38,7 +44,7 @@
 
 ## English Release Notes
 
-**Lekis Music v2.0.2** is a focused patch release following v2.0.1, resolving **Issue #34 (embedded cover art & lyrics for direct-open, drag-and-drop, and indexed files)** and **Issue #35 (Enrich Review "Accept All" returning 0 & candidate state machine convergence)**.
+**Lekis Music v2.0.2** is a focused patch release following v2.0.1, resolving **Issue #34 (embedded cover art & lyrics for direct-open, drag-and-drop, and indexed files)** and **Issue #35 (Enrich Review "Accept All" returning 0 & candidate state machine convergence)**, redesigning the **M-701 Portable CD Player lyrics stage**, and updating Rust dependencies for recent RustSec advisories.
 
 ### Embedded Cover Art & Lyrics Fixes (#34)
 
@@ -51,3 +57,9 @@
 - **Fixed "Accept All" Returning 0**: Removed the raw `SELECT status FROM enrich_candidate` query (wrong column vs `state` with swallowed errors) in `LibraryService::accept_all_candidates`, converging all candidate queries and mutations onto `lekis-library` keyset pagination (`list_pending_candidates_after`) and transactional rejection (`reject_candidates`) for accurate >500-item global score ranking without stalling on failed rows.
 - **Typed Target Dedup, Bounded Concurrency & Dead-URL Fallback**: Grouped candidates by typed `CandidateTarget` with album-level artwork dedup, 4-way bounded concurrency with zero SQLite locks held across HTTP/sidecar I/O, automatic fallback to lower-ranked candidates on dead image URLs, `accepted`-before-dismiss state recording, and an instance-scoped `enrich_accept_lock`.
 - **CN CDN Referer Compatibility & UI Busy Guard**: Added host-matched `Referer` headers (`music.126.net`, `y.gtimg.cn`, `kuwo.cn`) in both Rust `artwork_ingest` and Flutter candidate preview cards, plus a busy spinner, double-submit guard, and pending-count refresh on `EnrichReviewPage`.
+
+### M-701 CD Player Open-Air Lyrics Redesign & Security Dependency Updates
+
+- **Open-Air Wood Desk Lyrics Stage**: Replaced the bordered dark overlay card with a borderless atmospheric wood-desk veil across both Warm Oak (light) and Dark Walnut (dark) finishes at WCAG AA contrast, pairing a `52:48` wide side-by-side split with a clean narrow transition featuring a tappable spinning mini-CD + mini LCD header (tap to flip back to the deck) and a cohesive bottom transport console with Braun-orange Play/Pause, Prev/Next, and full-width timestamped progress bar.
+- **CD-Tuned Typography & Hover Guard**: Introduced an isolated `.cdLiner` presentation (leaving Classic Now Playing untouched) with responsive CJK-friendly sizing eliminating single-character orphan wraps on narrow windows, genuine `w700`/`w500` active/inactive weight contrast on Windows, a Braun-orange active gutter accent, and a pointer-motion hover guard preventing phantom stuck pills on mount or auto-scroll.
+- **RustSec Dependency Updates**: Updated `zbus` (`5.19.2`), `zvariant` (`5.15.2`), `url` (`2.5.9`), and `form_urlencoded` (`1.2.3`) resolving `RUSTSEC-2026-0740`, `RUSTSEC-2026-0741`, `RUSTSEC-2026-0724`, and `RUSTSEC-2026-0592`.

@@ -1,4 +1,5 @@
 v2.0.2:
-- #34: read embedded cover art & lyrics (FLAC/Vorbis/ID3v2/MP4/APE/DSF) for direct-open, drag-and-drop, remote browse & indexed files without polluting the library DB
-- #34: playback-time cover hydration for WebDAV/fast-scan tracks, CR & Kuwo LRC tag support, read-only lyrics view for ephemeral tracks
-- #35: fix Enrich Review "Accept All" returning 0, support >500-item global ranking, dead-URL fallback, CN CDN Referer headers, and double-submit guard
+- #34: embedded cover art & lyrics (FLAC/Vorbis/ID3v2/MP4/APE/DSF) for direct-open, drag-and-drop & indexed files; playback cover hydration & CR/Kuwo LRC fixes
+- #35: fix Enrich Review "Accept All" returning 0, >500-item ranking, dead-URL fallback, CN CDN Referer & busy guard
+- Redesigned M-701 CD Player open-air lyrics stage (mini-CD header, transport controls, crisp CJK scale & hover fix)
+- Updated zbus/zvariant/url dependencies for RustSec advisories
