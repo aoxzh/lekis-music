@@ -12,7 +12,7 @@ mod tests_vfs_issue32;
 pub(crate) use radio_eq::apply_eq_for_device_inner;
 
 use crate::{
-    connect, podcast, radio,
+    podcast, radio,
     runtime::{run_on, Services},
 };
 use lekis_library::TrackContext;
@@ -313,9 +313,9 @@ impl PlaybackService {
                         Err(e) if e.code == ErrorCode::NotFound => {}
                         Err(e) => return Err(e),
                     }
-                } else if ConnectMediaId::from_track_id(id).is_some() {
-                    if let Some(media) = connect::media::remote_media(&s, id) {
-                        rows.push(media.as_row(id));
+                } else if let Some(media_id) = ConnectMediaId::from_track_id(id) {
+                    if let Some(row) = s.resolver.connect().row(media_id) {
+                        rows.push(row);
                         continue;
                     }
                 } else {

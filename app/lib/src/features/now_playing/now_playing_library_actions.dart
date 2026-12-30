@@ -328,6 +328,7 @@ class _MoreButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final libraryTrack = isLibraryTrackId(track.id);
+    final canReadLyrics = libraryTrack || track.id <= -connectMediaTrackOffset;
     final downloadState = libraryTrack
         ? ref.watch(downloadStateProvider(track.id))
         : null;
@@ -574,13 +575,13 @@ class _MoreButton extends ConsumerWidget {
           Icons.copy_all_rounded,
           context.l10n.arb.nowPlayingCopyTrackInfo,
         ),
-        if (libraryTrack)
+        if (canReadLyrics)
           LekisMenuAction(
             _MoreAction.copyLyrics,
             Icons.content_copy_rounded,
             context.l10n.arb.nowPlayingCopyLyrics,
           ),
-        if (libraryTrack)
+        if (canReadLyrics)
           LekisMenuAction(
             _MoreAction.shareLyrics,
             Icons.ios_share_rounded,

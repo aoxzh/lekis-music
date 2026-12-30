@@ -18,7 +18,7 @@ use lekis_types::{
     ArtworkId, CoreEvent, ErrorCode, LekisError, LibraryScope, Result, ScanPhase, SourceId,
     SourceKind, TrackId,
 };
-use lekis_vfs::{partial, EntryKind, Vfs, VfsPath};
+use lekis_vfs::{EntryKind, Vfs, VfsPath};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -28,15 +28,13 @@ const ARTWORK_BATCH_SIZE: usize = 256;
 /// 一张侧车封面允许的最大字节数（和补全的下载上限一致）。
 const MAX_SIDECAR_BYTES: u64 = 16 * 1024 * 1024;
 
-/// 内嵌封面读取的初始 / 回退窗口。FLAC / ID3v2 的封面通常在文件头部；
-/// MP4 的 `moov` 可能在尾部，所以尾部也要留足。
+/// 内嵌封面读取的初始窗口与 NAS 批量扫描上限（实际扩展交由 `lekis_scanner::embedded` 按容器结构测算）。
 const HEAD_WINDOW: u64 = 4 * 1024 * 1024;
 const TAIL_WINDOW: u64 = 4 * 1024 * 1024;
-const HEAD_WINDOW_RETRY: u64 = 12 * 1024 * 1024;
-const TAIL_WINDOW_RETRY: u64 = 12 * 1024 * 1024;
-/// NAS 源每张专辑只对首曲做一次轻量头尾试读（避免读整张专辑所有文件，也能省去联网补全）。
 const HEAD_WINDOW_NAS: u64 = 2 * 1024 * 1024;
 const TAIL_WINDOW_NAS: u64 = 512 * 1024;
+const MAX_WINDOW_NAS: u64 = 12 * 1024 * 1024;
+const MAX_WINDOW_PLAYBACK: u64 = 24 * 1024 * 1024;
 
 /// 常见侧车封面文件名（小写规范名，匹配时统一忽略 ASCII 大小写）。
 pub(crate) const SIDECAR_NAMES_LOWER: &[&str] = &[
@@ -516,9 +514,7 @@ pub(crate) async fn ingest_missing_with_cache(
                 continue;
             }
 
-            if mode == IngestMode::SidecarAndEmbedded
-                || (nas_embedded_enabled && candidate.album_id.is_some())
-            {
+            if mode == IngestMode::SidecarAndEmbedded || nas_embedded_enabled {
                 let target = ArtworkTarget {
                     track_id: candidate.album_id.is_none().then_some(candidate.track_id),
                     album_id: candidate.album_id,
@@ -629,32 +625,27 @@ pub(crate) async fn ingest_missing_with_cache(
                             }
                         }
                         ArtworkJob::Embedded { path, target } => {
-                            let bytes = if mode == IngestMode::SidecarAndEmbedded {
-                                match read_embedded_cancellable(vfs.as_ref(), &path, cancel).await {
-                                    Ok(Some(bytes)) => bytes,
-                                    Ok(None) => return (1, 0, None, false),
-                                    Err(e) if e.code == ErrorCode::Cancelled => {
-                                        return (0, 0, None, true);
-                                    }
-                                    Err(_) => return (1, 0, None, false),
-                                }
+                            let (head, tail, cap) = if mode == IngestMode::SidecarAndEmbedded {
+                                (HEAD_WINDOW, TAIL_WINDOW, lekis_scanner::tags::MAX_HEAD)
                             } else {
-                                match read_embedded_once_cancellable(
-                                    vfs.as_ref(),
-                                    &path,
-                                    HEAD_WINDOW_NAS,
-                                    TAIL_WINDOW_NAS,
-                                    cancel,
-                                )
-                                .await
-                                {
-                                    Ok(Some(bytes)) => bytes,
-                                    Ok(None) => return (1, 0, None, false),
-                                    Err(e) if e.code == ErrorCode::Cancelled => {
-                                        return (0, 0, None, true);
-                                    }
-                                    Err(_) => return (1, 0, None, false),
+                                (HEAD_WINDOW_NAS, TAIL_WINDOW_NAS, MAX_WINDOW_NAS)
+                            };
+                            let bytes = match read_embedded_cancellable(
+                                vfs.as_ref(),
+                                &path,
+                                head,
+                                tail,
+                                cap,
+                                cancel,
+                            )
+                            .await
+                            {
+                                Ok(Some(bytes)) => bytes,
+                                Ok(None) => return (1, 0, None, false),
+                                Err(e) if e.code == ErrorCode::Cancelled => {
+                                    return (0, 0, None, true);
                                 }
+                                Err(_) => return (1, 0, None, false),
                             };
                             if cancel.is_some_and(ScanCancelHandle::is_cancelled) {
                                 return (0, 0, None, true);
@@ -748,6 +739,22 @@ pub(crate) async fn find_and_store_for_track(
     services: &Arc<Services>,
     track_id: TrackId,
 ) -> Result<bool> {
+    find_and_store_inner(services, track_id, false).await
+}
+
+/// 单曲实际起播后按需回填侧车或内嵌封面（覆盖 WebDAV / 快速入库 / 跳过内嵌封面的 NAS 音源）。
+pub(crate) async fn find_and_store_on_playback(
+    services: &Arc<Services>,
+    track_id: TrackId,
+) -> Result<bool> {
+    find_and_store_inner(services, track_id, true).await
+}
+
+async fn find_and_store_inner(
+    services: &Arc<Services>,
+    track_id: TrackId,
+    force_remote_embedded: bool,
+) -> Result<bool> {
     if services
         .library
         .effective_artwork_id(track_id)
@@ -793,21 +800,26 @@ pub(crate) async fn find_and_store_for_track(
                 }
             }
         }
-        let nas_embedded_enabled = services
-            .library
-            .get_setting(crate::enrich_providers::SETTING_NAS_EMBEDDED_ARTWORK)
-            .await
-            .ok()
-            .flatten()
-            .is_none_or(|v| v != "false");
-        let embedded = if file.source_kind == SourceKind::Local {
-            read_embedded(vfs.as_ref(), &path).await
-        } else if nas_embedded_enabled {
-            read_embedded_once(vfs.as_ref(), &path, HEAD_WINDOW_NAS, TAIL_WINDOW_NAS).await
+        let allow_embedded = file.source_kind == SourceKind::Local
+            || force_remote_embedded
+            || services
+                .library
+                .get_setting(crate::enrich_providers::SETTING_NAS_EMBEDDED_ARTWORK)
+                .await
+                .ok()
+                .flatten()
+                .is_none_or(|v| v != "false");
+        if !allow_embedded {
+            continue;
+        }
+        let (head, tail, cap) = if file.source_kind == SourceKind::Local {
+            (HEAD_WINDOW, TAIL_WINDOW, lekis_scanner::tags::MAX_HEAD)
+        } else if force_remote_embedded {
+            (HEAD_WINDOW_NAS, TAIL_WINDOW_NAS, MAX_WINDOW_PLAYBACK)
         } else {
-            None
+            (HEAD_WINDOW_NAS, TAIL_WINDOW_NAS, MAX_WINDOW_NAS)
         };
-        if let Some(bytes) = embedded {
+        if let Some(bytes) = read_embedded(vfs.as_ref(), &path, head, tail, cap).await {
             let target = ArtworkTarget {
                 track_id: track.album_id.is_none().then_some(track_id),
                 album_id: track.album_id,
@@ -830,7 +842,7 @@ pub(crate) async fn find_and_store_for_track(
     Ok(false)
 }
 
-/// 供导出等功能按单文件读取侧车封面（单曲专用 → 同目录 → 上一级目录）。
+/// 供导出与临时播放按单文件读取侧车封面（单曲专用 → 同目录 → 上一级目录）。
 pub(super) async fn load_sidecar_cover(vfs: &dyn Vfs, path: &VfsPath) -> Option<Vec<u8>> {
     let mut cache = DirListingCache::new();
     let matched = resolve_sidecar_cover(vfs, path, &mut cache).await?;
@@ -843,62 +855,25 @@ async fn load_cover(vfs: &dyn Vfs, path: &VfsPath) -> Option<(Vec<u8>, &'static 
     if let Some(bytes) = load_sidecar_cover(vfs, path).await {
         return Some((bytes, "sidecar"));
     }
-    read_embedded(vfs, path)
-        .await
-        .map(|bytes| (bytes, "embedded"))
-}
-
-async fn read_embedded_once(
-    vfs: &dyn Vfs,
-    path: &VfsPath,
-    head: u64,
-    tail: u64,
-) -> Option<Vec<u8>> {
-    read_embedded_once_cancellable(vfs, path, head, tail, None)
-        .await
-        .ok()
-        .flatten()
-}
-
-async fn read_embedded_once_cancellable(
-    vfs: &dyn Vfs,
-    path: &VfsPath,
-    head: u64,
-    tail: u64,
-    cancel: Option<&ScanCancelHandle>,
-) -> Result<Option<Vec<u8>>> {
-    let cancel_flag = cancel.map(|c| c.flag.as_ref());
-    let cancel_notify = cancel.map(|c| c.notify.as_ref());
-    let meta = match run_cancellable_io(vfs.stat(path), cancel_flag, cancel_notify, SCAN_IO_TIMEOUT)
-        .await
-    {
-        Ok(m) => m,
-        Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
-        Err(_) => return Ok(None),
-    };
-    if !matches!(meta.kind, EntryKind::File) || meta.size == 0 {
-        return Ok(None);
-    }
-    let data = match run_cancellable_io(
-        partial::read_head_tail(vfs, path, meta.size, head, tail),
-        cancel_flag,
-        cancel_notify,
-        SCAN_IO_TIMEOUT,
+    read_embedded(
+        vfs,
+        path,
+        HEAD_WINDOW,
+        TAIL_WINDOW,
+        lekis_scanner::tags::MAX_HEAD,
     )
     .await
-    {
-        Ok(d) => d,
-        Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
-        Err(_) => return Ok(None),
-    };
-    match lekis_scanner::tags::read_cover_art(path, &data) {
-        Ok(Some(bytes)) if !bytes.is_empty() => Ok(Some(bytes)),
-        _ => Ok(None),
-    }
+    .map(|bytes| (bytes, "embedded"))
 }
 
-async fn read_embedded(vfs: &dyn Vfs, path: &VfsPath) -> Option<Vec<u8>> {
-    read_embedded_cancellable(vfs, path, None)
+async fn read_embedded(
+    vfs: &dyn Vfs,
+    path: &VfsPath,
+    head: u64,
+    tail: u64,
+    max_window: u64,
+) -> Option<Vec<u8>> {
+    read_embedded_cancellable(vfs, path, head, tail, max_window, None)
         .await
         .ok()
         .flatten()
@@ -907,51 +882,24 @@ async fn read_embedded(vfs: &dyn Vfs, path: &VfsPath) -> Option<Vec<u8>> {
 async fn read_embedded_cancellable(
     vfs: &dyn Vfs,
     path: &VfsPath,
+    head: u64,
+    tail: u64,
+    max_window: u64,
     cancel: Option<&ScanCancelHandle>,
 ) -> Result<Option<Vec<u8>>> {
     let cancel_flag = cancel.map(|c| c.flag.as_ref());
     let cancel_notify = cancel.map(|c| c.notify.as_ref());
-    let meta = match run_cancellable_io(vfs.stat(path), cancel_flag, cancel_notify, SCAN_IO_TIMEOUT)
-        .await
-    {
-        Ok(m) => m,
-        Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
-        Err(_) => return Ok(None),
-    };
-    if !matches!(meta.kind, EntryKind::File) || meta.size == 0 {
-        return Ok(None);
-    }
-
-    for (head, tail) in [
-        (HEAD_WINDOW, TAIL_WINDOW),
-        (HEAD_WINDOW_RETRY, TAIL_WINDOW_RETRY),
-    ] {
-        let data = match run_cancellable_io(
-            partial::read_head_tail(vfs, path, meta.size, head, tail),
-            cancel_flag,
-            cancel_notify,
-            SCAN_IO_TIMEOUT,
-        )
-        .await
-        {
-            Ok(d) => d,
-            Err(e) if e.code == ErrorCode::Cancelled => return Err(e),
-            Err(_) => continue,
-        };
-        match lekis_scanner::tags::read_cover_art(path, &data) {
-            Ok(Some(bytes)) if !bytes.is_empty() => return Ok(Some(bytes)),
-            Ok(_) => return Ok(None),
-            Err(e) => {
-                tracing::debug!(
-                    target: "core",
-                    path = %path,
-                    error = %e,
-                    "embedded cover parse failed, retrying with a larger window"
-                );
-            }
-        }
-    }
-    Ok(None)
+    let bytes = lekis_scanner::embedded::read_vfs_cover_art(
+        vfs,
+        path,
+        head,
+        tail,
+        max_window,
+        cancel_flag,
+        cancel_notify,
+    )
+    .await?;
+    Ok(bytes.filter(|b| !b.is_empty()))
 }
 
 #[cfg(test)]

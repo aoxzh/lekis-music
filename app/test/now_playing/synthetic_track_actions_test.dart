@@ -101,8 +101,10 @@ void main() {
       expect(find.text('Download'), findsNothing);
       expect(find.text('Edit Lyrics'), findsNothing);
       expect(find.text('View Sources'), findsNothing);
-      expect(find.text('Share Lyrics Card'), findsNothing);
-      expect(find.text('Copy Lyrics'), findsNothing);
+      // Issue #34: ConnectMedia ephemeral tracks support read-only sidecar &
+      // embedded lyrics without writing to SQLite library tables.
+      expect(find.text('Share Lyrics Card'), findsOneWidget);
+      expect(find.text('Copy Lyrics'), findsOneWidget);
       expect(find.text('Copy Track Info'), findsOneWidget);
       expect(find.text('Signal Path & Credits'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -136,6 +138,41 @@ void main() {
       expect(find.text('Add to Playlist'), findsNothing);
       expect(find.text('Edit Lyrics'), findsNothing);
       expect(find.text('Download'), findsNothing);
+      expect(find.text('Share Lyrics Card'), findsNothing);
+      expect(find.text('Copy Lyrics'), findsNothing);
+      expect(find.text('Copy Track Info'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'NowPlayingLibraryActions hides lyrics and library actions for podcast episode tracks',
+    (tester) async {
+      const podcastId = -(podcastEpisodeTrackOffset + 3);
+      final episode = TrackDto(
+        id: podcastId,
+        uid: 'podcast:3',
+        title: 'Episode 3',
+        artists: const ['Show'],
+        durationMs: BigInt.from(1800000),
+        genres: const [],
+        loved: false,
+        playCount: 0,
+        isLocal: false,
+      );
+
+      await tester.pumpWidget(_wrapActions(episode));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LovedButton), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('now-playing.more')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add to Playlist'), findsNothing);
+      expect(find.text('Edit Lyrics'), findsNothing);
+      expect(find.text('Share Lyrics Card'), findsNothing);
+      expect(find.text('Copy Lyrics'), findsNothing);
       expect(find.text('Copy Track Info'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

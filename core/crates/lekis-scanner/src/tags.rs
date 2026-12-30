@@ -142,21 +142,10 @@ impl Seek for SparseReader<'_> {
 /// 由扫描器决定怎么兜底。
 pub struct LoftyTagReader;
 
-/// 直接从本机文件路径读取音频标签与时长（桌面拖入即播等快捷场景使用）。
-pub fn read_tags_from_path(path: &std::path::Path) -> Result<ScannedTags> {
-    let tagged = Probe::open(path)
-        .map_err(|e| LekisError::new(ErrorCode::Io, format!("open audio file: {e}")))?
-        .options(ParseOptions::new().read_cover_art(false))
-        .read()
-        .map_err(|e| LekisError::new(ErrorCode::Decode, format!("read audio tags: {e}")))?;
-    let mut tags = ScannedTags::default();
-    if let Some(tag) = pick_tag(&tagged) {
-        apply_tag(&mut tags, tag);
-    }
-    let props = tagged.properties();
-    tags.duration_ms = u64::try_from(props.duration().as_millis()).unwrap_or(0);
-    Ok(tags)
-}
+pub use crate::embedded::{
+    read_cover_art, read_cover_art_from_path, read_lyrics, read_lyrics_from_path,
+    read_tags_from_path,
+};
 
 impl TagReader for LoftyTagReader {
     fn read(&self, path: &VfsPath, data: &PartialFile) -> Result<ScannedTags> {
@@ -201,41 +190,6 @@ impl TagReader for LoftyTagReader {
     }
 }
 
-/// 读取文件里第一张内嵌封面（ENR-01 的本地部分）。
-///
-/// 扫描阶段为了速度不解析封面；封面补填阶段用更大的头尾窗口调用这里。
-/// 一张图都没有时返回 `Ok(None)`；文件不是音频 / 标签损坏时返回错误，由调用方跳过。
-pub fn read_cover_art(path: &VfsPath, data: &PartialFile) -> Result<Option<Vec<u8>>> {
-    if let Some(dsd_cover) = try_read_dsd_cover_art(data)? {
-        return Ok(dsd_cover);
-    }
-    let tagged = read_tagged_file(path, data, true)?;
-    for tag in tagged.tags() {
-        if let Some(picture) = tag.pictures().first() {
-            if !picture.data().is_empty() {
-                return Ok(Some(picture.data().to_vec()));
-            }
-        }
-    }
-    Ok(None)
-}
-
-/// 读内嵌歌词（ID3 USLT / Vorbis LYRICS / UNSYNCEDLYRICS / MP4 ©lyr）。没有时返回 `None`。
-pub fn read_lyrics(path: &VfsPath, data: &PartialFile) -> Result<Option<String>> {
-    let tagged = read_tagged_file(path, data, false)?;
-    for tag in tagged.tags() {
-        for key in [ItemKey::Lyrics, ItemKey::UnsyncLyrics] {
-            if let Some(text) = tag.get_string(key) {
-                let text = text.trim();
-                if !text.is_empty() {
-                    return Ok(Some(text.to_string()));
-                }
-            }
-        }
-    }
-    Ok(None)
-}
-
 /// 用 lofty 打开文件并读出标签 + 流信息。
 ///
 /// 先按文件内容猜格式（`fLaC`、MP3 帧同步、MP4 `ftyp`……），猜不出来再按扩展名。
@@ -244,9 +198,20 @@ fn read_tagged_file(
     data: &PartialFile,
     read_cover_art: bool,
 ) -> Result<TaggedFile> {
+    read_tagged_file_with_options(path, data, true, read_cover_art)
+}
+
+pub(crate) fn read_tagged_file_with_options(
+    path: &VfsPath,
+    data: &PartialFile,
+    read_properties: bool,
+    read_cover_art: bool,
+) -> Result<TaggedFile> {
     // 扫描阶段只要标签和流信息，不需要封面（封面可能几百 KB，而且我们只缓存了头尾）。
-    // 封面补填阶段会显式传 true，并用更大的头尾窗口。
-    let options = ParseOptions::new().read_cover_art(read_cover_art);
+    // 封面/歌词提取阶段会传 `read_properties = false`，跳过音频帧扫描。
+    let options = ParseOptions::new()
+        .read_properties(read_properties)
+        .read_cover_art(read_cover_art);
 
     let guessed = Probe::new(SparseReader::new(data))
         .options(options)
@@ -430,7 +395,7 @@ fn walk_dsf(view: &View<'_>, want: &mut WantedWindow) {
 ///
 /// `lofty` 不支持 DSF/DFF 音频属性解析；若退回文件名兜底会导致 `duration_ms = 0` 且丢失 `Codec::Dsd`，
 /// 从而触发增量扫描每次重复下载头尾。返回 `Ok(None)` 表示不是 DSD 文件。
-fn try_read_dsd_tags(path: &VfsPath, data: &PartialFile) -> Result<Option<ScannedTags>> {
+pub(crate) fn try_read_dsd_tags(path: &VfsPath, data: &PartialFile) -> Result<Option<ScannedTags>> {
     let view = View { data };
     if view.bytes(0, 4) == Some(b"DSD ") {
         return parse_dsf_tags(path, &view).map(Some);
@@ -439,45 +404,6 @@ fn try_read_dsd_tags(path: &VfsPath, data: &PartialFile) -> Result<Option<Scanne
         return parse_dff_tags(path, &view).map(Some);
     }
     Ok(None)
-}
-
-/// 若文件是带尾部 ID3v2 标签的 DSF，尝试提取内嵌封面；返回 `Ok(None)` 表示非 DSF 文件。
-fn try_read_dsd_cover_art(data: &PartialFile) -> Result<Option<Option<Vec<u8>>>> {
-    let view = View { data };
-    if view.bytes(0, 4) != Some(b"DSD ") {
-        return Ok(None);
-    }
-    let Some(meta_bytes) = view.bytes(20, 8) else {
-        return Ok(Some(None));
-    };
-    let meta_offset = u64::from_le_bytes([
-        meta_bytes[0],
-        meta_bytes[1],
-        meta_bytes[2],
-        meta_bytes[3],
-        meta_bytes[4],
-        meta_bytes[5],
-        meta_bytes[6],
-        meta_bytes[7],
-    ]);
-    if meta_offset < 80 || meta_offset >= data.size {
-        return Ok(Some(None));
-    }
-    let Some(raw) = view.bytes(meta_offset, data.size - meta_offset) else {
-        return Err(LekisError::new(
-            ErrorCode::Decode,
-            "DSF ID3v2 metadata outside current head/tail window",
-        ));
-    };
-    let Some(tag) = parse_standalone_id3v2(raw, true) else {
-        return Ok(Some(None));
-    };
-    let picture = tag
-        .pictures()
-        .first()
-        .filter(|p| !p.data().is_empty())
-        .map(|p| p.data().to_vec());
-    Ok(Some(picture))
 }
 
 fn parse_standalone_id3v2(raw: &[u8], read_cover_art: bool) -> Option<Tag> {
@@ -814,7 +740,7 @@ fn to_leks_result(
 ///
 /// 一个文件可能同时带 ID3v2 + ID3v1（MP3）、ID3v2 + Vorbis Comment（FLAC）。
 /// 优先用信息更全的现代标签，只有旧标签当备份。
-fn pick_tag(tagged: &TaggedFile) -> Option<&Tag> {
+pub(crate) fn pick_tag(tagged: &TaggedFile) -> Option<&Tag> {
     tagged
         .tags()
         .iter()
@@ -823,7 +749,7 @@ fn pick_tag(tagged: &TaggedFile) -> Option<&Tag> {
 }
 
 /// 标签类型的可信度排序（越高越可信）。
-fn tag_rank(tag_type: TagType) -> u8 {
+pub(crate) fn tag_rank(tag_type: TagType) -> u8 {
     match tag_type {
         TagType::Id3v2 => 7,
         TagType::VorbisComments => 6,
@@ -838,7 +764,7 @@ fn tag_rank(tag_type: TagType) -> u8 {
 }
 
 /// 把一个标签映射到 [`ScannedTags`]。
-fn apply_tag(tags: &mut ScannedTags, tag: &Tag) {
+pub(crate) fn apply_tag(tags: &mut ScannedTags, tag: &Tag) {
     if let Some(title) = text(tag, ItemKey::TrackTitle) {
         tags.title = title;
     }

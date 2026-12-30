@@ -544,43 +544,59 @@ pub(super) async fn lazy_tag_hydrator(services: Arc<Services>) {
             let Ok(track) = s.library.get_track(track_id).await else {
                 return;
             };
-            if track.duration_ms > 0 {
-                return;
-            }
-            let Ok(files) = s.library.track_files(track_id).await else {
-                return;
-            };
-            let Some(file) = files
-                .into_iter()
-                .find(|f| f.source_kind.is_filesystem() && !f.path.is_empty())
-            else {
-                return;
-            };
-            let Some(vfs_path) = lekis_vfs::VfsPath::parse(&file.path) else {
-                return;
-            };
-            let Ok(vfs) = s.vfs_provider.get_vfs(file.source_id).await else {
-                return;
-            };
-            let size = match vfs.stat(&vfs_path).await {
-                Ok(meta) if meta.size > 0 => meta.size,
-                _ => return,
-            };
-            match s
-                .scanner
-                .read_file_tags(vfs.as_ref(), &vfs_path, size)
-                .await
-            {
-                Ok(tags) if tags.duration_ms > 0 => {
-                    if s.library
-                        .hydrate_track_tags_in_place(track_id, file.source_id, file.path, tags)
-                        .await
-                        .unwrap_or(false)
+            let mut changed = false;
+            if track.duration_ms == 0 {
+                if let Ok(files) = s.library.track_files(track_id).await {
+                    if let Some(file) = files
+                        .into_iter()
+                        .find(|f| f.source_kind.is_filesystem() && !f.path.is_empty())
                     {
-                        s.emit_library_changed();
+                        if let (Some(vfs_path), Ok(vfs)) = (
+                            lekis_vfs::VfsPath::parse(&file.path),
+                            s.vfs_provider.get_vfs(file.source_id).await,
+                        ) {
+                            if let Ok(meta) = vfs.stat(&vfs_path).await {
+                                if meta.size > 0 {
+                                    if let Ok(tags) = s
+                                        .scanner
+                                        .read_file_tags(vfs.as_ref(), &vfs_path, meta.size)
+                                        .await
+                                    {
+                                        if tags.duration_ms > 0
+                                            && s.library
+                                                .hydrate_track_tags_in_place(
+                                                    track_id,
+                                                    file.source_id,
+                                                    file.path,
+                                                    tags,
+                                                )
+                                                .await
+                                                .unwrap_or(false)
+                                        {
+                                            changed = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-                _ => {}
+            }
+            // WebDAV / 快速入库 / 跳过扫后内嵌封面的 NAS 曲目在首次起播时按需补齐单曲侧车或内嵌封面。
+            if s.library
+                .effective_artwork_id(track_id)
+                .await
+                .ok()
+                .flatten()
+                .is_none()
+                && crate::artwork_local::find_and_store_on_playback(&s, track_id)
+                    .await
+                    .unwrap_or(false)
+            {
+                changed = true;
+            }
+            if changed {
+                s.emit_library_changed();
             }
         });
     }

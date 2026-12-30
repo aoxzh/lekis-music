@@ -50,6 +50,7 @@ mod artwork_local;
 mod enrich;
 mod enrich_apply;
 mod enrich_providers;
+mod ephemeral_media;
 pub mod equalizer;
 mod folders;
 mod health;

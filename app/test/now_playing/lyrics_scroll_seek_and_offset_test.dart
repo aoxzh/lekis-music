@@ -609,5 +609,56 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'ephemeral ConnectMedia track renders embedded lyrics without DB-only offset or AI controls',
+      (tester) async {
+        tester.view.physicalSize = const Size(520, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        const ephemeralId = -connectMediaTrackOffset - 1;
+        final lyrics = _longSyncedLyrics();
+        final container = ProviderContainer(
+          overrides: [
+            playbackProvider.overrideWith(_FakePlayback.new),
+            positionProvider.overrideWith(() => _FakePosition(5000)),
+            lyricsProvider.overrideWith((ref, id) async => lyrics),
+            lyricsStyleProvider.overrideWithValue(LyricsStyle.classic),
+            settingProvider.overrideWith2(
+              (k) => _StaticSetting(k, {
+                SettingKeys.lyricsOffsetBar: 'true',
+                SettingKeys.lyricsTranslatorEnabled: 'true',
+                SettingKeys.lyricsSourceBadge: 'true',
+              }),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: LekisLocale(
+              locale: const Locale('en'),
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                home: const Scaffold(body: LyricsView(trackId: ephemeralId)),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(find.text('Lyric line number 1'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('lyrics.offset-toggle')),
+          findsNothing,
+        );
+        expect(find.byKey(const ValueKey('lyrics.offset-bar')), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

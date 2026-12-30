@@ -176,8 +176,7 @@ impl LibraryService {
                 PlayableId::ConnectMedia(media_id) => s
                     .resolver
                     .connect()
-                    .get(media_id)
-                    .map(|media| media.as_track(id))
+                    .track(media_id)
                     .ok_or_else(|| LekisError::not_found("远端曲目已失效")),
                 PlayableId::LibraryTrack(lib_id) => s.library.get_track(lib_id.track_id()).await,
                 PlayableId::Invalid(_) => Err(LekisError::not_found("曲目不存在")),
@@ -206,12 +205,12 @@ impl LibraryService {
                     Ok((podcast::episode_track(&ep), empty_state(false)))
                 }
                 PlayableId::ConnectMedia(media_id) => {
-                    let media = s
+                    let track = s
                         .resolver
                         .connect()
-                        .get(media_id)
+                        .track(media_id)
                         .ok_or_else(|| LekisError::not_found("远端曲目已失效"))?;
-                    Ok((media.as_track(id), empty_state(false)))
+                    Ok((track, empty_state(false)))
                 }
                 PlayableId::LibraryTrack(lib_id) => {
                     let track = s.library.get_track(lib_id.track_id()).await?;

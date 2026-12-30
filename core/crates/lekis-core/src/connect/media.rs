@@ -17,7 +17,8 @@ use lekis_types::{
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, Weak};
+use tokio::sync::Mutex as AsyncMutex;
 
 /// 被控端上一首远端曲目从哪里读。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,8 +68,12 @@ pub(crate) struct RemoteMediaRegistry {
     kinds: Mutex<HashMap<ConnectMediaId, EphemeralMediaKind>>,
     /// 资料库里的真实曲目是怎么匹配上的（显示"从哪里播"用）。
     vias: Mutex<HashMap<TrackId, MediaVia>>,
-    /// 已经从控制端取回的封面。
-    artwork: Mutex<HashMap<ConnectMediaId, lekis_types::ArtworkId>>,
+    /// 已经解析过的临时/远端封面（`Some(Some(id))` 命中、`Some(None)` 负缓存）。
+    artwork: Mutex<HashMap<ConnectMediaId, Option<lekis_types::ArtworkId>>>,
+    /// 已经解析过的临时/远端歌词（仅驻留会话内存，不写 SQLite）。
+    lyrics: Mutex<HashMap<ConnectMediaId, Option<lekis_types::Lyrics>>>,
+    /// 按 `ConnectMediaId` 粒度的异步单飞门控，避免并发重复解析同一文件。
+    media_gates: Mutex<HashMap<ConnectMediaId, Weak<AsyncMutex<()>>>>,
 }
 
 impl RemoteMediaRegistry {
@@ -147,16 +152,68 @@ impl RemoteMediaRegistry {
         if let Ok(mut map) = self.artwork.lock() {
             map.clear();
         }
+        if let Ok(mut map) = self.lyrics.lock() {
+            map.clear();
+        }
+        if let Ok(mut map) = self.media_gates.lock() {
+            map.clear();
+        }
     }
 
-    pub(crate) fn cached_artwork(&self, id: ConnectMediaId) -> Option<lekis_types::ArtworkId> {
+    pub(crate) fn cached_artwork_entry(
+        &self,
+        id: ConnectMediaId,
+    ) -> Option<Option<lekis_types::ArtworkId>> {
         self.artwork.lock().ok()?.get(&id).copied()
     }
 
-    pub(crate) fn remember_artwork(&self, id: ConnectMediaId, artwork: lekis_types::ArtworkId) {
+    pub(crate) fn cached_artwork(&self, id: ConnectMediaId) -> Option<lekis_types::ArtworkId> {
+        self.cached_artwork_entry(id).flatten()
+    }
+
+    pub(crate) fn track(&self, id: ConnectMediaId) -> Option<lekis_types::Track> {
+        let art = self.cached_artwork(id);
+        self.get(id).map(|m| m.as_track(id.track_id(), art))
+    }
+
+    pub(crate) fn row(&self, id: ConnectMediaId) -> Option<lekis_types::TrackRow> {
+        let art = self.cached_artwork(id);
+        self.get(id).map(|m| m.as_row(id.track_id(), art))
+    }
+
+    pub(crate) fn remember_artwork_opt(
+        &self,
+        id: ConnectMediaId,
+        artwork: Option<lekis_types::ArtworkId>,
+    ) {
         if let Ok(mut map) = self.artwork.lock() {
             map.insert(id, artwork);
         }
+    }
+
+    pub(crate) fn cached_lyrics_entry(
+        &self,
+        id: ConnectMediaId,
+    ) -> Option<Option<lekis_types::Lyrics>> {
+        self.lyrics.lock().ok()?.get(&id).cloned()
+    }
+
+    pub(crate) fn remember_lyrics(&self, id: ConnectMediaId, lyrics: Option<lekis_types::Lyrics>) {
+        if let Ok(mut map) = self.lyrics.lock() {
+            map.insert(id, lyrics);
+        }
+    }
+
+    pub(crate) fn gate_for(&self, id: ConnectMediaId) -> Arc<AsyncMutex<()>> {
+        let Ok(mut gates) = self.media_gates.lock() else {
+            return Arc::new(AsyncMutex::new(()));
+        };
+        gates.retain(|_, weak| weak.strong_count() > 0);
+        gates.entry(id).or_default().upgrade().unwrap_or_else(|| {
+            let gate = Arc::new(AsyncMutex::new(()));
+            gates.insert(id, Arc::downgrade(&gate));
+            gate
+        })
     }
 
     fn note_via(&self, track_id: TrackId, via: MediaVia) {
@@ -548,7 +605,11 @@ impl RemoteMedia {
     }
 
     /// 资料库以外的远端曲目，按普通曲目的样子给「正在播放」和队列用。
-    pub(crate) fn as_track(&self, id: TrackId) -> lekis_types::Track {
+    pub(crate) fn as_track(
+        &self,
+        id: TrackId,
+        artwork_id: Option<lekis_types::ArtworkId>,
+    ) -> lekis_types::Track {
         use lekis_types::{ArtistCredit, ArtistRole, Track, TrackUid};
         Track {
             id,
@@ -576,75 +637,30 @@ impl RemoteMedia {
             mbid_recording: self.track.mbid.clone(),
             audio: None,
             replaygain: Default::default(),
-            artwork_id: None,
+            artwork_id,
             overlay: None,
             is_local: false,
         }
     }
 
     /// 播放队列里的一行。
-    pub(crate) fn as_row(&self, id: TrackId) -> lekis_types::TrackRow {
+    pub(crate) fn as_row(
+        &self,
+        id: TrackId,
+        artwork_id: Option<lekis_types::ArtworkId>,
+    ) -> lekis_types::TrackRow {
         lekis_types::TrackRow {
             id,
             title: self.track.title.clone(),
             artist_line: self.track.artist.clone(),
             album_title: self.track.album.clone(),
             duration_ms: self.track.duration_ms,
-            artwork_id: None,
+            artwork_id,
             quality_badge: None,
             loved: false,
             is_local: false,
         }
     }
-}
-
-/// 远端曲目的封面：第一次从控制端的 `/artwork/<令牌>` 取回并放进本机封面缓存
-/// （不挂到任何曲目上），之后直接用缓存。
-pub(crate) async fn remote_artwork(
-    s: &Services,
-    id: TrackId,
-) -> Result<Option<lekis_library::ArtworkRow>> {
-    let Some(media_id) = ConnectMediaId::from_track_id(id) else {
-        return Ok(None);
-    };
-    let registry = s.resolver.connect();
-    if let Some(artwork) = registry.cached_artwork(media_id) {
-        return s.library.get_artwork(artwork).await.map(Some);
-    }
-    let Some(url) = registry
-        .get(media_id)
-        .and_then(|m| m.track.stream_url)
-        .and_then(|u| super::stream::artwork_url_for(&u))
-    else {
-        return Ok(None);
-    };
-    let target = crate::enrich::ArtworkTarget {
-        track_id: None,
-        album_id: None,
-        replace_album: false,
-    };
-    let artwork = match crate::enrich::store_artwork(
-        &s.config.cache_dir,
-        &s.library,
-        target,
-        &url,
-        "connect",
-    )
-    .await
-    {
-        Ok(a) => a,
-        Err(e) => {
-            tracing::debug!(target: "connect", %id, error = %e, "remote artwork unavailable");
-            return Ok(None);
-        }
-    };
-    registry.remember_artwork(media_id, artwork);
-    s.library.get_artwork(artwork).await.map(Some)
-}
-
-/// 合成 ID 对应的远端曲目（不是远端曲目、或者已经过期时返回 `None`）。
-pub(crate) fn remote_media(s: &Services, id: TrackId) -> Option<RemoteMedia> {
-    ConnectMediaId::from_track_id(id).and_then(|m| s.resolver.connect().get(m))
 }
 
 /// 合成 ID 对应的显式临时媒体类别（资料库 / 电台 / 播客或已过期时返回 `None`）。

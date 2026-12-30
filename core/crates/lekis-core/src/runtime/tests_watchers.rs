@@ -395,3 +395,142 @@ async fn auto_continue_watcher_headless_respects_clear_pause_natural_and_overrid
     tokio::time::sleep(Duration::from_millis(60)).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// WebDAV 曲目在列表查询 `resolve_library_artwork` 时不会触发远端批量拉取，
+/// 而在起播阶段通过 `artwork_local::find_and_store_on_playback` 按需提取内嵌封面并入库，
+/// 同时 `lyrics_local::find_and_store` 能直接读出内嵌歌词。
+#[tokio::test]
+async fn webdav_track_skips_list_scroll_embedded_read_and_hydrates_on_playback() {
+    let dir = std::env::temp_dir().join(format!(
+        "lekis-webdav-playback-hydrate-{}-{}",
+        std::process::id(),
+        now_ms()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let remote_root = dir.join("remote");
+    std::fs::create_dir_all(&remote_root).unwrap();
+
+    // 构造带合法 JPEG 封面 + 内嵌 LRC 的 FLAC。
+    let img = image::RgbImage::from_fn(8, 8, |_, _| image::Rgb([30, 140, 200]));
+    let mut jpeg = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(
+            &mut std::io::Cursor::new(&mut jpeg),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+    let mut pic = Vec::new();
+    pic.extend_from_slice(&3u32.to_be_bytes());
+    pic.extend_from_slice(&10u32.to_be_bytes());
+    pic.extend_from_slice(b"image/jpeg");
+    pic.extend_from_slice(&0u32.to_be_bytes());
+    pic.extend_from_slice(&8u32.to_be_bytes());
+    pic.extend_from_slice(&8u32.to_be_bytes());
+    pic.extend_from_slice(&24u32.to_be_bytes());
+    pic.extend_from_slice(&0u32.to_be_bytes());
+    pic.extend_from_slice(&(jpeg.len() as u32).to_be_bytes());
+    pic.extend_from_slice(&jpeg);
+
+    let pair = b"LYRICS=[00:01.00]WebDAV embedded lyric";
+    let mut vc = Vec::new();
+    vc.extend_from_slice(&0u32.to_le_bytes());
+    vc.extend_from_slice(&1u32.to_le_bytes());
+    vc.extend_from_slice(&(pair.len() as u32).to_le_bytes());
+    vc.extend_from_slice(pair);
+
+    let mut flac = b"fLaC\x00\x00\x00\x22".to_vec();
+    let mut si = [0u8; 34];
+    si[..4].copy_from_slice(&[0x10, 0, 0x10, 0]);
+    si[10..18].copy_from_slice(&[0x0a, 0xc4, 0x42, 0xf0, 0, 0, 0xac, 0x44]);
+    flac.extend_from_slice(&si);
+    flac.extend_from_slice(&[
+        0x06,
+        ((pic.len() >> 16) & 0xff) as u8,
+        ((pic.len() >> 8) & 0xff) as u8,
+        (pic.len() & 0xff) as u8,
+    ]);
+    flac.extend_from_slice(&pic);
+    flac.extend_from_slice(&[
+        0x84,
+        ((vc.len() >> 16) & 0xff) as u8,
+        ((vc.len() >> 8) & 0xff) as u8,
+        (vc.len() & 0xff) as u8,
+    ]);
+    flac.extend_from_slice(&vc);
+    std::fs::write(remote_root.join("track.flac"), &flac).unwrap();
+
+    let core = crate::LekisCore::new(
+        CoreConfig::for_tests(&dir.join("core")),
+        PlatformServices::in_memory(),
+    )
+    .unwrap();
+    let source_id = core
+        .services
+        .library
+        .add_source(SourceConfig {
+            id: None,
+            kind: SourceKind::WebDav,
+            name: "MockDav".into(),
+            addresses: vec!["http://127.0.0.1:1/dav".into()],
+            root_path: String::new(),
+            credential_ref: None,
+            options: Default::default(),
+            enabled: true,
+        })
+        .await
+        .unwrap();
+    let local_vfs: Arc<dyn lekis_vfs::Vfs> =
+        Arc::new(lekis_vfs::local::LocalVfs::new(&remote_root).unwrap());
+    let epoch = core.services.vfs_epoch(source_id);
+    core.services
+        .vfs_put_for_epoch(source_id, epoch, local_vfs, true);
+    core.services
+        .library
+        .upsert_scanned(vec![lekis_library::ScannedFile {
+            source_id,
+            path: "track.flac".into(),
+            size: flac.len() as u64,
+            mtime_ms: 1,
+            tags: lekis_library::ScannedTags {
+                title: "WebDAV Song".into(),
+                artists: vec!["Artist".into()],
+                album: Some("WebDAV Album".into()),
+                ..Default::default()
+            },
+        }])
+        .await
+        .unwrap();
+    let track_id = core
+        .list_tracks(TrackQuery {
+            sort: TrackSort::Title,
+            offset: 0,
+            limit: 10,
+        })
+        .await
+        .unwrap()[0]
+        .id;
+
+    // 1. 列表滚动调用 `artwork(track_id)` 不对 WebDAV 触发远端内嵌读取。
+    assert!(core.artwork(track_id).await.unwrap().is_none());
+
+    // 2. 起播后由 `find_and_store_on_playback` 按需提取并落库。
+    assert!(
+        crate::artwork_local::find_and_store_on_playback(&core.services, track_id)
+            .await
+            .unwrap()
+    );
+    let art = core
+        .artwork(track_id)
+        .await
+        .unwrap()
+        .expect("hydrated cover");
+    assert_eq!(art.source, "embedded");
+
+    // 3. 播放时歌词解析同样能从 WebDAV 读取内嵌 LRC。
+    let lyr = core.lyrics(track_id).await.unwrap().expect("webdav lyrics");
+    assert_eq!(lyr.source, "embedded");
+    assert_eq!(lyr.format, LyricsFormat::Lrc);
+    assert_eq!(lyr.content, "[00:01.00]WebDAV embedded lyric");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

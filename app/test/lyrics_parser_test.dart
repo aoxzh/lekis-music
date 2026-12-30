@@ -188,4 +188,35 @@ void main() {
     expect(l.lines.map((e) => e.text), ['one & two', 'three']);
     expect(l.lines.map((e) => e.startMs), [1500, 3000]);
   });
+
+  test('embedded LRC with standalone CR line endings parses as synced', () {
+    final l = parse(
+      '[kuwo:117]\r[ver:v1.0]\r[ti:白色恋人]\r[ar:游鸿明]\r'
+      '[00:00.00]白色恋人 - 游鸿明\r[00:15.32]窗外下着雪',
+      LyricsFormatDto.plain,
+    );
+    expect(l.synced, isTrue);
+    expect(l.lines.map((e) => e.text), ['白色恋人 - 游鸿明', '窗外下着雪']);
+    expect(l.lines.map((e) => e.startMs), [0, 15320]);
+  });
+
+  test(
+    'concatenated Kuwo metadata tags and inline timestamps parse cleanly',
+    () {
+      final l = parse(
+        '[kuwo:117][ver:v1.0][ti:白色恋人][ar:游鸿明][00:00.00]白色恋人[00:15.32]窗外下着雪',
+        LyricsFormatDto.lrc,
+      );
+      expect(l.synced, isTrue);
+      expect(l.lines.map((e) => e.text), ['白色恋人', '窗外下着雪']);
+      expect(l.lines.map((e) => e.startMs), [0, 15320]);
+
+      final plain = parse(
+        '[kuwo:117][ver:v1.0][ti:白色恋人]\n第一句歌词\n第二句歌词',
+        LyricsFormatDto.plain,
+      );
+      expect(plain.synced, isFalse);
+      expect(plain.lines.map((e) => e.text), ['第一句歌词', '第二句歌词']);
+    },
+  );
 }

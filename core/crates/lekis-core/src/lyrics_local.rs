@@ -5,7 +5,7 @@
 use crate::artwork_local::{find_file_ci, DirFile, DirListingCache};
 use crate::Services;
 use lekis_types::{Lyrics, LyricsFormat, Result, SourceId, SourceKind, TrackId};
-use lekis_vfs::{partial, EntryKind, Vfs, VfsPath};
+use lekis_vfs::{EntryKind, Vfs, VfsPath};
 use std::sync::Arc;
 
 mod karaoke;
@@ -17,9 +17,10 @@ pub(super) const LYRICS_EXTS_LOWER: &[&str] =
 
 /// 侧车歌词的大小上限（正常 LRC 只有几 KB）。
 const MAX_SIDECAR_BYTES: u64 = 1024 * 1024;
-/// 内嵌歌词所在的头尾窗口（歌词通常在标签区，和封面一样放头部；MP4 可能在尾部）。
+/// 内嵌歌词的初始头尾窗口及远端 VFS 按容器结构补读的最大上限。
 const HEAD_WINDOW: u64 = 2 * 1024 * 1024;
 const TAIL_WINDOW: u64 = 1024 * 1024;
+const REMOTE_MAX_WINDOW: u64 = 16 * 1024 * 1024;
 
 /// 找一首歌的本地歌词并入库（按需播放时调用：侧车优先，再读内嵌标签）。
 pub(crate) async fn find_and_store(
@@ -66,7 +67,9 @@ async fn find_and_store_inner(
             return Ok(Some(lyrics));
         }
         if embedded_on_remote || file.source_kind == SourceKind::Local {
-            if let Some(text) = read_embedded(vfs.as_ref(), &path).await {
+            if let Some(text) =
+                read_embedded(vfs.as_ref(), &path, file.source_kind == SourceKind::Local).await
+            {
                 let lyrics = make(text, "embedded");
                 services.library.save_lyrics(id, lyrics.clone()).await?;
                 return Ok(Some(lyrics));
@@ -86,7 +89,7 @@ async fn load(vfs: &dyn Vfs, path: &VfsPath) -> Option<Lyrics> {
     if let Some(text) = read_sidecar(vfs, path).await {
         return Some(make(text, "sidecar"));
     }
-    read_embedded(vfs, path)
+    read_embedded(vfs, path, true)
         .await
         .map(|text| make(text, "embedded"))
 }
@@ -101,7 +104,8 @@ pub(super) fn make(content: String, source: &str) -> Lyrics {
     }
 }
 
-/// 按内容判断格式：有 `[mm:ss` 时间戳是 LRC，行内还有 `<mm:ss` 是逐字 LRC，`<tt` 开头是 TTML。
+/// 按内容判断格式：有 `[m:ss` / `[mm:ss` / `[mmm:ss` 时间戳是 LRC（兼容 `\r` 换行与元数据前缀），
+/// 行内还有 `<m:ss` / `<mm:ss` 是逐字 LRC，`<tt` 开头是 TTML。
 pub(crate) fn detect_format(content: &str) -> LyricsFormat {
     let content = content.trim_start_matches('\u{feff}');
     let head = content.trim_start();
@@ -110,20 +114,32 @@ pub(crate) fn detect_format(content: &str) -> LyricsFormat {
     }
     let is_stamp = |s: &str| {
         let b = s.as_bytes();
-        b.len() >= 5 && b[0].is_ascii_digit() && b[1].is_ascii_digit() && b[2] == b':'
+        let mut i = 0;
+        while i < b.len() && i < 3 && b[i].is_ascii_digit() {
+            i += 1;
+        }
+        (1..=3).contains(&i)
+            && i + 2 < b.len()
+            && b[i] == b':'
+            && b[i + 1].is_ascii_digit()
+            && b[i + 2].is_ascii_digit()
     };
     let mut timed = false;
-    for line in content.lines() {
-        let line = line.trim();
-        if let Some(rest) = line.strip_prefix('[') {
-            if is_stamp(rest) {
-                timed = true;
-                if line
-                    .match_indices('<')
-                    .any(|(i, _)| is_stamp(&line[i + 1..]))
-                {
-                    return LyricsFormat::EnhancedLrc;
-                }
+    for raw_line in content.split(['\n', '\r']) {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line
+            .match_indices('[')
+            .any(|(idx, _)| is_stamp(&line[idx + 1..]))
+        {
+            timed = true;
+            if line
+                .match_indices('<')
+                .any(|(idx, _)| is_stamp(&line[idx + 1..]))
+            {
+                return LyricsFormat::EnhancedLrc;
             }
         }
     }
@@ -280,15 +296,23 @@ fn decode_text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-async fn read_embedded(vfs: &dyn Vfs, path: &VfsPath) -> Option<String> {
-    let meta = vfs.stat(path).await.ok()?;
-    if !matches!(meta.kind, EntryKind::File) || meta.size == 0 {
-        return None;
-    }
-    let data = partial::read_head_tail(vfs, path, meta.size, HEAD_WINDOW, TAIL_WINDOW)
-        .await
-        .ok()?;
-    match lekis_scanner::tags::read_lyrics(path, &data) {
+async fn read_embedded(vfs: &dyn Vfs, path: &VfsPath, is_local: bool) -> Option<String> {
+    let max_window = if is_local {
+        lekis_scanner::tags::MAX_HEAD
+    } else {
+        REMOTE_MAX_WINDOW
+    };
+    match lekis_scanner::embedded::read_vfs_lyrics(
+        vfs,
+        path,
+        HEAD_WINDOW,
+        TAIL_WINDOW,
+        max_window,
+        None,
+        None,
+    )
+    .await
+    {
         Ok(found) => found,
         Err(e) => {
             tracing::debug!(target: "core", path = %path, error = %e, "embedded lyrics parse failed");
@@ -318,6 +342,14 @@ mod tests {
         assert_eq!(
             detect_format("<?xml version=\"1.0\"?><tt>"),
             LyricsFormat::Ttml
+        );
+        assert_eq!(
+            detect_format("[kuwo:117]\r[ver:v1.0]\r[0:05.00]cr-only line"),
+            LyricsFormat::Lrc
+        );
+        assert_eq!(
+            detect_format("[kuwo:117][ver:v1.0][00:00.00]inline meta"),
+            LyricsFormat::Lrc
         );
     }
 

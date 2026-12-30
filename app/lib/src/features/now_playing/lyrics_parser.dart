@@ -131,7 +131,7 @@ class ParsedLyrics {
 
   static ParsedLyrics _plain(String content) {
     final lines = [
-      for (final l in content.replaceAll('\r', '').split('\n'))
+      for (final l in _normalizeLineEndings(content).split('\n'))
         // Drop LRC metadata tags ([ar:...], [ti:...]) if any slipped in.
         if (!_lrcTag.hasMatch(l.trim())) l.trimRight(),
     ];
@@ -149,18 +149,26 @@ class ParsedLyrics {
   }
 }
 
-/// Metadata-only LRC line such as `[ar:Artist]` or `[length: 03:12]`.
-final RegExp _lrcTag = RegExp(r'^\[[a-zA-Z#]+:[^\]]*\]$');
+/// Normalizes CRLF and standalone CR (common in embedded ID3/MP4 lyrics) to LF.
+String _normalizeLineEndings(String content) =>
+    content.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+
+/// Metadata-only LRC line such as `[ar:Artist]` or `[kuwo:117][ver:v1.0][ti:Song]`.
+final RegExp _lrcTag = RegExp(r'^(?:\[[a-zA-Z#]+:[^\]]*\])+$');
+
+/// One or more leading LRC metadata tags before a timestamp on the same line.
+final RegExp _leadingLrcMetaTags = RegExp(r'^(?:\[[a-zA-Z#]+:[^\]]*\])+');
 
 /// True when at least half of the non-blank lines start with an LRC
-/// timestamp.
+/// timestamp (optionally preceded by metadata tags).
 bool _looksLikeLrc(String content) {
   var stamped = 0, total = 0;
-  for (final raw in content.split('\n')) {
+  for (final raw in _normalizeLineEndings(content).split('\n')) {
     final line = raw.trim();
     if (line.isEmpty || _lrcTag.hasMatch(line)) continue;
     total++;
-    if (line.startsWith(_lrcTime)) stamped++;
+    final stripped = line.replaceFirst(_leadingLrcMetaTags, '').trimLeft();
+    if (stripped.startsWith(_lrcTime)) stamped++;
   }
   return total > 0 && stamped * 2 >= total;
 }
@@ -205,7 +213,7 @@ List<LyricLine> _foldTimed(List<LyricLine> raw) {
 
 final RegExp _lrcTime = RegExp(r'\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]');
 final RegExp _lrcOffset = RegExp(
-  r'^\[offset:\s*([+-]?\d+)\s*\]',
+  r'\[offset:\s*([+-]?\d+)\s*\]',
   caseSensitive: false,
 );
 
@@ -340,34 +348,46 @@ List<LyricWord>? _shiftWords(
 ParsedLyrics? _parseLrc(String content, int userOffsetMs) {
   var fileOffset = 0;
   final out = <LyricLine>[];
-  for (final raw in content.replaceAll('\r', '').split('\n')) {
+  for (final raw in _normalizeLineEndings(content).split('\n')) {
     final line = raw.trim();
     final off = _lrcOffset.firstMatch(line);
-    if (off != null) {
-      fileOffset = int.tryParse(off.group(1)!) ?? 0;
-      continue;
-    }
     final stamps = _lrcTime.allMatches(line).toList();
+    if (off != null) {
+      fileOffset = int.tryParse(off.group(1)!) ?? fileOffset;
+      if (stamps.isEmpty) continue;
+    }
     if (stamps.isEmpty) continue;
-    final firstMs = _matchMs(stamps.first);
-    final body = line.substring(stamps.last.end);
-    final split = _splitWords(body, firstMs);
-    for (final m in stamps) {
-      final ms = _matchMs(m);
-      // Repeated timestamps reuse the same body; move its word tags along.
-      final delta = ms - firstMs;
-      out.add(
-        LyricLine(
-          ms,
-          split.text,
-          words: split.words == null
-              ? null
-              : [
-                  for (final w in split.words!)
-                    LyricWord(w.startMs + delta, w.endMs + delta, w.text),
-                ],
-        ),
-      );
+    var group = <RegExpMatch>[stamps.first];
+    for (var i = 0; i < stamps.length; i++) {
+      final hasNext = i + 1 < stamps.length;
+      final segmentEnd = hasNext ? stamps[i + 1].start : line.length;
+      final segment = line.substring(stamps[i].end, segmentEnd);
+      if (hasNext && segment.trim().isEmpty) {
+        group.add(stamps[i + 1]);
+        continue;
+      }
+      final firstMs = _matchMs(group.first);
+      final split = _splitWords(segment, firstMs);
+      for (final m in group) {
+        final ms = _matchMs(m);
+        // Repeated timestamps reuse the same body; move its word tags along.
+        final delta = ms - firstMs;
+        out.add(
+          LyricLine(
+            ms,
+            split.text,
+            words: split.words == null
+                ? null
+                : [
+                    for (final w in split.words!)
+                      LyricWord(w.startMs + delta, w.endMs + delta, w.text),
+                  ],
+          ),
+        );
+      }
+      if (hasNext) {
+        group = [stamps[i + 1]];
+      }
     }
   }
   if (out.isEmpty) return null;

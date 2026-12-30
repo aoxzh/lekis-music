@@ -2,12 +2,12 @@
 
 use super::LibraryService;
 use crate::{
-    artwork_local, connect, enrich,
+    artwork_local, enrich,
     enrich::{ArtworkSearchResult, EnrichReport, EnrichSkip},
     enrich_providers::{
         self, builtin_provider_credential_ref, EnrichProviderInfo, EnrichProviderTestResult,
     },
-    lyrics_local,
+    ephemeral_media, lyrics_local,
     runtime::{op_json, Services},
     search_apple_albums_with_token, sidecars, sync_engine, LekisCore,
 };
@@ -561,25 +561,29 @@ impl LibraryService {
         self.services.enrich.reset_circuit_breakers();
     }
 
-    /// 当前生效的歌词（ENR-03）。非资料库合成曲目直接返回 `None`。
+    /// 当前生效的歌词（ENR-03）。临时媒体仅只读解析侧车与内嵌歌词，电台/播客返回 `None`。
     pub async fn lyrics(&self, id: TrackId) -> Result<Option<Lyrics>> {
-        let Some(id) = id.as_library_track().map(LibraryTrackId::track_id) else {
-            return Ok(None);
-        };
         let s = self.services.clone();
-        self.run(async move {
-            if let Some(found) = s.library.active_lyrics(id).await? {
-                return Ok(Some(found));
+        match id.classify() {
+            PlayableId::ConnectMedia(_) => {
+                self.run(async move { ephemeral_media::resolve_lyrics(&s, id).await })
+                    .await
             }
-            // 本地：同名 .lrc / 内嵌歌词标签。
-            match lyrics_local::find_and_store(&s, id).await {
-                Ok(Some(found)) => return Ok(Some(found)),
-                Ok(None) => {}
-                Err(e) => tracing::debug!(target: "core", code = %e.code.as_str(), "local lyrics lookup failed"),
+            PlayableId::LibraryTrack(lib_id) => {
+                let id = lib_id.track_id();
+                self.run(async move {
+                    if let Some(found) = s.library.active_lyrics(id).await? {
+                        return Ok(Some(found));
+                    }
+                    if let Ok(Some(found)) = lyrics_local::find_and_store(&s, id).await {
+                        return Ok(Some(found));
+                    }
+                    lookup_online_lyrics(&s, id, false).await
+                })
+                .await
             }
-            lookup_online_lyrics(&s, id, false).await
-        })
-        .await
+            _ => Ok(None),
+        }
     }
 
     /// 显式重试在线歌词查找，绕过短期失败缓存；保留当前已选择的版本。
@@ -604,9 +608,7 @@ impl LibraryService {
             Ok(())
         })
         .await?;
-        self.services.events.emit(CoreEvent::LibraryChanged {
-            scope: LibraryScope::Catalog,
-        });
+        self.emit_library_changed();
         Ok(())
     }
 
@@ -697,7 +699,7 @@ impl LibraryService {
         let s = self.services.clone();
         match id.classify() {
             PlayableId::ConnectMedia(_) => {
-                self.run(async move { connect::media::remote_artwork(&s, id).await })
+                self.run(async move { ephemeral_media::resolve_artwork(&s, id).await })
                     .await
             }
             PlayableId::LibraryTrack(lib_id) => {
@@ -705,9 +707,7 @@ impl LibraryService {
                 self.run(async move { Ok(s.plugins.artwork_for_track(id, false).await) })
                     .await
             }
-            PlayableId::RadioStation(_)
-            | PlayableId::PodcastEpisode(_)
-            | PlayableId::Invalid(_) => Ok(None),
+            _ => Ok(None),
         }
     }
 
@@ -739,9 +739,7 @@ impl LibraryService {
             Ok(())
         })
         .await?;
-        self.services.events.emit(CoreEvent::LibraryChanged {
-            scope: LibraryScope::Catalog,
-        });
+        self.emit_library_changed();
         Ok(())
     }
 

@@ -71,11 +71,14 @@ class LyricsView extends ConsumerWidget {
     final showShareButton =
         ref.watch(settingProvider(SettingKeys.lyricsShareButton)).value ==
         'true';
+    final libraryTrack = isLibraryTrackId(trackId);
     final showOffsetBar =
+        libraryTrack &&
         ref.watch(settingProvider(SettingKeys.lyricsOffsetBar)).value == 'true';
     final aiTranslateEnabled =
+        libraryTrack &&
         ref.watch(settingProvider(SettingKeys.lyricsTranslatorEnabled)).value ==
-        'true';
+            'true';
     final aiTranslation = aiTranslateEnabled
         ? ref.watch(lyricsAiTranslationProvider(trackId)).value
         : null;
