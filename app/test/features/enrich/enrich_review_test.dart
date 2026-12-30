@@ -1,6 +1,8 @@
 // Feature tests for Metadata Enrichment Review (EnrichReviewPage,
 // CandidateCard, enrich_models parsers, and EnrichQueueNotifier).
 
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/core_events.dart';
@@ -54,10 +56,11 @@ class _FakePendingCount extends EnrichPendingCountNotifier {
 }
 
 class _FakeEnrichQueue extends EnrichQueueNotifier {
-  _FakeEnrichQueue(this._items, {this.failLoad = false});
+  _FakeEnrichQueue(this._items, {this.failLoad = false, this.acceptAllGate});
 
   List<EnrichCandidateDto> _items;
   final bool failLoad;
+  final Completer<int>? acceptAllGate;
   final calls = <String>[];
 
   @override
@@ -90,9 +93,11 @@ class _FakeEnrichQueue extends EnrichQueueNotifier {
   Future<int> acceptAll() async {
     final n = _items.length;
     calls.add('acceptAll:$n');
+    final gate = acceptAllGate;
+    final applied = gate == null ? n : await gate.future;
     _items = [];
     state = const AsyncData([]);
-    return n;
+    return applied;
   }
 }
 
@@ -175,6 +180,7 @@ void main() {
       WidgetTester tester, {
       required List<EnrichCandidateDto> items,
       bool failLoad = false,
+      Completer<int>? acceptAllGate,
     }) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(900, 800);
@@ -191,7 +197,11 @@ void main() {
               () => _FakePendingCount(failLoad ? null : items.length),
             ),
             enrichQueueProvider.overrideWith(
-              () => queue = _FakeEnrichQueue(items, failLoad: failLoad),
+              () => queue = _FakeEnrichQueue(
+                items,
+                failLoad: failLoad,
+                acceptAllGate: acceptAllGate,
+              ),
             ),
             enrichProgressProvider.overrideWith(_IdleProgress.new),
             candidateCurrentProvider.overrideWith(
@@ -272,6 +282,57 @@ void main() {
         await tester.tap(find.text(EnrichStrings.confirm).last);
         await tester.pumpAndSettle();
         expect(queue.calls, contains('acceptAll:1'));
+        expect(find.text(EnrichStrings.emptyTitle), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'accept all shows busy indicator, disables button while in flight, and blocks double submit',
+      (tester) async {
+        final gate = Completer<int>();
+        final artCand = _candidate(
+          id: 10,
+          kind: 'lyrics',
+          source: 'lrclib',
+          score: 0.72,
+          payloadJson: '{"format":"lrc","content":"[00:01.00]Batch line"}',
+        );
+
+        final queue = await pumpReview(
+          tester,
+          items: [artCand],
+          acceptAllGate: gate,
+        );
+
+        await tester.tap(find.byKey(const ValueKey('enrich.accept-all')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(EnrichStrings.confirm).last);
+        // Wait for showLekisPanel's reverse animation (_presentSurface awaits route completion)
+        // without pumpAndSettle (which would time out on the indeterminate progress indicator).
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump();
+
+        final acceptAllBtn = find.byKey(const ValueKey('enrich.accept-all'));
+        expect(
+          find.descendant(
+            of: acceptAllBtn,
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byIcon(Icons.done_all), findsNothing);
+
+        // Tapping while in flight must not open another dialog or re-run acceptAll.
+        await tester.tap(acceptAllBtn, warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.text(EnrichStrings.acceptAllConfirmTitle), findsNothing);
+        expect(queue.calls.where((c) => c.startsWith('acceptAll')).length, 1);
+
+        gate.complete(1);
+        await tester.pumpAndSettle();
+
+        expect(find.text(EnrichStrings.acceptedAll(1)), findsOneWidget);
         expect(find.text(EnrichStrings.emptyTitle), findsOneWidget);
       },
     );

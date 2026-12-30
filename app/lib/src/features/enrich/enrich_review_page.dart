@@ -26,6 +26,7 @@ class EnrichReviewPage extends ConsumerWidget {
     final queue = ref.watch(enrichQueueProvider);
     final count = ref.watch(enrichPendingCountProvider) ?? queue.value?.length;
     final hasItems = (queue.value?.isNotEmpty ?? false);
+    final acceptingAll = ref.watch(enrichAcceptingAllProvider);
 
     final gutter = pageGutterOf(context);
     return SettingsScaffold(
@@ -53,10 +54,20 @@ class EnrichReviewPage extends ConsumerWidget {
                       icon: const Icon(Icons.auto_fix_high_outlined, size: 18),
                       label: Text(EnrichActionStrings.action),
                     ),
-                    if (hasItems)
+                    if (hasItems || acceptingAll)
                       FilledButton.tonalIcon(
-                        onPressed: () => _acceptAll(context, ref, count ?? 0),
-                        icon: const Icon(Icons.done_all),
+                        key: const ValueKey('enrich.accept-all'),
+                        onPressed: acceptingAll
+                            ? null
+                            : () => _acceptAll(context, ref, count ?? 0),
+                        icon: acceptingAll
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.done_all),
                         label: Text(EnrichStrings.acceptAll),
                       ),
                   ],
@@ -131,6 +142,9 @@ class EnrichReviewPage extends ConsumerWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
+    final acceptingNotifier = ref.read(enrichAcceptingAllProvider.notifier);
+    if (ref.read(enrichAcceptingAllProvider)) return;
+    acceptingNotifier.setRunning(true);
     try {
       final applied = await ref.read(enrichQueueProvider.notifier).acceptAll();
       if (context.mounted) {
@@ -138,6 +152,8 @@ class EnrichReviewPage extends ConsumerWidget {
       }
     } catch (e) {
       if (context.mounted) showFeatureSnack(context, describeCoreError(e));
+    } finally {
+      acceptingNotifier.setRunning(false);
     }
   }
 }

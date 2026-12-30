@@ -1133,13 +1133,13 @@ impl EnrichPipeline {
         Ok(out)
     }
 
-    /// 应用一条已经入库的待确认候选（用户点"接受"时调）。
+    /// 应用一条已经入库的待确认候选（用户点"接受"或"全部接受"时调）。
     pub(crate) async fn apply_candidate(
         &self,
         library: &Library,
         row: &lekis_library::EnrichCandidateRow,
     ) -> Result<()> {
-        apply_candidate_with_credentials(
+        crate::enrich_apply::apply_candidate_with_credentials(
             &self.cache_dir,
             library,
             Some(self.credentials.as_ref()),
@@ -1159,7 +1159,7 @@ async fn track_allows_auto_artwork_enrich(library: &Library, track_id: TrackId) 
 }
 
 /// Plugin catalog entries get their artwork from the website, never album search.
-async fn plugin_only_track(library: &Library, track_id: TrackId) -> Result<bool> {
+pub(crate) async fn plugin_only_track(library: &Library, track_id: TrackId) -> Result<bool> {
     let files = library.track_files(track_id).await?;
     Ok(!files.is_empty() && files.iter().all(|f| f.source_kind == SourceKind::Plugin))
 }
@@ -1199,6 +1199,18 @@ pub(crate) async fn store_artwork(
 ) -> Result<ArtworkId> {
     let raw = artwork_ingest::fetch_image_cached(url).await?;
     store_artwork_bytes(cache_dir, library, target, raw.to_vec(), source).await
+}
+
+/// 与 [`store_artwork`] 相同，但延迟过期封面候选清理，由候选状态机在标记 `accepted` 后统一收尾。
+pub(crate) async fn store_artwork_batch_item(
+    cache_dir: &std::path::Path,
+    library: &Library,
+    target: ArtworkTarget,
+    url: &str,
+    source: &str,
+) -> Result<ArtworkId> {
+    let raw = artwork_ingest::fetch_image_cached(url).await?;
+    store_artwork_bytes_batch_item(cache_dir, library, target, raw.to_vec(), source).await
 }
 
 /// 和 [`store_artwork`] 一样，但输入已经是图片字节（本地内嵌 / 侧车封面用）。
@@ -1309,7 +1321,7 @@ async fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
 }
 
 /// 把 `Library` 里的曲目信息转成提供方要的查询线索。
-async fn hint_for(track: &Track, library: &Library) -> Result<TrackHint> {
+pub(crate) async fn hint_for(track: &Track, library: &Library) -> Result<TrackHint> {
     let mbid_release = match track.album_id {
         Some(id) => library
             .get_album(id)
@@ -1339,145 +1351,12 @@ fn format_to_str(format: LyricsFormat) -> &'static str {
 }
 
 /// 候选 JSON 里的格式字符串 → `LyricsFormat`（未知按 LRC，逐行歌词最常见）。
-fn format_from_str(raw: &str) -> LyricsFormat {
+pub(crate) fn format_from_str(raw: &str) -> LyricsFormat {
     match raw {
         "plain" => LyricsFormat::Plain,
         "enhanced_lrc" => LyricsFormat::EnhancedLrc,
         "ttml" => LyricsFormat::Ttml,
         _ => LyricsFormat::Lrc,
-    }
-}
-
-/// 应用一条已经入库的待确认候选（用户点"接受"时调）。
-///
-/// 支持 `lyrics`（直接入库）、`tags`（写覆盖层）和 `artwork`（下载 → 缩略图 → 设成曲目 /
-/// 专辑封面）；其余类型只改状态。
-#[allow(dead_code)]
-pub(crate) async fn apply_candidate(
-    cache_dir: &std::path::Path,
-    library: &Library,
-    row: &lekis_library::EnrichCandidateRow,
-) -> Result<()> {
-    apply_candidate_with_credentials(cache_dir, library, None, row).await
-}
-
-async fn apply_candidate_with_credentials(
-    cache_dir: &std::path::Path,
-    library: &Library,
-    credentials: Option<&dyn CredentialStore>,
-    row: &lekis_library::EnrichCandidateRow,
-) -> Result<()> {
-    match row.kind.as_str() {
-        "lyrics" => {
-            let value: serde_json::Value = serde_json::from_str(&row.payload_json)
-                .map_err(|e| LekisError::invalid(format!("候选内容不是合法 JSON：{e}")))?;
-            let content = value
-                .get("content")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| LekisError::invalid("歌词候选缺少 content"))?;
-            let format = value
-                .get("format")
-                .and_then(|v| v.as_str())
-                .map(format_from_str)
-                .unwrap_or(LyricsFormat::Lrc);
-            let Some(track_id) = row.track_id else {
-                return Err(LekisError::invalid("歌词候选缺少曲目"));
-            };
-            library
-                .save_selected_lyrics(
-                    track_id,
-                    Lyrics {
-                        format,
-                        content: content.to_string(),
-                        source: row.source.clone(),
-                        offset_ms: 0,
-                        confidence: row.score,
-                    },
-                )
-                .await?;
-            Ok(())
-        }
-        "tags" => {
-            let overlay: TrackOverlay = serde_json::from_str(&row.payload_json)
-                .map_err(|e| LekisError::invalid(format!("覆盖层候选格式不对：{e}")))?;
-            let Some(track_id) = row.track_id else {
-                return Err(LekisError::invalid("覆盖层候选缺少曲目"));
-            };
-            library.set_track_overlay(track_id, Some(overlay)).await
-        }
-        "artwork" => {
-            if let Some(id) = row.track_id {
-                if plugin_only_track(library, id).await? {
-                    return Err(LekisError::unsupported(
-                        "在线音源使用网站封面，不应用本地专辑封面候选",
-                    ));
-                }
-            }
-            let value: serde_json::Value = serde_json::from_str(&row.payload_json)
-                .map_err(|e| LekisError::invalid(format!("候选内容不是合法 JSON：{e}")))?;
-            let url = value
-                .get("url")
-                .and_then(|v| v.as_str())
-                .filter(|u| !u.is_empty())
-                .ok_or_else(|| LekisError::invalid("封面候选缺少 url"))?;
-            if row.track_id.is_none() && row.album_id.is_none() {
-                return Err(LekisError::invalid("封面候选既没有曲目也没有专辑"));
-            }
-            // 用户亲手确认的：曲目封面总是替换；只针对专辑的候选替换专辑封面，
-            // 针对曲目的候选只在专辑还没有封面时顺便补上。
-            let target = ArtworkTarget {
-                track_id: row.track_id,
-                album_id: row.album_id,
-                replace_album: row.track_id.is_none(),
-            };
-            // 若该候选来自自定义 DirectImage 源，使用完整鉴权客户端（Bearer/Header/Query/{api_key}）拉图。
-            if let Some(custom_id) = row.source.strip_prefix("custom:") {
-                let custom_apis = crate::enrich_providers::load_custom_apis(library).await;
-                if let Some(cfg) = custom_apis.iter().find(|c| {
-                    c.id == custom_id
-                        && c.kind == lekis_enrich::custom_api::CustomApiKind::Artwork
-                        && c.response_mode
-                            == lekis_enrich::custom_api::CustomApiResponseMode::DirectImage
-                }) {
-                    let hint = if let Some(tid) = row.track_id {
-                        let track = library.get_track(tid).await?;
-                        hint_for(&track, library).await?
-                    } else if let Some(aid) = row.album_id {
-                        let album = library.get_album(aid).await?;
-                        let artists = album
-                            .artist_line
-                            .split(" / ")
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .map(str::to_string)
-                            .collect();
-                        TrackHint {
-                            title: String::new(),
-                            artists,
-                            album: Some(album.title),
-                            duration_ms: 0,
-                            mbid_recording: None,
-                            mbid_release: album.mbid_release,
-                        }
-                    } else {
-                        TrackHint::default()
-                    };
-                    let secret = credentials.and_then(|c| c.get(&cfg.credential_ref()));
-                    let raw = lekis_enrich::custom_api::fetch_custom_direct_image(
-                        cfg,
-                        secret.as_deref(),
-                        &hint,
-                    )
-                    .await?;
-                    store_artwork_bytes(cache_dir, library, target, raw, "user").await?;
-                    return Ok(());
-                }
-            }
-            // Accepted artwork is an explicit user choice, protected from automatic replacement.
-            store_artwork(cache_dir, library, target, url, "user").await?;
-            Ok(())
-        }
-        _ => Ok(()),
     }
 }
 

@@ -36,6 +36,29 @@ class EnrichPendingCountNotifier extends Notifier<int?> {
       // 读不到就等下一条事件。
     }
   }
+
+  /// 主动同步待确认队列长度（全部接受完成后兜底刷新角标）。
+  Future<void> refresh() async {
+    try {
+      final n = await core.pendingCandidateCount();
+      if (ref.mounted) state = n.toInt();
+    } catch (_) {}
+  }
+}
+
+/// 是否正在执行「全部接受」批量操作（防重入 + 页面返回后仍展示进行态）。
+final enrichAcceptingAllProvider =
+    NotifierProvider<EnrichAcceptingAllNotifier, bool>(
+      EnrichAcceptingAllNotifier.new,
+    );
+
+class EnrichAcceptingAllNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setRunning(bool value) {
+    if (ref.mounted) state = value;
+  }
 }
 
 /// 待确认的候选列表。
@@ -107,7 +130,10 @@ class EnrichQueueNotifier extends AsyncNotifier<List<EnrichCandidateDto>> {
   /// 全部接受，返回实际应用的条数。
   Future<int> acceptAll() async {
     final n = await core.acceptAllCandidates();
-    await _refreshQuietly();
+    await Future.wait([
+      _refreshQuietly(),
+      ref.read(enrichPendingCountProvider.notifier).refresh(),
+    ]);
     return n.toInt();
   }
 }

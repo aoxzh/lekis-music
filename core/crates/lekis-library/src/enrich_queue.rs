@@ -180,6 +180,31 @@ impl Library {
         .await
     }
 
+    /// 按主键游标分页读取 `id > after_id` 的待确认候选（供批量接受稳定遍历全量队列，不被失败项卡住）。
+    ///
+    /// `limit` 必须在 `1..=TrackQuery::MAX_LIMIT`，否则返回 [`LekisError::invalid`]。
+    pub async fn list_pending_candidates_after(
+        &self,
+        after_id: i64,
+        limit: u32,
+    ) -> Result<Vec<EnrichCandidateRow>> {
+        check_limit(limit)?;
+        let sql = format!(
+            "SELECT {CANDIDATE_COLUMNS} FROM enrich_candidate
+             WHERE state = 'pending' AND id > ?1
+             ORDER BY id
+             LIMIT ?2"
+        );
+        self.read(move |c| {
+            let mut stmt = c.prepare_cached(&sql).db()?;
+            let rows = stmt
+                .query_map(params![after_id, limit], map_candidate_row)
+                .db()?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().db()
+        })
+        .await
+    }
+
     /// 按入队时间取一批待确认候选（最老的在前，方便"从头过一遍"）。
     ///
     /// `limit` 必须在 `1..=TrackQuery::MAX_LIMIT`，否则返回 [`LekisError::invalid`]。
@@ -272,6 +297,32 @@ impl Library {
     /// 语义同 [`Self::accept_candidate`]。
     pub async fn reject_candidate(&self, id: i64) -> Result<()> {
         self.decide_candidate(id, "rejected").await
+    }
+
+    /// 批量拒绝一组仍处于 `pending` 状态的候选（跳过已决定或不存在的 ID），返回实际更新条数。
+    pub async fn reject_candidates(&self, ids: Vec<i64>) -> Result<u64> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        self.write(move |conn| {
+            let tx = conn.transaction().db()?;
+            let now = now_ms();
+            let mut rejected = 0u64;
+            {
+                let mut stmt = tx
+                    .prepare(
+                        "UPDATE enrich_candidate SET state = 'rejected', decided_at = ?2
+                         WHERE id = ?1 AND state = 'pending'",
+                    )
+                    .db()?;
+                for id in ids {
+                    rejected += stmt.execute(params![id, now]).db()? as u64;
+                }
+            }
+            tx.commit().db()?;
+            Ok(rejected)
+        })
+        .await
     }
 
     /// 全部接受，返回被接受的条数（没有待确认候选时返回 0）。
@@ -516,6 +567,53 @@ mod tests {
             err_code(lib.list_pending_candidates(TrackQuery::MAX_LIMIT + 1).await),
             Some(ErrorCode::InvalidArgument)
         );
+        assert_eq!(
+            err_code(lib.list_pending_candidates_after(0, 0).await),
+            Some(ErrorCode::InvalidArgument)
+        );
+        assert_eq!(
+            err_code(
+                lib.list_pending_candidates_after(0, TrackQuery::MAX_LIMIT + 1)
+                    .await
+            ),
+            Some(ErrorCode::InvalidArgument)
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn keyset_pagination_and_batch_reject() -> Result<()> {
+        let lib = temp_library("enrich-keyset")?;
+        let t1 = add_track(&lib, "keyset-t1").await?;
+        let batch: Vec<_> = (0..5)
+            .map(|i| candidate(Some(t1.0), "artwork", &format!("src-{i}"), r#"{"v":1}"#))
+            .collect();
+        assert_eq!(lib.insert_enrich_candidates(batch).await?, 5);
+
+        let mut seen_ids = Vec::new();
+        let mut cursor = i64::MIN;
+        loop {
+            let page = lib.list_pending_candidates_after(cursor, 2).await?;
+            let len = page.len();
+            if let Some(last) = page.last() {
+                cursor = last.id;
+            }
+            seen_ids.extend(page.into_iter().map(|r| r.id));
+            if len < 2 {
+                break;
+            }
+        }
+        assert_eq!(seen_ids.len(), 5);
+        assert!(seen_ids.windows(2).all(|w| w[0] < w[1]));
+
+        // 接受第 1 条后，批量拒绝包含已接受项、待确认项与不存在项，仅统计实际被拒绝的 pending 行。
+        lib.accept_candidate(seen_ids[0]).await?;
+        let rejected = lib
+            .reject_candidates(vec![seen_ids[0], seen_ids[1], seen_ids[2], 999_999])
+            .await?;
+        assert_eq!(rejected, 2);
+        assert_eq!(lib.pending_candidate_count().await?, 2);
+        assert_eq!(lib.reject_candidates(Vec::new()).await?, 0);
         Ok(())
     }
 }

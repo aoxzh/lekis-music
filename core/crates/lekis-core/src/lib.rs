@@ -48,6 +48,7 @@ mod sync_engine;
 pub mod alternate_source;
 mod artwork_local;
 mod enrich;
+mod enrich_apply;
 mod enrich_providers;
 pub mod equalizer;
 mod folders;

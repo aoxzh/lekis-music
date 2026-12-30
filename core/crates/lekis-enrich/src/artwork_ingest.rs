@@ -50,6 +50,28 @@ pub struct ProcessedArtwork {
     pub bytes: Vec<u8>,
 }
 
+/// 为带防盗链校验的中国音乐 CDN 补充与提供方一致的 `Referer` 请求头。
+fn image_referer_for(url: &reqwest::Url) -> Option<&'static str> {
+    let host = url.host_str()?.to_ascii_lowercase();
+    if host == "music.163.com"
+        || host.ends_with(".music.163.com")
+        || host == "music.126.net"
+        || host.ends_with(".music.126.net")
+    {
+        Some("https://music.163.com/")
+    } else if host == "y.gtimg.cn"
+        || host.ends_with(".gtimg.cn")
+        || host == "qq.com"
+        || host.ends_with(".qq.com")
+    {
+        Some("https://y.qq.com/")
+    } else if host == "kuwo.cn" || host.ends_with(".kuwo.cn") {
+        Some("https://m.kuwo.cn/")
+    } else {
+        None
+    }
+}
+
 /// 下载一张图，返回原始字节。
 ///
 /// 只接受 `image/*` 类型（有些提供方在限流时返回 `text/html` 的错误页，直接拦掉比
@@ -58,7 +80,11 @@ pub async fn fetch_image(url: &str) -> Result<Vec<u8>> {
     let parsed = reqwest::Url::parse(url)
         .map_err(|e| LekisError::invalid(format!("封面地址无法解析：{e}")))?;
     let client = image_http_client()?;
-    let mut response = client.get(parsed).send().await.map_err(http::network)?;
+    let mut req = client.get(parsed.clone());
+    if let Some(referer) = image_referer_for(&parsed) {
+        req = req.header(reqwest::header::REFERER, referer);
+    }
+    let mut response = req.send().await.map_err(http::network)?;
     let status = response.status();
     if !status.is_success() {
         return Err(http::status(status.as_u16(), "下载封面"));
@@ -545,5 +571,27 @@ mod tests {
         assert!(luminance(0xFF_FF_FF) > 0.95);
         assert!(luminance(0x00_00_00) < 0.05);
         assert!(color_distance(shift_lightness(0x12_34_56), 0x12_34_56) > 10);
+    }
+
+    #[test]
+    fn referer_headers_match_cn_artwork_cdns() {
+        let referer = |u: &str| image_referer_for(&reqwest::Url::parse(u).unwrap());
+        assert_eq!(
+            referer("https://p2.music.126.net/abc/123.jpg?param=1000y1000"),
+            Some("https://music.163.com/")
+        );
+        assert_eq!(
+            referer("https://y.gtimg.cn/music/photo_new/T002R800x800M000abc.jpg"),
+            Some("https://y.qq.com/")
+        );
+        assert_eq!(
+            referer("https://img4.kuwo.cn/star/albumcover/500/1/2/3.jpg"),
+            Some("https://m.kuwo.cn/")
+        );
+        assert_eq!(
+            referer("https://is1-ssl.mzstatic.com/image/thumb/cover.jpg"),
+            None
+        );
+        assert_eq!(referer("http://127.0.0.1:8080/cover.png"), None);
     }
 }

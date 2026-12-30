@@ -1,6 +1,7 @@
 //! 音乐资料库领域服务（目录查询、搜索、歌单、补全、标签、离线缓存与统计）。
 
 pub mod enrich;
+mod enrich_candidates;
 pub mod local_file;
 pub mod playlists;
 pub mod tags;

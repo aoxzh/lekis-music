@@ -59,6 +59,8 @@ pub(crate) struct Services {
     pub(crate) enrich: Arc<enrich::EnrichPipeline>,
     /// 批量元数据补全取消标记。
     pub(crate) enrich_cancel: Arc<std::sync::atomic::AtomicBool>,
+    /// 串行化「全部接受」批量候选应用，避免重复点击并发重入。
+    pub(crate) enrich_accept_lock: Arc<tokio::sync::Mutex<()>>,
     pub(crate) lyrics_lookup: lyrics_lookup::LyricsLookup,
     /// 已经打开的 VFS 缓存及其单调递增 epoch（由 [`CoreVfsProvider`] 单飞管理）。
     pub(crate) vfs: std::sync::Mutex<std::collections::HashMap<SourceId, VfsCacheEntry>>,
@@ -422,6 +424,7 @@ pub(crate) fn build_services(
         clock,
         enrich,
         enrich_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        enrich_accept_lock: Arc::new(tokio::sync::Mutex::new(())),
         lyrics_lookup: lyrics_lookup::LyricsLookup::default(),
         vfs: std::sync::Mutex::new(std::collections::HashMap::new()),
         vfs_provider: vfs_provider.clone(),

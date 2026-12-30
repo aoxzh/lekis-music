@@ -173,7 +173,7 @@ class _Labeled extends StatelessWidget {
 /// 缩略图边长：列表封面的两倍。
 const double _thumb = LekisSizes.listArtwork * 2;
 
-/// 封面预览 HTTP 请求头：网易云 126.net CDN 会对 Flutter 默认 `Dart/*` UA 返回 403。
+/// 封面预览 HTTP 请求头：中国音乐 CDN 会对默认 UA 或缺失 Referer 返回 403。
 Map<String, String> _artworkHeaders(String url) {
   final lower = url.toLowerCase();
   if (lower.contains('music.126.net') || lower.contains('music.163.com')) {
@@ -181,6 +181,12 @@ Map<String, String> _artworkHeaders(String url) {
       'User-Agent': 'Lekis/0.1',
       'Referer': 'https://music.163.com/',
     };
+  }
+  if (lower.contains('gtimg.cn') || lower.contains('qq.com')) {
+    return const {'User-Agent': 'Lekis/0.1', 'Referer': 'https://y.qq.com/'};
+  }
+  if (lower.contains('kuwo.cn')) {
+    return const {'User-Agent': 'Lekis/0.1', 'Referer': 'https://m.kuwo.cn/'};
   }
   return const {'User-Agent': 'Lekis/0.1'};
 }
