@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/features/now_playing/lyric_typography.dart';
 import 'package:lekis/src/features/now_playing/lyrics_ai_translate.dart';
 import 'package:lekis/src/features/now_playing/lyrics_classic.dart';
+
+export 'package:lekis/src/features/now_playing/lyrics_classic.dart'
+    show LyricsPresentation, formatLyricTimestamp;
 import 'package:lekis/src/features/now_playing/lyrics_editor_sheet.dart';
 import 'package:lekis/src/features/now_playing/lyrics_parser.dart';
 import 'package:lekis/src/features/now_playing/lyrics_poster_sheet.dart';
@@ -35,6 +38,7 @@ class LyricsView extends ConsumerWidget {
     required this.trackId,
     this.compact = false,
     this.lowPower = false,
+    this.presentation = LyricsPresentation.classic,
   });
 
   /// `null` when nothing is playing yet.
@@ -45,6 +49,9 @@ class LyricsView extends ConsumerWidget {
 
   /// Reduce-motion / low-power: no springs, sparks or blur.
   final bool lowPower;
+
+  /// Visual presentation profile (defaults to Classic Now Playing).
+  final LyricsPresentation presentation;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -153,14 +160,20 @@ class LyricsView extends ConsumerWidget {
           ref.watch(settingProvider(SettingKeys.lyricsFontScale)).value ?? '',
         );
         final scale = (scaleValue ?? 1.0).clamp(0.7, 2.0);
+        final isCdLiner = presentation == LyricsPresentation.cdLiner;
         final style = base.copyWith(
-          fontSize: (base.fontSize ?? 30) * (compact ? 0.8 : 1.0) * scale,
+          fontSize: isCdLiner
+              ? (compact ? 20.0 : 22.0) * scale
+              : (base.fontSize ?? 30) * (compact ? 0.8 : 1.0) * scale,
         );
         if (!display.synced) {
           return _PlainLyrics(
             key: const ValueKey('plain'),
             lyrics: display,
-            style: style.copyWith(fontWeight: FontWeight.w600),
+            style: style.copyWith(
+              fontWeight: isCdLiner ? FontWeight.w400 : FontWeight.w600,
+            ),
+            presentation: presentation,
           );
         }
         if (lyricsStyle == LyricsStyle.ensemble) {
@@ -181,6 +194,8 @@ class LyricsView extends ConsumerWidget {
             style: style,
             compact: compact,
             lowPower: lowPower,
+            presentation: presentation,
+            fontScale: scale,
           );
         }
         return LyricsStage(
@@ -843,21 +858,28 @@ class _LyricsState extends StatelessWidget {
 
 /// Unsynced lyrics: static, selectable, a little smaller than synced ones.
 class _PlainLyrics extends StatelessWidget {
-  const _PlainLyrics({super.key, required this.lyrics, required this.style});
+  const _PlainLyrics({
+    super.key,
+    required this.lyrics,
+    required this.style,
+    this.presentation = LyricsPresentation.classic,
+  });
   final ParsedLyrics lyrics;
   final TextStyle style;
+  final LyricsPresentation presentation;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isCdLiner = presentation == LyricsPresentation.cdLiner;
     return _edgeFade(
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: SingleChildScrollView(
           primary: false,
-          padding: const EdgeInsets.symmetric(
-            horizontal: LekisSpacing.xl,
-            vertical: LekisSpacing.xxxl,
+          padding: EdgeInsets.symmetric(
+            horizontal: isCdLiner ? 20 : LekisSpacing.xl,
+            vertical: isCdLiner ? LekisSpacing.xxl : LekisSpacing.xxxl,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -866,7 +888,7 @@ class _PlainLyrics extends StatelessWidget {
                 context.l10n.arb.nowPlayingLyricsAreNotSyncedWith,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(
-                    alpha: LekisType.lyricsInactiveOpacity,
+                    alpha: isCdLiner ? 0.50 : LekisType.lyricsInactiveOpacity,
                   ),
                   letterSpacing: 1.2,
                 ),
@@ -877,8 +899,9 @@ class _PlainLyrics extends StatelessWidget {
                 style: lyricTextStyleFor(
                   lyrics.lines.map((l) => l.text).join('\n'),
                   style.copyWith(
-                    fontSize: (style.fontSize ?? 30) * 0.75,
-                    height: 1.5,
+                    fontSize:
+                        (style.fontSize ?? 30) * (isCdLiner ? 0.85 : 0.75),
+                    height: isCdLiner ? 1.65 : 1.5,
                   ),
                 ),
               ),

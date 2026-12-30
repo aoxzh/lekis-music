@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/bridge/dto.dart';
@@ -21,6 +22,8 @@ import 'cd_disc_widget.dart';
 import 'cd_player_theme.dart';
 
 part 'cd_player_deck_parts.dart';
+part 'cd_lyrics_stage.dart';
+part 'cd_lyrics_transport.dart';
 
 /// 博朗工业设计风全屏便携 CD 机（`NowPlayingStyle.cdPlayer`，型号 M-701）。
 ///
@@ -153,155 +156,211 @@ class _CdPlayerDeckViewState extends ConsumerState<CdPlayerDeckView>
     final palette = _darkDesk
         ? CdPlayerPalette.darkWalnut
         : CdPlayerPalette.warmOak;
+    final instant = widget.lowPower || MediaQuery.disableAnimationsOf(context);
+
+    void toggleLyrics() {
+      final next = showLyrics ? NowPlayingPane.cover : NowPlayingPane.lyrics;
+      ref.read(nowPlayingPaneProvider.notifier).set(next);
+    }
+
+    void toggleLcdTime() {
+      WalkmanFeedback.hapticTap(enabled: haptics);
+      setState(() => _showRemaining = !_showRemaining);
+    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: palette.isDarkDesk
           ? SystemUiOverlayStyle.light
           : SystemUiOverlayStyle.dark,
-      child: Stack(
-        key: const ValueKey('cd-player.view'),
-        fit: StackFit.expand,
-        children: [
-          RepaintBoundary(
-            child: CustomPaint(painter: WoodDeskPainter(palette: palette)),
-          ),
-          SafeArea(
-            child: Column(
-              children: [
-                _CdTopBar(
-                  palette: palette,
-                  lidOpen: _lidOpen,
-                  onClose: widget.onClose,
-                  onToggleLid: () => _toggleLid(keySounds, haptics),
-                  onToggleDesk: () {
-                    WalkmanFeedback.playSound(
-                      MechSoundKindDto.keyUp,
-                      enabled: keySounds,
-                    );
-                    WalkmanFeedback.hapticTap(enabled: haptics);
-                    setState(() => _darkDesk = !_darkDesk);
-                  },
-                  onExit: _exitCdPlayer,
-                ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final availW = math.max(0.0, constraints.maxWidth - 28);
-                      final availH = math.max(0.0, constraints.maxHeight - 20);
-                      const aspect = 1.19;
-                      final maxChassisH = availH / 1.14;
-                      final sideBySideLyrics =
-                          showLyrics && constraints.maxWidth >= 760;
+      child: LayoutBuilder(
+        builder: (context, viewport) {
+          final sideBySideLyrics = showLyrics && viewport.maxWidth >= 760;
+          final narrowLyrics = showLyrics && !sideBySideLyrics;
+          final compactHeight = viewport.maxHeight < 460;
 
-                      final targetW = sideBySideLyrics
-                          ? math
-                                .min(
-                                  constraints.maxWidth * 0.54 - 24,
-                                  maxChassisH * aspect,
-                                )
-                                .clamp(0.0, 560.0)
-                          : math
-                                .min(availW, maxChassisH * aspect)
-                                .clamp(0.0, 600.0);
-                      final targetH = targetW / aspect;
-                      if (targetW < 60 || targetH < 50) {
-                        return const SizedBox.shrink();
-                      }
+          return Stack(
+            key: const ValueKey('cd-player.view'),
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(
+                child: CustomPaint(painter: WoodDeskPainter(palette: palette)),
+              ),
+              _CdLyricsBackdropVeil(
+                palette: palette,
+                visible: showLyrics,
+                sideBySide: sideBySideLyrics,
+                lowPower: widget.lowPower,
+              ),
+              SafeArea(
+                child: Column(
+                  children: [
+                    _CdTopBar(
+                      palette: palette,
+                      lidOpen: _lidOpen,
+                      showLidToggle: !narrowLyrics,
+                      useLyricsInk: narrowLyrics,
+                      onClose: widget.onClose,
+                      onToggleLid: () => _toggleLid(keySounds, haptics),
+                      onToggleDesk: () {
+                        WalkmanFeedback.playSound(
+                          MechSoundKindDto.keyUp,
+                          enabled: keySounds,
+                        );
+                        WalkmanFeedback.hapticTap(enabled: haptics);
+                        setState(() => _darkDesk = !_darkDesk);
+                      },
+                      onExit: _exitCdPlayer,
+                    ),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          Widget buildDeckBody() {
+                            final availW = math.max(
+                              0.0,
+                              constraints.maxWidth - 28,
+                            );
+                            final availH = math.max(
+                              0.0,
+                              constraints.maxHeight - 20,
+                            );
+                            const aspect = 1.19;
+                            final maxChassisH = availH / 1.14;
+                            final targetW = sideBySideLyrics
+                                ? math
+                                      .min(
+                                        constraints.maxWidth * 0.50 - 24,
+                                        maxChassisH * aspect,
+                                      )
+                                      .clamp(0.0, 540.0)
+                                : math
+                                      .min(availW, maxChassisH * aspect)
+                                      .clamp(0.0, 600.0);
+                            final targetH = targetW / aspect;
+                            if (targetW < 60 || targetH < 50) {
+                              return const SizedBox.shrink();
+                            }
 
-                      final deckBody = AnimatedBuilder(
-                        animation: _mountAnim,
-                        builder: (context, _) {
-                          final pulse = _mountAnim.isAnimating
-                              ? math.sin(_mountAnim.value * math.pi)
-                              : 0.0;
-                          return MediaQuery.withClampedTextScaling(
-                            maxScaleFactor: 1.0,
-                            child: _BraunCdChassis(
-                              width: targetW,
-                              height: targetH,
-                              palette: palette,
-                              lidOpen: _lidOpen,
-                              reducedMotion: widget.lowPower,
-                              mountPulse: pulse,
-                              showRemaining: _showRemaining,
-                              keySounds: keySounds,
-                              haptics: haptics,
-                              onToggleLid: () => _toggleLid(keySounds, haptics),
-                              onPlayPause: _handlePlayPause,
-                              onStop: () => _handleStop(keySounds),
-                              onPrevious: actions.previous,
-                              onNext: actions.next,
-                              onCycleMode: _cyclePlayMode,
-                              onVolumeChanged: actions.setVolume,
-                              onToggleLcdTime: () {
-                                WalkmanFeedback.hapticTap(enabled: haptics);
-                                setState(
-                                  () => _showRemaining = !_showRemaining,
+                            return AnimatedBuilder(
+                              animation: _mountAnim,
+                              builder: (context, _) {
+                                final pulse = _mountAnim.isAnimating
+                                    ? math.sin(_mountAnim.value * math.pi)
+                                    : 0.0;
+                                return MediaQuery.withClampedTextScaling(
+                                  maxScaleFactor: 1.0,
+                                  child: _BraunCdChassis(
+                                    width: targetW,
+                                    height: targetH,
+                                    palette: palette,
+                                    lidOpen: _lidOpen,
+                                    reducedMotion: widget.lowPower,
+                                    mountPulse: pulse,
+                                    showRemaining: _showRemaining,
+                                    keySounds: keySounds,
+                                    haptics: haptics,
+                                    onToggleLid: () =>
+                                        _toggleLid(keySounds, haptics),
+                                    onPlayPause: _handlePlayPause,
+                                    onStop: () => _handleStop(keySounds),
+                                    onPrevious: actions.previous,
+                                    onNext: actions.next,
+                                    onCycleMode: _cyclePlayMode,
+                                    onVolumeChanged: actions.setVolume,
+                                    onToggleLcdTime: toggleLcdTime,
+                                  ),
                                 );
                               },
+                            );
+                          }
+
+                          if (sideBySideLyrics) {
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    flex: 52,
+                                    child: Center(child: buildDeckBody()),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    flex: 48,
+                                    child: _CdSideLyricsPane(
+                                      palette: palette,
+                                      lowPower: widget.lowPower,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+
+                          return AnimatedSwitcher(
+                            duration: instant
+                                ? Duration.zero
+                                : const Duration(milliseconds: 300),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            layoutBuilder: (current, previous) => Stack(
+                              fit: StackFit.expand,
+                              alignment: Alignment.center,
+                              children: [...previous, ?current],
                             ),
+                            child: narrowLyrics
+                                ? _CdNarrowLyricsStage(
+                                    key: const ValueKey('cd-stage-lyrics'),
+                                    palette: palette,
+                                    lowPower: widget.lowPower,
+                                    compactHeight: compactHeight,
+                                    showRemaining: _showRemaining,
+                                    onBackToDeck: toggleLyrics,
+                                    onToggleLcdTime: toggleLcdTime,
+                                  )
+                                : Center(
+                                    key: const ValueKey('cd-stage-deck'),
+                                    child: buildDeckBody(),
+                                  ),
                           );
                         },
-                      );
-
-                      if (sideBySideLyrics) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Row(
-                            children: [
-                              Expanded(flex: 6, child: Center(child: deckBody)),
-                              const SizedBox(width: 20),
-                              Expanded(
-                                flex: 4,
-                                child: _CdLyricsSlot(
-                                  palette: palette,
-                                  lowPower: widget.lowPower,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }
-
-                      return Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          deckBody,
-                          if (showLyrics)
-                            Positioned.fill(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 8,
-                                ),
-                                child: _CdLyricsSlot(
-                                  palette: palette,
-                                  lowPower: widget.lowPower,
-                                ),
-                              ),
+                      ),
+                    ),
+                    AnimatedSwitcher(
+                      duration: instant
+                          ? Duration.zero
+                          : const Duration(milliseconds: 240),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      child: narrowLyrics
+                          ? _CdLyricsTransportFooter(
+                              key: const ValueKey('cd-footer-lyrics'),
+                              palette: palette,
+                              compactHeight: compactHeight,
+                              keySounds: keySounds,
+                              haptics: haptics,
+                              onOpenQueue: () => showQueueSheet(context),
+                              onPrevious: actions.previous,
+                              onPlayPause: _handlePlayPause,
+                              onNext: actions.next,
+                              onToggleLyrics: toggleLyrics,
+                            )
+                          : _CdDeskFooter(
+                              key: const ValueKey('cd-footer-deck'),
+                              palette: palette,
+                              showLyrics: showLyrics,
+                              keySounds: keySounds,
+                              haptics: haptics,
+                              onOpenQueue: () => showQueueSheet(context),
+                              onToggleLyrics: toggleLyrics,
                             ),
-                        ],
-                      );
-                    },
-                  ),
+                    ),
+                  ],
                 ),
-                _CdDeskFooter(
-                  palette: palette,
-                  showLyrics: showLyrics,
-                  keySounds: keySounds,
-                  haptics: haptics,
-                  onOpenQueue: () => showQueueSheet(context),
-                  onToggleLyrics: () {
-                    final next = showLyrics
-                        ? NowPlayingPane.cover
-                        : NowPlayingPane.lyrics;
-                    ref.read(nowPlayingPaneProvider.notifier).set(next);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }

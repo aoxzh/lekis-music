@@ -40,6 +40,13 @@ class CdPlayerPalette {
     required this.coinBottom,
     required this.coinIcon,
     required this.deskText,
+    required this.lyricsVeilCenter,
+    required this.lyricsVeilEdge,
+    required this.lyricsScene,
+    required this.lyricsInk,
+    required this.lyricsAccent,
+    required this.lyricsOnAccent,
+    required this.lyricsDivider,
   });
 
   final bool isDarkDesk;
@@ -84,6 +91,19 @@ class CdPlayerPalette {
   final Color coinIcon;
   final Color deskText;
 
+  /// Full-bleed / feathered atmospheric veil tint over the wood desk when
+  /// lyrics are displayed (borderless, grain-preserving).
+  final Color lyricsVeilCenter;
+  final Color lyricsVeilEdge;
+
+  /// On-media theme tokens for `LyricsView` and its optional toolbar controls
+  /// in CD Player mode (WCAG AA contrast verified on both oak and walnut).
+  final Color lyricsScene;
+  final Color lyricsInk;
+  final Color lyricsAccent;
+  final Color lyricsOnAccent;
+  final Color lyricsDivider;
+
   /// 经典博朗 / 无印暖奶油白 + 原木桌面。
   static const CdPlayerPalette warmOak = CdPlayerPalette(
     isDarkDesk: false,
@@ -120,6 +140,13 @@ class CdPlayerPalette {
     coinBottom: Color(0xFFB38862),
     coinIcon: Color(0xFF5B3F28),
     deskText: Color(0xFF4F3621),
+    lyricsVeilCenter: Color(0xC8F5ECE1),
+    lyricsVeilEdge: Color(0x9EEBDCC9),
+    lyricsScene: Color(0xFFF3E9DC),
+    lyricsInk: Color(0xFF2A1D13),
+    lyricsAccent: Color(0xFFB84504),
+    lyricsOnAccent: Color(0xFFFFFFFF),
+    lyricsDivider: Color(0x2E4F3621),
   );
 
   /// 夜间深胡桃木桌面 + 哑光石墨炭灰机身。
@@ -158,5 +185,12 @@ class CdPlayerPalette {
     coinBottom: Color(0xFF302118),
     coinIcon: Color(0xFFD5B99E),
     deskText: Color(0xFFD9C3AD),
+    lyricsVeilCenter: Color(0x99140D09),
+    lyricsVeilEdge: Color(0xCC0D0805),
+    lyricsScene: Color(0xFF17100B),
+    lyricsInk: Color(0xFFFAF5EE),
+    lyricsAccent: Color(0xFFFF7A22),
+    lyricsOnAccent: Color(0xFF17100B),
+    lyricsDivider: Color(0x28D9C3AD),
   );
 }

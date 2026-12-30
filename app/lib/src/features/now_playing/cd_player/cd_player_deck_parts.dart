@@ -5,6 +5,8 @@ class _CdTopBar extends StatelessWidget {
   const _CdTopBar({
     required this.palette,
     required this.lidOpen,
+    required this.showLidToggle,
+    required this.useLyricsInk,
     required this.onClose,
     required this.onToggleLid,
     required this.onToggleDesk,
@@ -13,6 +15,8 @@ class _CdTopBar extends StatelessWidget {
 
   final CdPlayerPalette palette;
   final bool lidOpen;
+  final bool showLidToggle;
+  final bool useLyricsInk;
   final VoidCallback onClose;
   final VoidCallback onToggleLid;
   final VoidCallback onToggleDesk;
@@ -21,7 +25,9 @@ class _CdTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final fg = palette.deskText;
+    final fg = useLyricsInk
+        ? palette.lyricsInk.withValues(alpha: 0.86)
+        : palette.deskText;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -42,32 +48,33 @@ class _CdTopBar extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                key: const ValueKey('cd-player.toggle-lid'),
-                tooltip: lidOpen
-                    ? l10n.pick(
-                        '合上亚克力舱盖',
-                        'Close acrylic lid',
-                        zhTw: '闔上壓克力艙蓋',
-                        ja: 'アクリル蓋を閉じる',
-                      )
-                    : l10n.pick(
-                        '打开亚克力舱盖',
-                        'Open acrylic lid',
-                        zhTw: '開啟壓克力艙蓋',
-                        ja: 'アクリル蓋を開く',
-                      ),
-                color: fg,
-                constraints: const BoxConstraints(
-                  minWidth: LekisSizes.touchTargetMin,
-                  minHeight: LekisSizes.touchTargetMin,
+              if (showLidToggle)
+                IconButton(
+                  key: const ValueKey('cd-player.toggle-lid'),
+                  tooltip: lidOpen
+                      ? l10n.pick(
+                          '合上亚克力舱盖',
+                          'Close acrylic lid',
+                          zhTw: '闔上壓克力艙蓋',
+                          ja: 'アクリル蓋を閉じる',
+                        )
+                      : l10n.pick(
+                          '打开亚克力舱盖',
+                          'Open acrylic lid',
+                          zhTw: '開啟壓克力艙蓋',
+                          ja: 'アクリル蓋を開く',
+                        ),
+                  color: fg,
+                  constraints: const BoxConstraints(
+                    minWidth: LekisSizes.touchTargetMin,
+                    minHeight: LekisSizes.touchTargetMin,
+                  ),
+                  onPressed: onToggleLid,
+                  icon: Icon(
+                    lidOpen ? Icons.eject_outlined : Icons.layers_outlined,
+                    size: 21,
+                  ),
                 ),
-                onPressed: onToggleLid,
-                icon: Icon(
-                  lidOpen ? Icons.eject_outlined : Icons.layers_outlined,
-                  size: 21,
-                ),
-              ),
               IconButton(
                 key: const ValueKey('cd-player.toggle-desk'),
                 tooltip: palette.isDarkDesk
@@ -355,25 +362,9 @@ class _CdVolumeSlot extends ConsumerWidget {
   }
 }
 
-class _CdLyricsSlot extends ConsumerWidget {
-  const _CdLyricsSlot({required this.palette, required this.lowPower});
-
-  final CdPlayerPalette palette;
-  final bool lowPower;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final trackId = ref.watch(playbackProvider.select((s) => s.trackId));
-    return _CdLyricsCard(
-      palette: palette,
-      trackId: trackId,
-      lowPower: lowPower,
-    );
-  }
-}
-
 class _CdDeskFooter extends ConsumerWidget {
   const _CdDeskFooter({
+    super.key,
     required this.palette,
     required this.showLyrics,
     required this.keySounds,
@@ -568,12 +559,18 @@ class _CdDeskProgressBar extends StatefulWidget {
     required this.progress,
     required this.durationMs,
     required this.onSeek,
+    this.maxWidth = 320,
+    this.trackColor,
+    this.accentColor,
   });
 
   final CdPlayerPalette palette;
   final double progress;
   final int durationMs;
   final ValueChanged<double> onSeek;
+  final double maxWidth;
+  final Color? trackColor;
+  final Color? accentColor;
 
   @override
   State<_CdDeskProgressBar> createState() => _CdDeskProgressBarState();
@@ -596,6 +593,9 @@ class _CdDeskProgressBarState extends State<_CdDeskProgressBar> {
     final l10n = context.l10n;
     final value = (_dragFraction ?? widget.progress).clamp(0.0, 1.0);
     final pct = (value * 100).round();
+    final track =
+        widget.trackColor ?? widget.palette.deskText.withValues(alpha: 0.22);
+    final accent = widget.accentColor ?? widget.palette.accentOrange;
 
     return Focus(
       onKeyEvent: (_, event) {
@@ -621,7 +621,7 @@ class _CdDeskProgressBarState extends State<_CdDeskProgressBar> {
         onIncrease: () => _stepBy(0.05),
         onDecrease: () => _stepBy(-0.05),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 320),
+          constraints: BoxConstraints(maxWidth: widget.maxWidth),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final w = constraints.maxWidth;
@@ -652,9 +652,7 @@ class _CdDeskProgressBarState extends State<_CdDeskProgressBar> {
                           height: 2.6,
                           width: w,
                           decoration: BoxDecoration(
-                            color: widget.palette.deskText.withValues(
-                              alpha: 0.22,
-                            ),
+                            color: track,
                             borderRadius: BorderRadius.circular(1.3),
                           ),
                         ),
@@ -662,7 +660,7 @@ class _CdDeskProgressBarState extends State<_CdDeskProgressBar> {
                           height: 2.6,
                           width: w * value,
                           decoration: BoxDecoration(
-                            color: widget.palette.accentOrange,
+                            color: accent,
                             borderRadius: BorderRadius.circular(1.3),
                           ),
                         ),
@@ -676,7 +674,7 @@ class _CdDeskProgressBarState extends State<_CdDeskProgressBar> {
                             height: _dragFraction != null ? 12 : 8,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: widget.palette.accentOrange,
+                              color: accent,
                               border: Border.all(
                                 color: Colors.white.withValues(
                                   alpha: _dragFraction != null ? 0.85 : 0.45,
@@ -685,7 +683,7 @@ class _CdDeskProgressBarState extends State<_CdDeskProgressBar> {
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: widget.palette.accentOrange.withValues(
+                                  color: accent.withValues(
                                     alpha: _dragFraction != null ? 0.45 : 0.0,
                                   ),
                                   blurRadius: _dragFraction != null ? 8 : 0,
@@ -706,59 +704,6 @@ class _CdDeskProgressBarState extends State<_CdDeskProgressBar> {
                 ),
               );
             },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// CD 机桌面歌词浮层卡片（与浅木/胡桃木桌面融合的磨砂玻璃卡片）。
-class _CdLyricsCard extends StatelessWidget {
-  const _CdLyricsCard({
-    required this.palette,
-    required this.trackId,
-    required this.lowPower,
-  });
-
-  final CdPlayerPalette palette;
-  final int? trackId;
-  final bool lowPower;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.isDarkDesk
-            ? const Color(0xD91A1410)
-            : const Color(0xE0261C14),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.14),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.30),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Theme(
-          data: lekisOnMediaTheme(
-            scene: const Color(0xFF1A1410),
-            foreground: const Color(0xFFF8F5FC),
-            accent: palette.accentOrange,
-            onAccent: const Color(0xFF1A1410),
-          ),
-          child: LyricsView(
-            key: ValueKey('cd-lyrics-$trackId'),
-            trackId: trackId,
-            compact: true,
-            lowPower: lowPower,
           ),
         ),
       ),

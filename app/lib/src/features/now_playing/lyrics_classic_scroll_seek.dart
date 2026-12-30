@@ -29,6 +29,8 @@ class _LyricLineTile extends StatefulWidget {
     required this.browsing,
     required this.showHoverTimestamp,
     required this.lowPower,
+    this.presentation = LyricsPresentation.classic,
+    this.allowHoverHighlight = true,
     required this.onTap,
   });
 
@@ -48,6 +50,8 @@ class _LyricLineTile extends StatefulWidget {
   /// hovering reveals the line's time without shifting or overlapping text.
   final bool showHoverTimestamp;
   final bool lowPower;
+  final LyricsPresentation presentation;
+  final bool allowHoverHighlight;
   final VoidCallback onTap;
 
   @override
@@ -59,8 +63,17 @@ class _LyricLineTileState extends State<_LyricLineTile> {
   bool _pressed = false;
 
   bool get _active => widget.distance == 0;
+  bool get _isCdLiner => widget.presentation == LyricsPresentation.cdLiner;
+  bool get _showHovered => _hovered && widget.allowHoverHighlight;
 
   double _targetOpacity() {
+    if (_isCdLiner) {
+      if (_active) return _cdLinerOpacity(0);
+      if (_pressed) return 0.86;
+      if (_showHovered) return 0.78;
+      final base = _cdLinerOpacity(widget.distance);
+      return widget.browsing ? math.max(base, 0.42) : base;
+    }
     if (_active) return _lineOpacity(0);
     if (_hovered || _pressed) return 0.92;
     final base = _lineOpacity(widget.distance);
@@ -89,19 +102,27 @@ class _LyricLineTileState extends State<_LyricLineTile> {
         widget.style.color ??
         DefaultTextStyle.of(context).style.color ??
         Colors.white;
-    // Use crisp pure white on dark/media backdrops so inactive lines never
-    // shift towards muddy brown or grey.
-    final fg = rawFg.computeLuminance() > 0.5 ? Colors.white : rawFg;
-    final baseStyle = widget.style.copyWith(
-      fontWeight: _active ? FontWeight.w800 : FontWeight.w700,
-      height: 1.28,
-      letterSpacing: _active ? -0.3 : -0.15,
-    );
+    // In Classic mode, snap light ink to crisp pure white on dark backdrops;
+    // in CD Liner mode preserve the warm ivory / deep espresso wood-desk ink.
+    final fg = !_isCdLiner && rawFg.computeLuminance() > 0.5
+        ? Colors.white
+        : rawFg;
+    final baseStyle = _isCdLiner
+        ? widget.style.copyWith(
+            fontWeight: _active ? FontWeight.w700 : FontWeight.w500,
+            height: 1.42,
+            letterSpacing: _active ? -0.15 : 0.0,
+          )
+        : widget.style.copyWith(
+            fontWeight: _active ? FontWeight.w800 : FontWeight.w700,
+            height: 1.28,
+            letterSpacing: _active ? -0.3 : -0.15,
+          );
     final lineStyle = lyricTextStyleFor(line.text, baseStyle);
     final translationBase = widget.style.copyWith(
-      fontSize: (widget.style.fontSize ?? 32) * 0.60,
-      fontWeight: FontWeight.w600,
-      height: 1.32,
+      fontSize: (widget.style.fontSize ?? 32) * (_isCdLiner ? 0.72 : 0.60),
+      fontWeight: _isCdLiner ? FontWeight.w400 : FontWeight.w600,
+      height: _isCdLiner ? 1.42 : 1.32,
       letterSpacing: 0,
     );
     final translationStyle = translation == null
@@ -111,7 +132,12 @@ class _LyricLineTileState extends State<_LyricLineTile> {
     // Subtle soft glow on the active line over dark blurred artwork.
     final activeGlow =
         _active && !widget.lowPower && fg.computeLuminance() > 0.5
-        ? [Shadow(color: fg.withValues(alpha: 0.18), blurRadius: 16)]
+        ? [
+            Shadow(
+              color: fg.withValues(alpha: _isCdLiner ? 0.14 : 0.18),
+              blurRadius: _isCdLiner ? 12 : 16,
+            ),
+          ]
         : null;
     final focusedLineStyle = activeGlow == null
         ? lineStyle
@@ -155,7 +181,9 @@ class _LyricLineTileState extends State<_LyricLineTile> {
     );
 
     final sigma = widget.blur && widget.distance.abs() <= _blurWindow
-        ? _lineBlur(widget.distance)
+        ? (_isCdLiner
+              ? _cdLinerBlur(widget.distance)
+              : _lineBlur(widget.distance))
         : 0.0;
     if (!widget.lowPower || sigma >= 0.05) {
       textBlock = TweenAnimationBuilder<double>(
@@ -174,17 +202,58 @@ class _LyricLineTileState extends State<_LyricLineTile> {
       );
     }
 
+    final hoverAlpha = _isCdLiner
+        ? (fg.computeLuminance() > 0.5 ? 0.045 : 0.055)
+        : 0.08;
+    final pressAlpha = _isCdLiner
+        ? (fg.computeLuminance() > 0.5 ? 0.09 : 0.10)
+        : 0.13;
     final pillFill = _pressed
-        ? fg.withValues(alpha: 0.13)
-        : _hovered
-        ? fg.withValues(alpha: 0.08)
+        ? fg.withValues(alpha: pressAlpha)
+        : _showHovered
+        ? fg.withValues(alpha: hoverAlpha)
         : Colors.transparent;
     final instant = widget.lowPower || MediaQuery.disableAnimationsOf(context);
-    final timestampStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
-      fontSize: 12,
+    final theme = Theme.of(context);
+    final timestampStyle = theme.textTheme.labelSmall?.copyWith(
+      fontSize: _isCdLiner ? 11.5 : 12,
       fontWeight: FontWeight.w500,
-      color: fg.withValues(alpha: 0.62),
+      color: fg.withValues(alpha: _isCdLiner ? 0.56 : 0.62),
       fontFeatures: LekisText.tabularFigures,
+    );
+    final tileContent = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: AnimatedScale(
+            scale: _active ? 1.0 : 0.96,
+            alignment: Alignment.centerLeft,
+            duration: instant
+                ? Duration.zero
+                : LekisMotion.settleDuration(LekisMotion.springStandard),
+            curve: LekisSpringCurve(LekisMotion.springStandard),
+            child: textBlock,
+          ),
+        ),
+        if (widget.showHoverTimestamp) ...[
+          const SizedBox(width: LekisSpacing.md),
+          SizedBox(
+            width: _isCdLiner ? 44 : 52,
+            child: _showHovered
+                ? Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      formatLyricTimestamp(line.startMs),
+                      key: ValueKey('lyrics.line-timestamp-${widget.index}'),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: timestampStyle,
+                    ),
+                  )
+                : null,
+          ),
+        ],
+      ],
     );
 
     return Semantics(
@@ -223,50 +292,38 @@ class _LyricLineTileState extends State<_LyricLineTile> {
             curve: Curves.easeOutCubic,
             decoration: BoxDecoration(
               color: pillFill,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(_isCdLiner ? 10 : 14),
             ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: LekisSpacing.md,
-              vertical: LekisSpacing.md,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: AnimatedScale(
-                    scale: _active ? 1.0 : 0.96,
-                    alignment: Alignment.centerLeft,
-                    duration: instant
-                        ? Duration.zero
-                        : LekisMotion.settleDuration(
-                            LekisMotion.springStandard,
-                          ),
-                    curve: LekisSpringCurve(LekisMotion.springStandard),
-                    child: textBlock,
+            padding: _isCdLiner
+                ? const EdgeInsetsDirectional.fromSTEB(14, 9, 10, 9)
+                : const EdgeInsets.symmetric(
+                    horizontal: LekisSpacing.md,
+                    vertical: LekisSpacing.md,
                   ),
-                ),
-                if (widget.showHoverTimestamp) ...[
-                  const SizedBox(width: LekisSpacing.md),
-                  SizedBox(
-                    width: 52,
-                    child: _hovered
-                        ? Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Text(
-                              formatLyricTimestamp(line.startMs),
-                              key: ValueKey(
-                                'lyrics.line-timestamp-${widget.index}',
-                              ),
-                              maxLines: 1,
-                              softWrap: false,
-                              style: timestampStyle,
+            child: _isCdLiner
+                ? Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      PositionedDirectional(
+                        start: -10,
+                        top: 4,
+                        bottom: 4,
+                        width: 2.5,
+                        child: AnimatedContainer(
+                          duration: instant ? Duration.zero : LekisMotion.fast,
+                          curve: Curves.easeOutCubic,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: _active ? 0.90 : 0.0,
                             ),
-                          )
-                        : null,
-                  ),
-                ],
-              ],
-            ),
+                            borderRadius: BorderRadius.circular(1.5),
+                          ),
+                        ),
+                      ),
+                      tileContent,
+                    ],
+                  )
+                : tileContent,
           ),
         ),
       ),

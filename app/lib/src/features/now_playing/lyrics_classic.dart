@@ -29,6 +29,16 @@ import 'package:material_ui/material_ui.dart';
 part 'lyrics_classic_karaoke.dart';
 part 'lyrics_classic_scroll_seek.dart';
 
+/// Visual presentation profile for synced and plain lyrics.
+///
+/// * [classic]: Apple Music / Spotify-style Classic Now Playing lyrics
+///   (default, full-bleed fluid backdrop).
+/// * [cdLiner]: Warm editorial liner-notes presentation for the Braun M-701
+///   CD Player — responsive CJK-friendly sizing, crisp `w700` vs `w500`
+///   weight hierarchy, Braun-accent active gutter tick, deliberate-motion
+///   pointer hover guard, and gentler optical blur.
+enum LyricsPresentation { classic, cdLiner }
+
 /// Where the active line sits, as a fraction of the viewport height (~36% from
 /// top gives upcoming lyrics generous breathing room like Apple Music).
 const double _activeLineAnchor = 0.36;
@@ -70,6 +80,31 @@ double _lineBlur(int distance) => switch (distance.abs()) {
   _ => 2.2,
 };
 
+/// Gentler optical depth-of-field blur for [LyricsPresentation.cdLiner] so
+/// distant lines stay clean and editorial on both warm oak and dark walnut.
+double _cdLinerBlur(int distance) => switch (distance.abs()) {
+  0 => 0.0,
+  1 => 0.5,
+  2 => 1.0,
+  _ => 1.5,
+};
+
+/// Editorial opacity hierarchy for [LyricsPresentation.cdLiner].
+double _cdLinerOpacity(int distance) => switch (distance.abs()) {
+  0 => 0.98,
+  1 => distance > 0 ? 0.46 : 0.36,
+  2 => 0.30,
+  _ => 0.22,
+};
+
+/// Responsive base font size for [LyricsPresentation.cdLiner], tuned so
+/// typical 13–16 char CJK lyric lines fit cleanly on a single line at
+/// narrow desktop & phone widths without single-character orphan wraps.
+double _cdLinerFontSize(double width, double userScale) {
+  final t = ((width - 320.0) / 220.0).clamp(0.0, 1.0);
+  return (18.0 + t * 4.5) * userScale;
+}
+
 /// Soft top (~8%) / bottom (~14%) fade so lyrics melt organically into the
 /// blurred album-artwork backdrop.
 Widget _edgeFade({required Widget child}) => ShaderMask(
@@ -99,6 +134,8 @@ class ClassicLyrics extends ConsumerStatefulWidget {
     required this.style,
     this.compact = false,
     this.lowPower = false,
+    this.presentation = LyricsPresentation.classic,
+    this.fontScale = 1.0,
   });
 
   final ParsedLyrics lyrics;
@@ -109,6 +146,12 @@ class ClassicLyrics extends ConsumerStatefulWidget {
 
   /// 减少动态 / 低电量：不做逐行模糊与动画过渡。
   final bool lowPower;
+
+  /// Visual presentation profile (default [LyricsPresentation.classic]).
+  final LyricsPresentation presentation;
+
+  /// User-configured lyrics font scale (used by responsive profiles).
+  final double fontScale;
 
   @override
   ConsumerState<ClassicLyrics> createState() => _ClassicLyricsState();
@@ -128,8 +171,12 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
   int? _active;
   bool _userScrolling = false;
   bool _pointerHovering = false;
+  bool _hoverArmed = false;
+  Offset? _lastPointerPos;
   bool _programmaticScroll = false;
   Timer? _resumeTimer;
+
+  bool get _isCdLiner => widget.presentation == LyricsPresentation.cdLiner;
 
   static List<GlobalKey> _keysFor(ParsedLyrics l) =>
       List.generate(l.lines.length, (_) => GlobalKey());
@@ -138,11 +185,16 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
       widget.lyrics.lines.isNotEmpty &&
       widget.lyrics.lines.first.startMs >= _interludeMinMs;
 
-  double get _lineWidth =>
-      widget.compact ? _compactMaxLineWidth : _maxLineWidth;
+  double get _lineWidth => _isCdLiner
+      ? 560
+      : (widget.compact ? _compactMaxLineWidth : _maxLineWidth);
 
-  double get _horizontalPadding =>
-      widget.compact ? LekisSpacing.md : LekisSpacing.lg;
+  double _horizontalPaddingFor(double viewportWidth) {
+    if (_isCdLiner) {
+      return viewportWidth < 460 ? 10.0 : LekisSpacing.md;
+    }
+    return widget.compact ? LekisSpacing.md : LekisSpacing.lg;
+  }
 
   @override
   void didUpdateWidget(covariant ClassicLyrics old) {
@@ -276,6 +328,13 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
     if (active != _active) {
       final first = _active == null;
       _active = active;
+      // In CD liner mode, auto-advancing to a new line disarms stationary-
+      // pointer hover so the cursor never leaves a stuck highlight box on
+      // whichever line scrolled underneath it.
+      if (_isCdLiner && !first && !_userScrolling && _hoverArmed) {
+        _hoverArmed = false;
+        _pointerHovering = false;
+      }
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => mounted ? _follow(active, animate: !first) : null,
       );
@@ -287,7 +346,8 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
       );
     });
 
-    final browsing = _userScrolling || _pointerHovering;
+    final allowHover = !_isCdLiner || _hoverArmed;
+    final browsing = _userScrolling || (_pointerHovering && allowHover);
     // Smoothly clear depth-of-field blur while hovering or manually scrolling
     // so reading ahead/back is crystal clear; also skip during route flight.
     final blurOn =
@@ -301,14 +361,48 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
         final w = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
-        final showHoverTimestamp = !widget.compact && w >= 360;
+        final showHoverTimestamp = _isCdLiner
+            ? w >= 460
+            : (!widget.compact && w >= 360);
+        final effectiveStyle = _isCdLiner
+            ? widget.style.copyWith(
+                fontSize: _cdLinerFontSize(w, widget.fontScale),
+              )
+            : widget.style;
+        final hPad = _horizontalPaddingFor(w);
 
         return MouseRegion(
-          onEnter: (_) {
+          onEnter: (event) {
+            if (_isCdLiner) {
+              // Wait for deliberate pointer motion before showing hover
+              // chrome so mounting over a stationary cursor stays calm.
+              _lastPointerPos = event.position;
+              return;
+            }
             if (!_pointerHovering) setState(() => _pointerHovering = true);
           },
+          onHover: _isCdLiner
+              ? (event) {
+                  final prev = _lastPointerPos;
+                  _lastPointerPos = event.position;
+                  if (!_hoverArmed &&
+                      prev != null &&
+                      (event.position - prev).distanceSquared >= 9.0) {
+                    setState(() {
+                      _hoverArmed = true;
+                      _pointerHovering = true;
+                    });
+                  }
+                }
+              : null,
           onExit: (_) {
-            if (_pointerHovering) setState(() => _pointerHovering = false);
+            _lastPointerPos = null;
+            if (_pointerHovering || _hoverArmed) {
+              setState(() {
+                _pointerHovering = false;
+                _hoverArmed = false;
+              });
+            }
           },
           child: Listener(
             onPointerSignal: (event) {
@@ -330,8 +424,8 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
                     padding: EdgeInsets.only(
                       top: h * _activeLineAnchor,
                       bottom: h * (1 - _activeLineAnchor),
-                      left: _horizontalPadding,
-                      right: _horizontalPadding,
+                      left: hPad,
+                      right: hPad,
                     ),
                     child: Align(
                       alignment: Alignment.topLeft,
@@ -346,7 +440,7 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
                               if (_hasIntro)
                                 _InterludeDots(
                                   key: _introKey,
-                                  style: widget.style,
+                                  style: effectiveStyle,
                                   active: active < 0,
                                   startMs: 0,
                                   endMs: lyrics.lines.first.startMs,
@@ -359,12 +453,14 @@ class _ClassicLyricsState extends ConsumerState<ClassicLyrics>
                                   nextStartMs: i + 1 < lyrics.lines.length
                                       ? lyrics.lines[i + 1].startMs
                                       : null,
-                                  style: widget.style,
+                                  style: effectiveStyle,
                                   distance: i - active,
                                   blur: blurOn,
                                   browsing: browsing,
                                   showHoverTimestamp: showHoverTimestamp,
                                   lowPower: widget.lowPower,
+                                  presentation: widget.presentation,
+                                  allowHoverHighlight: allowHover,
                                   onTap: () => _seekToLine(i),
                                 ),
                             ],
