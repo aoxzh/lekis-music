@@ -2,6 +2,21 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本（**Patch `x.y.Z` 为日常缺陷修复、小功能与社区 Issue 迭代默认选项，Minor `x.Y.0` 仅用于里程碑特性发布**）；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [2.1.1] - 2027-01-01
+
+### Emby 4.8 / 4.9 完整协议兼容与首次添加闪退修复（#37）
+
+- **全面重写并模块化 Emby / Jellyfin Provider**：将原单体客户端拆分为 `jellyfin/{mod,parse,playlists,tests}.rs` 并移出 `LEGACY_RATCHET`；支持 `/emby` 路径前缀自动探测缓存、`X-Emby-Token` + `X-Emby-Authorization` 双认证头、Emby `/Users` 与 `/Users/Query` 用户 ID 自动解析、宽松容错的 JSON `null`/负整数/整型 ID 解析（修复扫描中途报「出现了意外错误」）、移除未解析的 `MediaSources` 重负载字段并优化分页稳定性、补齐转码 `PlaySessionId` / `UserId`、`PlayedItems` 空体播放上报以及 Emby 专属歌单创建/删除接口。
+- **新增 Emby / Jellyfin 用户名密码登录**：在添加/编辑表单中新增「API 密钥 / 用户名密码」认证方式切换（通过 `POST /emby/Users/AuthenticateByName` 一次性换取访问令牌直接写入 Rust 凭证库，不保存明文密码），与原有 API 密钥方式并列支持。
+- **修复桌面端首次添加 Emby / 远程音源闪退与界面缺陷**：提交前自动释放焦点并仅在移动端启用 `AutofillGroup`，修复 `dispose()` / 异步返回后的 `TextEditingController` 崩溃；缓存 `SourceDetail` 凭证状态避免每次扫描进度在 UI 线程同步加解密；修复新建音源瞬间闪现「未找到音源」并补齐备用地址逐行校验。
+- **优化 HTTP 错误与故障转移分类**：400/405/3xx 响应不再被吞没为不透明的 `Internal` 错误，支持同主机安全的 `http -> https` 升级；`resolve_user_id` 保留网络错误以便正常故障转移；对 API Key 执行首尾空白裁剪与换行校验。
+
+### 播放队列、Connect 与稳定性回归修复（#33 及 v2.1.0 深度审查）
+
+- **修复自动播放、Connect 与队列暂存竞态**：修复自动播放监听器（`run_autoplay_watcher`）的 TOCTOU 竞态，改为引擎内原子校验的 `AutoplayAppend` 命令；修复 Lekis Connect `PlayIndex` 跳曲导致活跃队列暂存意外脱离与重新洗牌的问题（改用 `JumpToQueueIndex`）；修复自动续播（`auto_continue_watcher`）在校验前误清在途队列暂存绑定，以及恢复超时提前标记 `applied=true` 导致误脱离的竞态。
+- **修复队列暂存交互死锁并完善四语本地化**：修复队列暂存切换在菜单关闭/组件卸载时可能锁死切换状态的死锁风险，以及连续双击清除「保存上一个」撤销提示的问题；补齐 4 语言队列暂存错误本地化；保存/重命名弹窗默认全选建议名称（回应 #33 建议）。
+- **桌面端崩溃诊断与日志脱敏加固**：新增桌面端 Rust panic hook（带防重入保护与安全 stderr 写入）及 Flutter 未捕获异常日志记录，并修复日志脱敏器（`logs::redact`）在多凭证与 Unicode 行上的越界切片问题。
+
 ## [2.1.0] - 2026-12-31
 
 ### 命名队列暂存 / 多队列会话（#33）

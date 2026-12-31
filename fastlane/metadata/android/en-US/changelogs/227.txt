@@ -1,0 +1,3 @@
+v2.1.1:
+- #37: Full Emby 4.8/4.9 protocol compatibility (auto /emby prefix, dual auth headers, tolerant JSON parsing, transcoded PlaySessionId & Emby playlists), Username & Password login (token-only storage), desktop Add Source crash fixes & smarter HTTP failover
+- #33 & stability: Fix autoplay race, Connect track-jump stash detach, auto-continue & stash switch deadlock, pre-select stash dialog name, 4-locale stash errors, crash logging & Unicode log redaction
