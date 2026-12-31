@@ -390,7 +390,9 @@ class _SourceFormState extends ConsumerState<SourceForm> {
     useKey: _kind == SourceKindDto.sftp && _useKey,
     keyPassphrase: _useTypedSecret && _useKey ? _passphrase.text : '',
     usePasswordAuth: _isMediaServerPasswordKind && _usePasswordAuth,
-    userId: _isMediaServerPasswordKind && _usePasswordAuth ? _userId : '',
+    userId: _isMediaServerPasswordKind && _usePasswordAuth && !_needsReauth
+        ? _userId
+        : '',
     // 备用地址只对网络音源有意义；本地文件夹永远只有一个路径。
     alternateAddresses: _isNetwork
         ? _alternates.text

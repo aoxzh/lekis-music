@@ -353,18 +353,18 @@ class QueueStashActions {
     required bool autoPlay,
     String? stashCurrentAs,
   }) async {
-    if (_switching) return null;
-    _switching = true;
-    _ref.read(queueStashSwitchingIdProvider.notifier).set(stash.id);
+    if (_switching || !context.mounted) return null;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final arb = context.l10n.arb;
     try {
+      _switching = true;
+      _ref.read(queueStashSwitchingIdProvider.notifier).set(stash.id);
       final result = await _gateway.switchQueueStash(
         id: stash.id,
         autoPlay: autoPlay,
         stashCurrentAs: stashCurrentAs,
       );
-      _bumpRevision();
+      if (_ref.mounted) _bumpRevision();
       final base = autoPlay
           ? arb.queueStashSwitched(result.stash.name)
           : arb.queueStashLoadedPaused(result.stash.name);

@@ -430,11 +430,11 @@ void main() {
       );
     }
 
-    // SMB requires host + share and rejects wrong scheme or traversal.
+    // SMB requires host + share and rejects wrong scheme, whitespace, :0 port, or traversal.
     expect(
       SourceValidators.alternateAddresses(
         SourceKindDto.smb,
-        '100.64.0.2/music\nsmb://192.168.1.10:445/music/lossless',
+        '100.64.0.2/music\nsmb://192.168.1.10:445/music/lossless\nsmb://[2001:db8::1]:445/music\nsmb://100.64.0.2/My Music',
       ),
       isNull,
     );
@@ -449,6 +449,31 @@ void main() {
       ),
       SourcesStrings.errHostInvalid,
     );
+    for (final badSmbHost in const [
+      'smb://bad host/music',
+      '100.64.0.2 123/music',
+      'smb://bad\thost/music',
+      'smb://[2001:db8::1] /music',
+    ]) {
+      expect(
+        SourceValidators.alternateAddresses(SourceKindDto.smb, badSmbHost),
+        SourcesStrings.errHostInvalid,
+        reason: badSmbHost,
+      );
+    }
+    for (final zeroPortSmb in const [
+      'smb://100.64.0.2:0/music',
+      '100.64.0.2:0/music',
+      'smb://100.64.0.2:00/music',
+      'smb://[2001:db8::1]:0/music',
+      '[::1]:0/music',
+    ]) {
+      expect(
+        SourceValidators.alternateAddresses(SourceKindDto.smb, zeroPortSmb),
+        SourcesStrings.errPortInvalid,
+        reason: zeroPortSmb,
+      );
+    }
     expect(
       SourceValidators.alternateAddresses(
         SourceKindDto.smb,
@@ -457,11 +482,11 @@ void main() {
       SourcesStrings.errPathInvalid,
     );
 
-    // NFS requires host + export path and rejects traversal in path or subdir.
+    // NFS requires host + export path and rejects whitespace, :0 port, or traversal.
     expect(
       SourceValidators.alternateAddresses(
         SourceKindDto.nfs,
-        'nfs://100.64.0.2/volume1/music\n192.168.1.10/export/audio?subdir=flac',
+        'nfs://100.64.0.2/volume1/music\n192.168.1.10/export/audio?subdir=flac\nnfs://[2001:db8::1]:2049/volume1/music',
       ),
       isNull,
     );
@@ -472,6 +497,27 @@ void main() {
       ),
       SourcesStrings.errExportRequired,
     );
+    for (final badNfsHost in const [
+      'nfs://bad host/volume1/music',
+      '100.64.0.2 123/volume1/music',
+    ]) {
+      expect(
+        SourceValidators.alternateAddresses(SourceKindDto.nfs, badNfsHost),
+        SourcesStrings.errHostInvalid,
+        reason: badNfsHost,
+      );
+    }
+    for (final zeroPortNfs in const [
+      'nfs://100.64.0.2:0/volume1/music',
+      '100.64.0.2:0/volume1/music',
+      'nfs://[::1]:0/volume1/music',
+    ]) {
+      expect(
+        SourceValidators.alternateAddresses(SourceKindDto.nfs, zeroPortNfs),
+        SourcesStrings.errPortInvalid,
+        reason: zeroPortNfs,
+      );
+    }
     expect(
       SourceValidators.alternateAddresses(
         SourceKindDto.nfs,
@@ -480,21 +526,38 @@ void main() {
       SourcesStrings.errPathInvalid,
     );
 
-    // SFTP accepts host with optional port/path, rejects bad port or scheme.
+    // SFTP accepts host with optional port/path, rejects whitespace, :0/bad port, or scheme.
     expect(
       SourceValidators.alternateAddresses(
         SourceKindDto.sftp,
-        'sftp://100.64.0.2:22/volume1/music\n192.168.1.10',
+        'sftp://100.64.0.2:22/volume1/music\n192.168.1.10\nsftp://[2001:db8::1]:2222/music',
       ),
       isNull,
     );
-    expect(
-      SourceValidators.alternateAddresses(
-        SourceKindDto.sftp,
-        'sftp://100.64.0.2:70000/music',
-      ),
-      SourcesStrings.errPortInvalid,
-    );
+    for (final badSftpHost in const [
+      'sftp://bad host:22/music',
+      '100.64.0.2 123/music',
+      '100.64.0.2 123',
+    ]) {
+      expect(
+        SourceValidators.alternateAddresses(SourceKindDto.sftp, badSftpHost),
+        SourcesStrings.errHostInvalid,
+        reason: badSftpHost,
+      );
+    }
+    for (final badSftpPort in const [
+      'sftp://100.64.0.2:70000/music',
+      'sftp://100.64.0.2:0/music',
+      '100.64.0.2:0',
+      'sftp://[::1]:0/music',
+      '[::1]:0',
+    ]) {
+      expect(
+        SourceValidators.alternateAddresses(SourceKindDto.sftp, badSftpPort),
+        SourcesStrings.errPortInvalid,
+        reason: badSftpPort,
+      );
+    }
     expect(
       SourceValidators.alternateAddresses(
         SourceKindDto.sftp,
@@ -1093,6 +1156,161 @@ void main() {
         expect(find.text(SourcesStrings.errUsernameRequired), findsOneWidget);
         expect(find.text(SourcesStrings.errPasswordRequired), findsOneWidget);
         expect(gateway.updatedSources, isEmpty);
+      },
+    );
+
+    for (final kind in const [SourceKindDto.emby, SourceKindDto.jellyfin]) {
+      testWidgets(
+        'clicking Replace password on ${kind.name} password-auth source rejects empty submission and allows Keep password',
+        (tester) async {
+          tester.view.physicalSize = const Size(520, 1400);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          final gateway = _StubSourceGateway()
+            ..savedCredentials['ref-pw'] = 'saved-access-token';
+          final existing = SourceConfigDto(
+            id: 25,
+            kind: kind,
+            name: 'Edit ${kind.name}',
+            addresses: const ['http://192.168.1.10:8096'],
+            rootPath: '',
+            credentialRef: 'ref-pw',
+            options: const {'username': 'alice', 'user_id': 'uid-alice'},
+            enabled: true,
+          );
+          int? doneId;
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                sourceActionsProvider.overrideWith(
+                  (ref) => _NoScanSourceActions(ref, gateway: gateway),
+                ),
+              ],
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                home: Scaffold(
+                  body: SourceForm(
+                    kind: kind,
+                    existing: existing,
+                    onBack: () {},
+                    onDone: (id) => doneId = id,
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          expect(find.text(SourcesStrings.replacePassword), findsOneWidget);
+          await tester.tap(find.text(SourcesStrings.replacePassword));
+          await tester.pump();
+
+          expect(find.text(SourcesStrings.newPassword), findsOneWidget);
+          expect(find.text(SourcesStrings.keepPassword), findsOneWidget);
+
+          // Empty submission must fail validation instead of silently keeping old token.
+          await tester.tap(find.text(SourcesStrings.saveChanges));
+          await tester.pump();
+          expect(find.text(SourcesStrings.errPasswordRequired), findsOneWidget);
+          expect(gateway.loginCalls, isEmpty);
+          expect(gateway.updatedSources, isEmpty);
+          expect(doneId, isNull);
+
+          // Test connection with empty new password is also rejected by validation.
+          await tester.tap(find.byKey(const ValueKey('source-form-test')));
+          await tester.pump();
+          expect(find.text(SourcesStrings.errPasswordRequired), findsOneWidget);
+          expect(gateway.loginCalls, isEmpty);
+
+          // Clicking Keep password hides the password field and allows saving metadata.
+          await tester.tap(find.text(SourcesStrings.keepPassword));
+          await tester.pump();
+          expect(
+            find.text(SourcesStrings.credentialSavedNotice),
+            findsOneWidget,
+          );
+
+          await tester.tap(find.text(SourcesStrings.saveChanges));
+          await tester.pump();
+          await tester.pump();
+          expect(doneId, 25);
+          expect(gateway.loginCalls, isEmpty);
+          expect(gateway.updatedSources.length, 1);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'changing username on password-auth Emby clears stale user_id when login returns empty userId',
+      (tester) async {
+        tester.view.physicalSize = const Size(520, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final gateway = _StubSourceGateway()
+          ..savedCredentials['ref-emby-pw'] = 'saved-access-token'
+          ..nextLogin = const MediaServerLoginDto(
+            userId: '',
+            serverName: 'Home Emby',
+            resolvedBaseUrl: 'http://192.168.1.10:8096/emby',
+          );
+        const existing = SourceConfigDto(
+          id: 30,
+          kind: SourceKindDto.emby,
+          name: 'Home Emby',
+          addresses: ['http://192.168.1.10:8096/emby'],
+          rootPath: '',
+          credentialRef: 'ref-emby-pw',
+          options: {'username': 'alice', 'user_id': 'stale-alice-uid'},
+          enabled: true,
+        );
+        int? doneId;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sourceActionsProvider.overrideWith(
+                (ref) => _NoScanSourceActions(ref, gateway: gateway),
+              ),
+            ],
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: Scaffold(
+                body: SourceForm(
+                  kind: SourceKindDto.emby,
+                  existing: existing,
+                  onBack: () {},
+                  onDone: (id) => doneId = id,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Change username from alice -> bob; reauth forces password input.
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'alice'),
+          'bob',
+        );
+        await tester.pump();
+
+        expect(find.text(SourcesStrings.fieldPassword), findsOneWidget);
+        final fields = find.byType(TextFormField);
+        await tester.enterText(fields.at(2), 'bob-new-pw');
+        await tester.tap(find.text(SourcesStrings.saveChanges));
+        await tester.pump();
+        await tester.pump();
+
+        expect(doneId, 30);
+        expect(gateway.loginCalls.length, 1);
+        expect(gateway.loginCalls.single.username, 'bob');
+        expect(gateway.updatedSources.length, 1);
+        final updated = gateway.updatedSources.single;
+        expect(updated.options['username'], 'bob');
+        expect(updated.options.containsKey('user_id'), isFalse);
+        expect(tester.takeException(), isNull);
       },
     );
   });

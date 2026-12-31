@@ -191,9 +191,7 @@ class SourceCredentialService {
           password: secret,
           credentialRef: tempRef,
         );
-        if (login.userId.trim().isNotEmpty) {
-          effectiveUserId = login.userId.trim();
-        }
+        effectiveUserId = login.userId.trim();
         if (login.resolvedBaseUrl.trim().isNotEmpty) {
           effectiveUrl = login.resolvedBaseUrl.trim();
         }
@@ -235,8 +233,7 @@ class SourceCredentialService {
     MediaServerLoginDto login, {
     required bool fillName,
   }) {
-    final userId = login.userId.trim();
-    if (userId.isNotEmpty) draft.userId = userId;
+    draft.userId = login.userId.trim();
     final resolvedUrl = login.resolvedBaseUrl.trim();
     if (resolvedUrl.isNotEmpty) draft.url = resolvedUrl;
     if (fillName && draft.name.trim().isEmpty) {

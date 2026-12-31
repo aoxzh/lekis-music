@@ -242,6 +242,7 @@ class _QueueStashListItem extends StatelessWidget {
             subtitle: _trackLine(),
             actions: actions,
           );
+    if (!context.mounted) return;
     if (chosen != null) _handleAction(chosen);
   }
 

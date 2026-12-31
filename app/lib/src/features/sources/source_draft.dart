@@ -706,19 +706,29 @@ abstract final class SourceValidators {
   }) {
     if (value.contains(RegExp(r'[\r\n]'))) return SourcesStrings.errHostInvalid;
     final candidate = value.contains('://') ? value : '$scheme://$value';
+    final afterScheme = candidate.substring(candidate.indexOf('://') + 3);
+    final withoutQuery = afterScheme.split(RegExp(r'[?#]')).first;
+    final slashIdx = withoutQuery.indexOf('/');
+    final rawAuthority = slashIdx == -1
+        ? withoutQuery
+        : withoutQuery.substring(0, slashIdx);
+    if (rawAuthority.isEmpty || rawAuthority.contains(RegExp(r'\s'))) {
+      return SourcesStrings.errHostInvalid;
+    }
     final uri = Uri.tryParse(candidate);
-    if (uri == null ||
-        uri.scheme != scheme ||
-        uri.host.isEmpty ||
-        uri.host.contains(RegExp(r'\s'))) {
+    if (uri == null || uri.scheme != scheme || uri.host.isEmpty) {
       return SourcesStrings.errHostInvalid;
     }
     if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) {
       return SourcesStrings.errPortInvalid;
     }
-    final afterScheme = candidate.substring(candidate.indexOf('://') + 3);
-    final withoutQuery = afterScheme.split(RegExp(r'[?#]')).first;
-    final slashIdx = withoutQuery.indexOf('/');
+    final rawPort = _extractRawAuthorityPort(rawAuthority);
+    if (rawPort != null && rawPort.isNotEmpty) {
+      final parsedPort = int.tryParse(rawPort);
+      if (parsedPort == null || parsedPort < 1 || parsedPort > 65535) {
+        return SourcesStrings.errPortInvalid;
+      }
+    }
     if (slashIdx != -1) {
       final rawPath = withoutQuery.substring(slashIdx + 1);
       final rawPathErr = subPath(rawPath);
@@ -742,6 +752,21 @@ abstract final class SourceValidators {
       if (subdirErr != null) return subdirErr;
     }
     return null;
+  }
+
+  static String? _extractRawAuthorityPort(String rawAuthority) {
+    final atIdx = rawAuthority.lastIndexOf('@');
+    final hostPort = atIdx == -1
+        ? rawAuthority
+        : rawAuthority.substring(atIdx + 1);
+    if (hostPort.startsWith('[')) {
+      final closeBracket = hostPort.indexOf(']');
+      if (closeBracket == -1) return null;
+      final rest = hostPort.substring(closeBracket + 1);
+      return rest.startsWith(':') ? rest.substring(1) : null;
+    }
+    final colonIdx = hostPort.lastIndexOf(':');
+    return colonIdx == -1 ? null : hostPort.substring(colonIdx + 1);
   }
 
   static String? username(String? v) =>

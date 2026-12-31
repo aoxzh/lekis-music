@@ -343,6 +343,45 @@ void main() {
     expect(gateway.lastTested!.options.values.contains('pw-123'), isFalse);
     expect(gateway.credentials, isEmpty);
   });
+
+  test('re-authenticating password-auth media server clears stale user_id when loginMediaServer returns empty userId', () async {
+    const existing = SourceConfigDto(
+      id: 12,
+      kind: SourceKindDto.emby,
+      name: 'Home Emby',
+      addresses: ['http://192.168.1.10:8096/emby'],
+      rootPath: '',
+      credentialRef: 'ref-emby',
+      options: {'username': 'alice', 'user_id': 'stale-alice-uid'},
+      enabled: true,
+    );
+    gateway.credentials['ref-emby'] = 'old-alice-token';
+    gateway.nextLogin = const MediaServerLoginDto(
+      userId: '   ',
+      serverName: 'Home Emby',
+      resolvedBaseUrl: 'http://192.168.1.10:8096/emby',
+    );
+
+    // Even if a draft still carries the prior userId, testDraft must drop it.
+    final testDraft = SourceDraft.fromConfig(existing)
+      ..username = 'bob'
+      ..secret = 'bob-pw';
+    expect(testDraft.userId, 'stale-alice-uid');
+    await service.testDraft(testDraft, existing: existing);
+    expect(gateway.lastTested!.options['username'], 'bob');
+    expect(gateway.lastTested!.options.containsKey('user_id'), isFalse);
+
+    // And update() must unconditionally assign trimmed empty userId so stale user_id never persists.
+    gateway.calls.clear();
+    final updateDraft = SourceDraft.fromConfig(existing)
+      ..username = 'bob'
+      ..secret = 'bob-pw';
+    await service.update(existing, updateDraft);
+    expect(gateway.calls, ['login:ref-emby', 'update']);
+    expect(gateway.lastUpdated!.options['username'], 'bob');
+    expect(gateway.lastUpdated!.options.containsKey('user_id'), isFalse);
+    expect(updateDraft.userId, isEmpty);
+  });
 }
 
 class _FakeGateway implements SourceGateway {

@@ -333,6 +333,7 @@ class _QueueStashShelfCardState extends State<_QueueStashShelfCard> {
                 : null,
             actions: actions,
           );
+    if (!context.mounted) return;
     if (chosen != null) _handleAction(chosen);
   }
 

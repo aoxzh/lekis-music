@@ -266,8 +266,6 @@ extension _SourceFormFieldBuilders on _SourceFormState {
   List<Widget> _embyJellyfinFields() {
     final isEmby = _kind == SourceKindDto.emby;
     final disabled = _busy || _testing;
-    final allowBlankPassword =
-        _isEdit && _credentialSaved && !_needsReauth && _usePasswordAuth;
     return [
       _text(
         controller: _url,
@@ -325,7 +323,7 @@ extension _SourceFormFieldBuilders on _SourceFormState {
         ),
         ..._credentialFields(
           label: SourcesStrings.fieldPassword,
-          validator: allowBlankPassword ? null : SourceValidators.password,
+          validator: SourceValidators.password,
         ),
       ] else
         ..._credentialFields(

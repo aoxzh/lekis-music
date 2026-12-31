@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/core_events.dart';
@@ -708,6 +709,209 @@ void main() {
         expect(find.text('Switched to "Night Drive"'), findsOneWidget);
         expect(find.text('Save previous'), findsOneWidget);
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'switchTo resets isSwitching and queueStashSwitchingIdProvider on gateway error and unmounted context',
+      (tester) async {
+        final stashA = _stash(id: 1, name: 'Focus Jazz');
+        final stashB = _stash(id: 2, name: 'Morning Run');
+        var failNext = true;
+        final gateway = _TestQueueStashGateway(
+          stashes: [stashA, stashB],
+          activeId: null,
+          onSwitch: (id, autoPlay, stashCurrentAs) async {
+            if (failNext) {
+              throw const CoreError(
+                kind: ErrorKind.notFound,
+                detail: 'queue stash 1 not found',
+              );
+            }
+            final target = id == 1 ? stashA : stashB;
+            return SwitchQueueStashResultDto(
+              stash: target,
+              droppedMissingTracks: 0,
+              hasPreviousUnsaved: false,
+            );
+          },
+        );
+
+        final container = ProviderContainer(
+          overrides: [
+            coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+            playbackProvider.overrideWith(
+              () => _StaticPlayback(const PlaybackUiState(queueLength: 5)),
+            ),
+            queueStashGatewayProvider.overrideWithValue(gateway),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        BuildContext? capturedContext;
+        final showChild = ValueNotifier<bool>(true);
+        addTearDown(showChild.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: LekisLocale(
+              locale: const Locale('en'),
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                home: Scaffold(
+                  body: ValueListenableBuilder<bool>(
+                    valueListenable: showChild,
+                    builder: (_, visible, _) => visible
+                        ? Builder(
+                            builder: (ctx) {
+                              capturedContext = ctx;
+                              return const SizedBox.shrink();
+                            },
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final actions = container.read(queueStashActionsProvider);
+
+        // 1. Gateway error unwinds _switching and queueStashSwitchingIdProvider.
+        final errRes = await actions.switchTo(
+          capturedContext!,
+          stashA,
+          autoPlay: true,
+        );
+        await tester.pumpAndSettle();
+        expect(errRes, isNull);
+        expect(actions.isSwitching, isFalse);
+        expect(container.read(queueStashSwitchingIdProvider), isNull);
+        expect(
+          find.text(AppLocalizationsEn().queueStashErrNotFound),
+          findsOneWidget,
+        );
+
+        // 2. Unmounted context returns null cleanly without deadlocking.
+        final staleContext = capturedContext!;
+        showChild.value = false;
+        await tester.pump();
+        expect(staleContext.mounted, isFalse);
+
+        failNext = false;
+        final unmountedRes = await actions.switchTo(
+          staleContext,
+          stashB,
+          autoPlay: true,
+        );
+        expect(unmountedRes, isNull);
+        expect(actions.isSwitching, isFalse);
+        expect(container.read(queueStashSwitchingIdProvider), isNull);
+        expect(gateway.switchCalls, [(1, true, null)]);
+
+        // 3. Subsequent switch with a mounted context still succeeds cleanly.
+        showChild.value = true;
+        await tester.pump();
+        final okRes = await actions.switchTo(
+          capturedContext!,
+          stashB,
+          autoPlay: true,
+        );
+        await tester.pumpAndSettle();
+        expect(okRes?.stash.id, 2);
+        expect(actions.isSwitching, isFalse);
+        expect(container.read(queueStashSwitchingIdProvider), isNull);
+        expect(gateway.switchCalls, [(1, true, null), (2, true, null)]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'unmounting QueueStashShelf or QueueStashSheet while context menu is open does not throw or deadlock switch state',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final stash = _stash(id: 7, name: 'Late Night');
+        final gateway = _TestQueueStashGateway(
+          stashes: [stash],
+          activeId: null,
+        );
+        final container = ProviderContainer(
+          overrides: [
+            coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+            playbackProvider.overrideWith(
+              () => _StaticPlayback(const PlaybackUiState(queueLength: 5)),
+            ),
+            trackArtworkProvider.overrideWith((_, _) async => null),
+            queueStashGatewayProvider.overrideWithValue(gateway),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        for (final useSheet in [false, true]) {
+          for (final usePointerMenu in [false, true]) {
+            final showWidget = ValueNotifier<bool>(true);
+            addTearDown(showWidget.dispose);
+
+            await tester.pumpWidget(
+              UncontrolledProviderScope(
+                container: container,
+                child: LekisLocale(
+                  locale: const Locale('en'),
+                  child: MaterialApp(
+                    theme: lekisDarkTheme(),
+                    home: Scaffold(
+                      body: ValueListenableBuilder<bool>(
+                        valueListenable: showWidget,
+                        builder: (_, visible, _) => visible
+                            ? (useSheet
+                                  ? const QueueStashSheet()
+                                  : const QueueStashShelf())
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final target = find.byKey(
+              ValueKey(
+                useSheet
+                    ? 'queue-stash.sheet.item-7'
+                    : 'home.queue-stash.card-7',
+              ),
+            );
+            if (usePointerMenu) {
+              await tester.tap(target, buttons: kSecondaryMouseButton);
+            } else {
+              await tester.longPress(target);
+            }
+            await tester.pumpAndSettle();
+            expect(find.text('Resume'), findsOneWidget);
+
+            // Unmount the underlying shelf/sheet while the menu is still open.
+            showWidget.value = false;
+            await tester.pump();
+
+            await tester.tap(find.text('Resume'));
+            await tester.pumpAndSettle();
+
+            expect(tester.takeException(), isNull);
+            expect(
+              container.read(queueStashActionsProvider).isSwitching,
+              isFalse,
+            );
+            expect(container.read(queueStashSwitchingIdProvider), isNull);
+            expect(gateway.switchCalls, isEmpty);
+          }
+        }
       },
     );
   });
