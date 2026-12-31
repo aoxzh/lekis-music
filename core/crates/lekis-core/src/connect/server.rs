@@ -633,16 +633,12 @@ fn apply_control(s: &Services, action: Control) -> Result<()> {
         Control::Repeat { mode } => engine.send(EngineCommand::SetRepeat(mode)),
         Control::Shuffle { mode } => engine.send(EngineCommand::SetShuffle(mode)),
         Control::PlayIndex { index } => {
-            // 引擎没有"跳到播放顺序第 N 首"的命令：拿同一份队列重新装一次，效果一样。
             let snap = engine.snapshot();
             if snap.queue.is_empty() {
                 return Err(LekisError::invalid("queue is empty"));
             }
             let start = (index as usize).min(snap.queue.len() - 1);
-            engine.send(EngineCommand::SetQueue {
-                tracks: snap.queue.to_vec(),
-                start,
-            })
+            engine.send(EngineCommand::JumpToQueueIndex(start))
         }
     }
 }

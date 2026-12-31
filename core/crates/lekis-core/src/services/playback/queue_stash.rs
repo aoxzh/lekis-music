@@ -37,6 +37,53 @@ fn has_persistable_playable(queue: &[TrackId]) -> bool {
 }
 
 impl PlaybackService {
+    /// 等待引擎发布 `target_session_id`（若期间被并发 `play_tracks` 抢先解绑则提前退出），
+    /// 仅当真正观测到 `s.queue_session_id == target_session_id` 时推进 `applied = true`；
+    /// 若等待超时仍未落地，保持 `applied = false`（待引擎首次发布匹配快照时自动晋升），
+    /// 避免慢 `close_session()` 超过超时阈值时误把在途暂存当成已失配而提前解绑。
+    /// 返回当前绑定是否仍指向 `(stash_id, target_session_id)`（`stash_id == None` 时返回 `false`）。
+    pub(crate) async fn wait_and_finalize_restored_stash(
+        &self,
+        mut snap_rx: tokio::sync::watch::Receiver<lekis_playback::PlaybackSnapshot>,
+        prev_version: u64,
+        stash_id: Option<i64>,
+        target_session_id: u64,
+        wait_timeout: std::time::Duration,
+    ) -> Result<bool> {
+        let s_wait = self.services.clone();
+        let observed_target = self
+            .run(async move {
+                let matched = matches!(
+                    tokio::time::timeout(
+                        wait_timeout,
+                        snap_rx.wait_for(|s| {
+                            s.queue_session_id == target_session_id
+                                || (s.queue_version > prev_version
+                                    && stash_id.is_none_or(|id| {
+                                        !s_wait.is_active_stash_target(id, target_session_id)
+                                    }))
+                        }),
+                    )
+                    .await,
+                    Ok(Ok(ref s)) if s.queue_session_id == target_session_id
+                );
+                Ok(matched)
+            })
+            .await?;
+
+        let Some(id) = stash_id else {
+            return Ok(false);
+        };
+        if observed_target || self.services.engine.snapshot().queue_session_id == target_session_id
+        {
+            Ok(self
+                .services
+                .mark_active_stash_applied(id, target_session_id))
+        } else {
+            Ok(self.services.is_active_stash_target(id, target_session_id))
+        }
+    }
+
     /// 查询当前播放队列绑定的命名暂存 ID（O(1) 内存读取；未绑定返回 `None`）。
     pub fn active_queue_stash_id(&self) -> Option<i64> {
         self.services.active_stash_id()
@@ -259,7 +306,7 @@ impl PlaybackService {
             None
         };
         let engine = &self.services.engine;
-        let mut snap_rx = engine.subscribe();
+        let snap_rx = engine.subscribe();
         let prev_version = snap_rx.borrow().queue_version;
         let target_session_id = engine.alloc_queue_session_id();
         // 必须在发送 `RestoreQueue` 前将绑定切到目标暂存及唯一预分配 `queue_session_id`，
@@ -284,32 +331,23 @@ impl PlaybackService {
             );
             return Err(err);
         }
-        // 引擎会在进入音频解析前立即发布新队列快照，等待目标 `queue_session_id` 落地
-        //（若期间被并发 `play_tracks` 抢先解绑则立刻结束等待，不空等 2 秒超时）。
-        let s_wait = self.services.clone();
-        self.run(async move {
-            let _ = tokio::time::timeout(
+        // 引擎会在进入音频解析前立即发布新队列快照，等待目标 `queue_session_id` 落地；
+        // 仅在真正观测到 `target_session_id` 时推进 `applied = true`，超时则保持 `applied = false`
+        //（待首次匹配快照自动晋升），避免慢 `close_session()` 超出 2s 时把在途暂存误解绑。
+        let still_bound = self
+            .wait_and_finalize_restored_stash(
+                snap_rx,
+                prev_version,
+                Some(id),
+                target_session_id,
                 std::time::Duration::from_secs(2),
-                snap_rx.wait_for(|s| {
-                    s.queue_session_id == target_session_id
-                        || (s.queue_version > prev_version
-                            && !s_wait.is_active_stash_target(id, target_session_id))
-                }),
             )
-            .await;
-            Ok(())
-        })
-        .await?;
+            .await?;
         if let Some(ids) = smart_ids {
             let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();
             let _ = engine.send(EngineCommand::QueryQueueVersion(ver_tx));
             self.refresh_smart_shuffle_hints_for(ids, false, gen, ver_rx);
         }
-
-        // 若等待期间未被并发 `play_tracks` 解绑，则正式标记为已生效。
-        let still_bound = self
-            .services
-            .mark_active_stash_applied(id, target_session_id);
         // 确保切换后的目标暂存时间戳严格晚于刚回写的旧暂存，在同毫秒内也能排到首位。
         let touch_ts = now_ms().max(flush_ts.saturating_add(1));
         let s = self.services.clone();

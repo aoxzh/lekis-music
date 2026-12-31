@@ -530,3 +530,138 @@ async fn evict_track_synchronously_releases_handles_and_updates_queue_states() {
     tokio::time::sleep(Duration::from_millis(40)).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn autoplay_append_validates_version_empty_repeat_and_state_atomically() {
+    let dir = temp_dir("autoplay-append-atomic");
+    let a = write_wav(&dir, "a.wav", 8_000, 1, 16_000, 0);
+    let short = write_wav(&dir, "short.wav", 8_000, 1, 2_400, 0);
+    let (res_tx, mut res_rx) = mpsc::channel::<ResolveRequest>(32);
+    let a_bg = a.clone();
+    let short_bg = short.clone();
+    tokio::spawn(async move {
+        while let Some((id, reply)) = res_rx.recv().await {
+            let (path, dur) = if id == TrackId(9) {
+                (&short_bg, 300)
+            } else {
+                (&a_bg, 2_000)
+            };
+            let _ = reply.send(Ok(media_for(id, path, dur)));
+        }
+    });
+    let output = Arc::new(NullOutputFactory::new(PcmFormat {
+        sample_rate: 8_000,
+        channels: 1,
+    }));
+    let engine = PlaybackEngine::spawn_with_test_output(res_tx, output);
+
+    // 1) Matching queue_version while Playing with RepeatMode::Off appends cleanly.
+    engine
+        .send(EngineCommand::SetQueue {
+            tracks: vec![TrackId(1)],
+            start: 0,
+        })
+        .unwrap();
+    wait_for_position(&engine, TrackId(1), 50).await;
+    let v1 = engine.snapshot().queue_version;
+    engine
+        .send(EngineCommand::AutoplayAppend {
+            expected_queue_version: v1,
+            tracks: vec![TrackId(2)],
+        })
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while engine.snapshot().queue.as_ref() != [TrackId(1), TrackId(2)] && Instant::now() < deadline
+    {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(engine.snapshot().queue.as_ref(), &[TrackId(1), TrackId(2)]);
+
+    // 2) Stale AutoplayAppend queued right behind SetQueue([]) NEVER resurrects a cleared queue.
+    let v2 = engine.snapshot().queue_version;
+    engine
+        .send(EngineCommand::SetQueue {
+            tracks: Vec::new(),
+            start: 0,
+        })
+        .unwrap();
+    engine
+        .send(EngineCommand::AutoplayAppend {
+            expected_queue_version: v2,
+            tracks: vec![TrackId(3)],
+        })
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    let cleared = engine.snapshot();
+    assert_eq!(cleared.queue_len, 0);
+    assert_ne!(cleared.state, PlaybackState::Playing);
+
+    // 3) Stale AutoplayAppend queued right behind a replacement SetQueue NEVER pollutes it.
+    engine
+        .send(EngineCommand::SetQueue {
+            tracks: vec![TrackId(1)],
+            start: 0,
+        })
+        .unwrap();
+    wait_for_position(&engine, TrackId(1), 50).await;
+    let v_old = engine.snapshot().queue_version;
+    engine
+        .send(EngineCommand::SetQueue {
+            tracks: vec![TrackId(4), TrackId(5)],
+            start: 0,
+        })
+        .unwrap();
+    engine
+        .send(EngineCommand::AutoplayAppend {
+            expected_queue_version: v_old,
+            tracks: vec![TrackId(6)],
+        })
+        .unwrap();
+    wait_for_position(&engine, TrackId(4), 50).await;
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert_eq!(engine.snapshot().queue.as_ref(), &[TrackId(4), TrackId(5)]);
+
+    // 4) RepeatMode != Off rejects AutoplayAppend even with matching queue_version.
+    let v_repeat = engine.snapshot().queue_version;
+    engine
+        .send(EngineCommand::SetRepeat(RepeatMode::All))
+        .unwrap();
+    engine
+        .send(EngineCommand::AutoplayAppend {
+            expected_queue_version: v_repeat,
+            tracks: vec![TrackId(7)],
+        })
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert_eq!(engine.snapshot().queue.as_ref(), &[TrackId(4), TrackId(5)]);
+
+    // 5) PlaybackState::Ended (natural end, same queue_version) rejects AutoplayAppend.
+    engine
+        .send(EngineCommand::SetRepeat(RepeatMode::Off))
+        .unwrap();
+    engine
+        .send(EngineCommand::SetQueue {
+            tracks: vec![TrackId(9)],
+            start: 0,
+        })
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while engine.snapshot().state != PlaybackState::Ended && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let ended = engine.snapshot();
+    assert_eq!(ended.state, PlaybackState::Ended);
+    engine
+        .send(EngineCommand::AutoplayAppend {
+            expected_queue_version: ended.queue_version,
+            tracks: vec![TrackId(8)],
+        })
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert_eq!(engine.snapshot().queue.as_ref(), &[TrackId(9)]);
+    assert_eq!(engine.snapshot().state, PlaybackState::Ended);
+
+    let _ = engine.send(EngineCommand::Shutdown);
+    tokio::time::sleep(Duration::from_millis(40)).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -10,6 +10,8 @@ pub use queue_stash::{QueueStashItem, SwitchQueueStashResult};
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_stash_restore;
+#[cfg(test)]
 mod tests_vfs_issue32;
 
 pub(crate) use radio_eq::apply_eq_for_device_inner;

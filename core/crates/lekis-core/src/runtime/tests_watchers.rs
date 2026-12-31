@@ -534,3 +534,272 @@ async fn webdav_track_skips_list_scroll_embedded_read_and_hydrates_on_playback()
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 回归测试（Item 4）：`auto_continue_watcher` 在发送条件命令 `AutoContinueQueue` 前调用的
+/// `flush_matching_active_stash` 绝不能清空不匹配的在途 `active_stash` 绑定（例如用户刚切换到
+/// Stash B 且 `RestoreQueue(B)` 尚未发布快照），同时对真正匹配当前结束快照的 Stash A 仍能
+/// 正确回写书签，且在条件命令被引擎拒绝时不会误解绑 Stash A。
+#[tokio::test]
+async fn auto_continue_flush_preserves_inflight_stash_and_flushes_matching_stash() {
+    use lekis_library::{PlaybackStateRow, ScannedFile, ScannedTags};
+    use std::time::{Duration, Instant};
+
+    fn write_silent_wav(path: &std::path::Path, frames: u32) {
+        let sample_rate = 8_000u32;
+        let channels = 1u16;
+        let bits = 16u16;
+        let block_align = channels * (bits / 8);
+        let data_len = frames * u32::from(block_align);
+        let mut buf = Vec::with_capacity(44 + data_len as usize);
+        buf.extend_from_slice(b"RIFF");
+        buf.extend_from_slice(&(36 + data_len).to_le_bytes());
+        buf.extend_from_slice(b"WAVEfmt ");
+        buf.extend_from_slice(&16u32.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&channels.to_le_bytes());
+        buf.extend_from_slice(&sample_rate.to_le_bytes());
+        buf.extend_from_slice(&(sample_rate * u32::from(block_align)).to_le_bytes());
+        buf.extend_from_slice(&block_align.to_le_bytes());
+        buf.extend_from_slice(&bits.to_le_bytes());
+        buf.extend_from_slice(b"data");
+        buf.extend_from_slice(&data_len.to_le_bytes());
+        buf.resize(44 + data_len as usize, 0);
+        std::fs::write(path, buf).unwrap();
+    }
+
+    let dir = std::env::temp_dir().join(format!(
+        "lekis-auto-continue-stash-guard-{}-{}",
+        std::process::id(),
+        now_ms()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let music = dir.join("music");
+    std::fs::create_dir_all(&music).unwrap();
+    write_silent_wav(&music.join("a.wav"), 24_000);
+    write_silent_wav(&music.join("b.wav"), 24_000);
+    write_silent_wav(&music.join("c.wav"), 24_000);
+
+    let core = crate::LekisCore::new(
+        CoreConfig::for_tests(&dir),
+        crate::PlatformServices::in_memory(),
+    )
+    .unwrap();
+    let mut opts = std::collections::BTreeMap::new();
+    opts.insert("scan_mode".into(), "manual".into());
+    let src = core
+        .add_source(SourceConfig {
+            id: None,
+            kind: SourceKind::Local,
+            name: "Manual".into(),
+            addresses: vec![music.to_string_lossy().into_owned()],
+            root_path: music.to_string_lossy().into_owned(),
+            credential_ref: None,
+            options: opts,
+            enabled: true,
+        })
+        .await
+        .unwrap();
+    core.services
+        .library
+        .upsert_scanned(vec![
+            ScannedFile {
+                source_id: src,
+                path: "a.wav".into(),
+                size: 48_044,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "A - Stash A".into(),
+                    duration_ms: 3_000,
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: src,
+                path: "b.wav".into(),
+                size: 48_044,
+                mtime_ms: 2,
+                tags: ScannedTags {
+                    title: "B - Stash B".into(),
+                    duration_ms: 3_000,
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: src,
+                path: "c.wav".into(),
+                size: 48_044,
+                mtime_ms: 3,
+                tags: ScannedTags {
+                    title: "C - Roaming".into(),
+                    duration_ms: 3_000,
+                    ..Default::default()
+                },
+            },
+        ])
+        .await
+        .unwrap();
+    let tracks: Vec<TrackId> = core
+        .list_tracks(TrackQuery {
+            sort: TrackSort::Title,
+            offset: 0,
+            limit: 10,
+        })
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| r.id)
+        .collect();
+    let (track_a, track_b, track_c) = (tracks[0], tracks[1], tracks[2]);
+
+    // Seed Stash A (`[track_a]`, pos 500) and Stash B (`[track_b]`, pos 1200).
+    core.services
+        .library
+        .save_playback_state(PlaybackStateRow {
+            queue: vec![track_a],
+            current_index: 0,
+            position_ms: 500,
+            shuffle: ShuffleMode::Off,
+            repeat: RepeatMode::Off,
+            volume: 0.8,
+            updated_at: now_ms(),
+            active_stash_id: None,
+        })
+        .await
+        .unwrap();
+    assert!(core.restore_playback_state().await.unwrap());
+    let stash_a = core
+        .stash_current_queue("Stash A".into(), None)
+        .await
+        .unwrap();
+
+    core.start_new_queue(None).await.unwrap();
+    core.services
+        .library
+        .save_playback_state(PlaybackStateRow {
+            queue: vec![track_b],
+            current_index: 0,
+            position_ms: 1_200,
+            shuffle: ShuffleMode::Off,
+            repeat: RepeatMode::Off,
+            volume: 0.8,
+            updated_at: now_ms(),
+            active_stash_id: None,
+        })
+        .await
+        .unwrap();
+    assert!(core.restore_playback_state().await.unwrap());
+    let stash_b = core
+        .stash_current_queue("Stash B".into(), None)
+        .await
+        .unwrap();
+
+    // Switch back to Stash A so the engine snapshot is anchored to Stash A's queue_session_id.
+    core.switch_queue_stash(stash_a.summary.id, false, None)
+        .await
+        .unwrap();
+    let snap_a = core.playback_snapshot();
+    assert_eq!(core.active_queue_stash_id(), Some(stash_a.summary.id));
+
+    // 1) Simulate user switching to Stash B (`applied = false`, pre-allocated `session_b`)
+    //    while `auto_continue_watcher` still holds stale `snap_a` before `RestoreQueue(B)` lands.
+    let session_b = core.services.engine.alloc_queue_session_id();
+    core.services
+        .set_active_stash(Some(stash_b.summary.id), session_b, false);
+    core.services.flush_matching_active_stash(&snap_a);
+    core.services.drain_pending_stash_flushes().await;
+
+    // Stash B's in-flight binding MUST remain untouched (NOT wiped!), and Stash B's DB row MUST stay `[track_b]`.
+    assert_eq!(
+        *core.services.active_stash.lock().unwrap(),
+        ActiveStashBinding {
+            id: Some(stash_b.summary.id),
+            queue_session_id: session_b,
+            applied: false,
+        }
+    );
+    let b_row = core
+        .services
+        .library
+        .get_queue_stash(stash_b.summary.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(b_row.queue, vec![track_b]);
+    assert_eq!(b_row.position_ms, 1_200);
+
+    // Once RestoreQueue(B) lands with `session_b`, Stash B auto-promotes and stays active.
+    core.services
+        .engine
+        .send(EngineCommand::RestoreQueue {
+            tracks: vec![track_b],
+            start: 0,
+            shuffle: Some(ShuffleMode::Off),
+            repeat: Some(RepeatMode::Off),
+            start_paused: true,
+            initial_position_ms: Some(1_200),
+            preserve_current_if_same: false,
+            queue_session_id: Some(session_b),
+        })
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while core.playback_snapshot().queue_session_id != session_b && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(core.active_queue_stash_id(), Some(stash_b.summary.id));
+
+    // 2) When `binding` DOES match `snap_a`, `flush_matching_active_stash` flushes Stash A's latest
+    //    bookmark without prematurely detaching it if a conditional `AutoContinueQueue` is rejected.
+    core.switch_queue_stash(stash_a.summary.id, false, None)
+        .await
+        .unwrap();
+    let mut updated_snap_a = core.playback_snapshot();
+    updated_snap_a.position_ms = 2_100;
+    core.services.flush_matching_active_stash(&updated_snap_a);
+    core.services.drain_pending_stash_flushes().await;
+
+    let a_flushed = core
+        .services
+        .library
+        .get_queue_stash(stash_a.summary.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(a_flushed.position_ms, 2_100);
+    // Stale/rejected AutoContinueQueue leaves Stash A bound!
+    core.services
+        .engine
+        .send(EngineCommand::AutoContinueQueue {
+            expected_queue_version: updated_snap_a.queue_version,
+            expected_end_seq: 999_999,
+            tracks: vec![track_c],
+        })
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    assert_eq!(core.active_queue_stash_id(), Some(stash_a.summary.id));
+
+    // 3) Even if Stash A had `applied = false` prior to flush, a matching flush promotes `applied = true`,
+    //    so once `AutoContinueQueue` is accepted (bumping `queue_session_id`), Stash A auto-detaches
+    //    without ever being overwritten by the roaming tracks.
+    core.services.set_active_stash(
+        Some(stash_a.summary.id),
+        updated_snap_a.queue_session_id,
+        false,
+    );
+    core.services.flush_matching_active_stash(&updated_snap_a);
+    core.services.drain_pending_stash_flushes().await;
+    assert!(core.services.active_stash.lock().unwrap().applied);
+
+    let mut roaming_snap = updated_snap_a.clone();
+    roaming_snap.queue = Arc::from([track_c]);
+    roaming_snap.queue_len = 1;
+    roaming_snap.track_id = Some(track_c);
+    roaming_snap.queue_session_id = core.services.engine.alloc_queue_session_id();
+    assert_eq!(core.services.matching_active_stash_id(&roaming_snap), None);
+    assert_eq!(
+        *core.services.active_stash.lock().unwrap(),
+        ActiveStashBinding::default()
+    );
+
+    drop(core);
+    let _ = std::fs::remove_dir_all(&dir);
+}

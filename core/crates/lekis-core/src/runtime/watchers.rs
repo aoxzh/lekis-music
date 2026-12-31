@@ -316,7 +316,7 @@ pub(crate) fn should_apply_autoplay(
 
 /// Autoplay / 无限电台（`∞`）后台监听任务：
 /// 当 `playback.autoplay_enabled == true`、`RepeatMode::Off` 且队列剩余待播曲目 `<= 1` 时，
-/// 离线拉取最多 10 首风格/艺人/作曲者/年代相近的曲目通过 `EngineCommand::AddToQueue` 追加。
+/// 离线拉取最多 10 首风格/艺人/作曲者/年代相近的曲目通过条件命令 `EngineCommand::AutoplayAppend` 追加。
 pub(super) async fn autoplay_watcher(services: Arc<Services>) {
     let engine = services.engine.clone();
     let library = services.library.clone();
@@ -389,12 +389,19 @@ pub(crate) async fn run_autoplay_watcher<F>(
             continue;
         }
         let count = to_append.len();
-        if engine.send(EngineCommand::AddToQueue(to_append)).is_ok() {
+        if engine
+            .send(EngineCommand::AutoplayAppend {
+                expected_queue_version: snap.queue_version,
+                tracks: to_append,
+            })
+            .is_ok()
+        {
             tracing::info!(
                 target: "core::autoplay",
                 seed = %seed,
                 appended = count,
-                "appended autoplay radio tracks"
+                expected_queue_version = snap.queue_version,
+                "requested autoplay radio tracks append"
             );
         }
     }
@@ -421,8 +428,8 @@ pub(super) async fn auto_continue_watcher(services: Arc<Services>) {
     run_auto_continue_watcher_with_hook(
         services.engine.clone(),
         services.library.clone(),
-        move || {
-            s.detach_active_stash_and_flush();
+        move |snap| {
+            s.flush_matching_active_stash(snap);
         },
     )
     .await;
@@ -431,13 +438,13 @@ pub(super) async fn auto_continue_watcher(services: Arc<Services>) {
 /// 可独立注入引擎与资料库的 Auto-Continue 监听核心（便于无声卡环境下直接做集成测试）。
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn run_auto_continue_watcher(engine: PlaybackEngine, library: Library) {
-    run_auto_continue_watcher_with_hook(engine, library, || {}).await;
+    run_auto_continue_watcher_with_hook(engine, library, |_| {}).await;
 }
 
-async fn run_auto_continue_watcher_with_hook(
+pub(super) async fn run_auto_continue_watcher_with_hook(
     engine: PlaybackEngine,
     library: Library,
-    on_before_replace: impl Fn(),
+    on_before_replace: impl Fn(&lekis_playback::PlaybackSnapshot),
 ) {
     let mut end_rx = engine.subscribe_end_info();
     let mut last_handled_seq = 0u64;
@@ -507,7 +514,7 @@ async fn run_auto_continue_watcher_with_hook(
         // 简单打散避免每次漫游都完全相同
         let seed = (now_ms() as usize) % next_tracks.len();
         next_tracks.rotate_left(seed);
-        on_before_replace();
+        on_before_replace(&latest_snap);
         if engine
             .send(EngineCommand::AutoContinueQueue {
                 expected_queue_version: info.queue_version,

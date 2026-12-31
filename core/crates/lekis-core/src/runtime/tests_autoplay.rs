@@ -166,8 +166,14 @@ async fn autoplay_watcher_does_not_resurrect_cleared_queue() {
     std::fs::create_dir_all(&dir).unwrap();
     let wav_a = dir.join("a.wav");
     let wav_b = dir.join("b.wav");
+    let wav_c = dir.join("c.wav");
+    let wav_d = dir.join("d.wav");
+    let wav_e = dir.join("e.wav");
     write_pcm_wav(&wav_a, 32_000);
     write_pcm_wav(&wav_b, 32_000);
+    write_pcm_wav(&wav_c, 32_000);
+    write_pcm_wav(&wav_d, 32_000);
+    write_pcm_wav(&wav_e, 32_000);
 
     let library = Library::open(&dir.join("lib.sqlite")).unwrap();
     let src = library
@@ -211,6 +217,45 @@ async fn autoplay_watcher_does_not_resurrect_cleared_queue() {
                     ..Default::default()
                 },
             },
+            ScannedFile {
+                source_id: src,
+                path: "c.wav".into(),
+                size: 64_044,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Gamma".into(),
+                    artists: vec!["Other Artist".into()],
+                    genres: vec!["Classical".into()],
+                    duration_ms: 4_000,
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: src,
+                path: "d.wav".into(),
+                size: 64_044,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Delta".into(),
+                    artists: vec!["Other Artist".into()],
+                    genres: vec!["Classical".into()],
+                    duration_ms: 4_000,
+                    ..Default::default()
+                },
+            },
+            ScannedFile {
+                source_id: src,
+                path: "e.wav".into(),
+                size: 64_044,
+                mtime_ms: 1,
+                tags: ScannedTags {
+                    title: "Epsilon".into(),
+                    artists: vec!["Other Artist".into()],
+                    genres: vec!["Classical".into()],
+                    duration_ms: 4_000,
+                    ..Default::default()
+                },
+            },
         ])
         .await
         .unwrap();
@@ -224,18 +269,25 @@ async fn autoplay_watcher_does_not_resurrect_cleared_queue() {
         .unwrap();
     let a_id = rows.iter().find(|r| r.title == "Alpha").unwrap().id;
     let b_id = rows.iter().find(|r| r.title == "Beta").unwrap().id;
+    let c_id = rows.iter().find(|r| r.title == "Gamma").unwrap().id;
+    let d_id = rows.iter().find(|r| r.title == "Delta").unwrap().id;
+    let e_id = rows.iter().find(|r| r.title == "Epsilon").unwrap().id;
 
     let (res_tx, mut res_rx) =
         tokio::sync::mpsc::channel::<lekis_playback::engine::ResolveRequest>(16);
-    let p_a = wav_a.to_string_lossy().into_owned();
-    let p_b = wav_b.to_string_lossy().into_owned();
+    let paths = std::collections::HashMap::from([
+        (a_id, wav_a.to_string_lossy().into_owned()),
+        (b_id, wav_b.to_string_lossy().into_owned()),
+        (c_id, wav_c.to_string_lossy().into_owned()),
+        (d_id, wav_d.to_string_lossy().into_owned()),
+        (e_id, wav_e.to_string_lossy().into_owned()),
+    ]);
     tokio::spawn(async move {
         while let Some((tid, reply)) = res_rx.recv().await {
-            let path = if tid == a_id {
-                p_a.clone()
-            } else {
-                p_b.clone()
-            };
+            let path = paths
+                .get(&tid)
+                .cloned()
+                .unwrap_or_else(|| paths[&b_id].clone());
             let _ = reply.send(Ok(MediaSource {
                 track_id: tid,
                 location: MediaLocation::CachedFile { path },
@@ -261,25 +313,74 @@ async fn autoplay_watcher_does_not_resurrect_cleared_queue() {
         move || flag.load(std::sync::atomic::Ordering::Acquire),
     ));
 
-    // 入队 1 首曲目触发 Autoplay 后立刻清空队列：队列必须保持为空，绝不能被异步推荐复活。
+    // 1) 入队 1 首曲目触发 Autoplay 后立刻清空队列（含 `close_session` 竞态窗口与在途旧版本追加）：
+    //    队列必须保持为空，绝不能被异步推荐复活。
+    for round in 0..3 {
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: vec![a_id],
+                start: 0,
+            })
+            .unwrap();
+        if round > 0 {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while engine.snapshot().track_id != Some(a_id) && Instant::now() < deadline {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        }
+        let ver_before_clear = engine.snapshot().queue_version;
+        autoplay_notify.notify_one();
+        engine
+            .send(EngineCommand::SetQueue {
+                tracks: Vec::new(),
+                start: 0,
+            })
+            .unwrap();
+        engine
+            .send(EngineCommand::AutoplayAppend {
+                expected_queue_version: ver_before_clear,
+                tracks: vec![b_id],
+            })
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(180)).await;
+        assert_eq!(engine.snapshot().queue_len, 0);
+        assert_ne!(engine.snapshot().state, PlaybackState::Playing);
+    }
+
+    // 2) 入队 1 首曲目触发 Autoplay 后立刻替换为全新 3 曲队列（remaining == 2，不触发新一轮 Autoplay）：
+    //    旧队列的异步推荐绝不能追加污染替换后的新队列。
     engine
         .send(EngineCommand::SetQueue {
             tracks: vec![a_id],
             start: 0,
         })
         .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while engine.snapshot().track_id != Some(a_id) && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    let old_ver = engine.snapshot().queue_version;
     autoplay_notify.notify_one();
     engine
         .send(EngineCommand::SetQueue {
-            tracks: Vec::new(),
+            tracks: vec![c_id, d_id, e_id],
             start: 0,
         })
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(250)).await;
-    assert_eq!(engine.snapshot().queue_len, 0);
-    assert_ne!(engine.snapshot().state, PlaybackState::Playing);
+    engine
+        .send(EngineCommand::AutoplayAppend {
+            expected_queue_version: old_ver,
+            tracks: vec![b_id],
+        })
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while engine.snapshot().track_id != Some(c_id) && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(180)).await;
+    assert_eq!(engine.snapshot().queue.as_ref(), &[c_id, d_id, e_id]);
 
-    // 正常在队列播放到末尾且未清空时，Autoplay 仍然按预期追加候选曲目 b_id。
+    // 3) 正常在队列播放到末尾且未清空时，Autoplay 仍然按预期追加候选曲目 b_id。
     engine
         .send(EngineCommand::SetQueue {
             tracks: vec![a_id],

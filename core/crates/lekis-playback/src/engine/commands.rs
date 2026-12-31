@@ -15,6 +15,7 @@ impl State {
                 EngineCommand::FinishSourcePreview { .. }
                     | EngineCommand::SetVolume(_)
                     | EngineCommand::SetDuck(_)
+                    | EngineCommand::AutoplayAppend { .. }
             )
         {
             let _ = self.finish_preview(false);
@@ -365,6 +366,33 @@ impl State {
                 self.prefetched.clear();
                 self.snap.position_ms = 0;
                 self.load_current().await;
+            }
+            EngineCommand::AutoplayAppend {
+                expected_queue_version,
+                tracks,
+            } => {
+                if tracks.is_empty() {
+                    return;
+                }
+                let can_append = !self.queue.is_empty()
+                    && self.snap.queue_version == expected_queue_version
+                    && self.queue.repeat() == RepeatMode::Off
+                    && !matches!(self.snap.state, PlaybackState::Ended | PlaybackState::Idle);
+                if !can_append {
+                    tracing::debug!(
+                        target: "playback",
+                        expected_queue_version,
+                        current_queue_version = self.snap.queue_version,
+                        state = ?self.snap.state,
+                        queue_len = self.queue.len(),
+                        repeat = ?self.queue.repeat(),
+                        "ignoring stale autoplay append after state or queue changed"
+                    );
+                    return;
+                }
+                self.queue_dirty = true;
+                self.queue.append(tracks);
+                self.spawn_prefetch();
             }
             EngineCommand::Play => {
                 if self.session.is_some() {

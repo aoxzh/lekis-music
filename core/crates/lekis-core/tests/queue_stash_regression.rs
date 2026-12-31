@@ -404,3 +404,165 @@ async fn empty_snapshot_and_back_to_back_remove_enqueue_never_clobber_saved_stas
     let _ = std::fs::remove_dir_all(&root);
     Ok(())
 }
+
+#[tokio::test]
+async fn connect_play_index_preserves_active_queue_stash_and_shuffle_order() -> Result<()> {
+    use lekis_core::connect::{
+        ConnectEvent, ConnectListener, ConnectStartOptions, Control, PairStart,
+    };
+
+    struct ConnectEvents(Mutex<Vec<ConnectEvent>>);
+    impl ConnectListener for ConnectEvents {
+        fn on_connect_event(&self, event: ConnectEvent) {
+            if let Ok(mut list) = self.0.lock() {
+                list.push(event);
+            }
+        }
+    }
+
+    let server_root = test_root("connect-play-index-server");
+    let client_root = test_root("connect-play-index-client");
+    let music_dir = server_root.join("music");
+    let server = LekisCore::new(
+        CoreConfig::for_tests(&server_root),
+        PlatformServices::in_memory(),
+    )?;
+    let client = LekisCore::new(
+        CoreConfig::for_tests(&client_root),
+        PlatformServices::in_memory(),
+    )?;
+
+    let (_src, tracks) = seed_manual_local_tracks(
+        &server,
+        &music_dir,
+        &[
+            ("01.wav", "A - One", "Artist"),
+            ("02.wav", "B - Two", "Artist"),
+            ("03.wav", "C - Three", "Artist"),
+            ("04.wav", "D - Four", "Artist"),
+            ("05.wav", "E - Five", "Artist"),
+        ],
+    )
+    .await?;
+
+    // Restore an explicit shuffled play order and bind it to an active queue stash.
+    let shuffled_order = vec![tracks[3], tracks[1], tracks[4], tracks[0], tracks[2]];
+    server
+        .library_handle()
+        .save_playback_state(PlaybackStateRow {
+            queue: shuffled_order.clone(),
+            current_index: 0,
+            position_ms: 4_000,
+            shuffle: ShuffleMode::Random,
+            repeat: RepeatMode::All,
+            volume: 0.7,
+            updated_at: now_ms(),
+            active_stash_id: None,
+        })
+        .await?;
+    assert!(server.restore_playback_state().await?);
+    wait_snapshot(&server, |s| {
+        s.queue.as_ref() == shuffled_order.as_slice()
+            && s.queue_index == Some(0)
+            && s.shuffle == ShuffleMode::Random
+    })
+    .await;
+    let stash = server
+        .stash_current_queue("Shuffled Connect Stash".into(), None)
+        .await?;
+    let before_snap = server.playback_snapshot();
+    assert_eq!(server.active_queue_stash_id(), Some(stash.summary.id));
+
+    // Pair client -> server over loopback Connect socket.
+    let events = Arc::new(ConnectEvents(Mutex::new(Vec::new())));
+    server.add_connect_listener(events.clone());
+    let port = server
+        .connect_start(ConnectStartOptions {
+            port: Some(0),
+            mdns: false,
+        })
+        .await?;
+    client
+        .connect_start(ConnectStartOptions {
+            port: Some(0),
+            mdns: false,
+        })
+        .await?;
+    let peer_id = client
+        .connect_add_device("127.0.0.1".into(), port)
+        .await?
+        .device_id;
+    assert_eq!(
+        client.connect_pair(peer_id.clone()).await?,
+        PairStart::NeedsCode
+    );
+    let code = {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut found = None;
+        while Instant::now() < deadline {
+            if let Some(c) = events.0.lock().unwrap().iter().find_map(|ev| match ev {
+                ConnectEvent::PairingCode { code, .. } => Some(code.clone()),
+                _ => None,
+            }) {
+                found = Some(c);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        found.expect("pairing code")
+    };
+    client.connect_pair_confirm(peer_id.clone(), code).await?;
+
+    // Remote Control::PlayIndex { index: 3 } must jump in-place without detaching stash or reshuffling.
+    client
+        .connect_control(peer_id.clone(), Control::PlayIndex { index: 3 })
+        .await?;
+    wait_snapshot(&server, |s| s.queue_index == Some(3)).await;
+    server.pause()?;
+
+    let after_snap = server.playback_snapshot();
+    assert_eq!(after_snap.queue.as_ref(), shuffled_order.as_slice());
+    assert_eq!(after_snap.track_id, Some(shuffled_order[3]));
+    assert_eq!(after_snap.shuffle, ShuffleMode::Random);
+    assert_eq!(after_snap.queue_session_id, before_snap.queue_session_id);
+    assert_eq!(server.active_queue_stash_id(), Some(stash.summary.id));
+
+    // Saving playback state syncs the updated index into the still-active stash with order intact.
+    server.save_playback_state().await?;
+    let persisted = server
+        .library_handle()
+        .get_queue_stash(stash.summary.id)
+        .await?
+        .expect("stash persisted");
+    assert_eq!(persisted.queue, shuffled_order);
+    assert_eq!(persisted.current_index, 3);
+    assert_eq!(persisted.shuffle, ShuffleMode::Random);
+
+    // Out-of-range index clamps cleanly to the last track while still preserving stash & order.
+    client
+        .connect_control(peer_id.clone(), Control::PlayIndex { index: 999 })
+        .await?;
+    wait_snapshot(&server, |s| s.queue_index == Some(4)).await;
+    server.pause()?;
+    assert_eq!(
+        server.playback_snapshot().queue.as_ref(),
+        shuffled_order.as_slice()
+    );
+    assert_eq!(server.active_queue_stash_id(), Some(stash.summary.id));
+
+    // Empty queue still returns an error.
+    server.start_new_queue(None).await?;
+    wait_snapshot(&server, |s| s.queue.is_empty()).await;
+    assert!(client
+        .connect_control(peer_id, Control::PlayIndex { index: 0 })
+        .await
+        .is_err());
+
+    client.connect_stop().await?;
+    server.connect_stop().await?;
+    drop(client);
+    drop(server);
+    let _ = std::fs::remove_dir_all(&client_root);
+    let _ = std::fs::remove_dir_all(&server_root);
+    Ok(())
+}

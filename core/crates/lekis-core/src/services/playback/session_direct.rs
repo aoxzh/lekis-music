@@ -102,7 +102,7 @@ impl PlaybackService {
             return Ok(false);
         };
         let engine = &self.services.engine;
-        let mut snap_rx = engine.subscribe();
+        let snap_rx = engine.subscribe();
         let prev_version = snap_rx.borrow().queue_version;
         let target_session_id = engine.alloc_queue_session_id();
         let normalized_stash_id = state.active_stash_id.filter(|&v| v > 0);
@@ -152,29 +152,17 @@ impl PlaybackService {
             );
             return Err(err);
         }
-        // 等待引擎在进入音频解析前发布本次恢复的 `queue_session_id`，
-        // 确保返回后 `active_queue_stash_id()` 与 `playback_snapshot()` 立即一致。
-        let s_wait = self.services.clone();
-        self.run(async move {
-            let _ = tokio::time::timeout(
+        // 等待引擎在进入音频解析前发布本次恢复的 `queue_session_id`：
+        // 仅当真正观测到目标会话落地时标记 `applied = true`，超时保持 `applied = false` 待首次匹配晋升。
+        let _ = self
+            .wait_and_finalize_restored_stash(
+                snap_rx,
+                prev_version,
+                normalized_stash_id,
+                target_session_id,
                 std::time::Duration::from_secs(2),
-                snap_rx.wait_for(|s| {
-                    s.queue_session_id == target_session_id
-                        || (s.queue_version > prev_version
-                            && normalized_stash_id.is_none_or(|id| {
-                                !s_wait.is_active_stash_target(id, target_session_id)
-                            }))
-                }),
             )
-            .await;
-            Ok(())
-        })
-        .await?;
-        if let Some(stash_id) = normalized_stash_id {
-            let _ = self
-                .services
-                .mark_active_stash_applied(stash_id, target_session_id);
-        }
+            .await?;
         if let Some(ids) = smart_ids {
             // 仅缓存智能随机提示供后续切歌/重新洗牌使用，绝不重排刚恢复的队列顺序与游标。
             let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();

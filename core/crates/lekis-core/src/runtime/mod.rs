@@ -303,6 +303,50 @@ impl Services {
         true
     }
 
+    fn spawn_stash_flush(&self, stash_id: i64, snap: &lekis_playback::PlaybackSnapshot) {
+        let input = lekis_library::QueueStashWriteInput {
+            queue: snap.queue.to_vec(),
+            current_index: snap.queue_index.unwrap_or(0),
+            position_ms: snap.position_ms,
+            shuffle: snap.shuffle,
+            repeat: snap.repeat,
+            now_ms: now_ms(),
+        };
+        let library = self.library.clone();
+        let task = self.runtime_handle.spawn(async move {
+            if let Err(e) = library.update_queue_stash_state(stash_id, input).await {
+                tracing::debug!(
+                    target: "core::queue_stash",
+                    stash_id,
+                    error = %e.message,
+                    "flush detached queue stash failed"
+                );
+            }
+        });
+        if let Ok(mut pending) = self.pending_stash_flushes.lock() {
+            pending.retain(|h| !h.is_finished());
+            pending.push(task);
+        }
+    }
+
+    /// 仅当当前活跃暂存绑定精确匹配 `snap` 时回写其书签（顺带将 `applied` 晋升为 `true`），
+    /// 绝不清空不匹配的在途暂存绑定，也不在条件命令（如 `AutoContinueQueue`）尚未被引擎接纳前
+    /// 提前解绑；引擎接纳 `AutoContinueQueue` 时会分配新 `queue_session_id`，原绑定将自动解绑。
+    pub(crate) fn flush_matching_active_stash(&self, snap: &lekis_playback::PlaybackSnapshot) {
+        let Some(stash_id) = ({
+            let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
+            if binding.matches(snap) {
+                binding.applied = true;
+                binding.id
+            } else {
+                None
+            }
+        }) else {
+            return;
+        };
+        self.spawn_stash_flush(stash_id, snap);
+    }
+
     /// 在整队替换为新曲目之前，解除当前活跃暂存绑定并把替换前的精确书签异步回写到旧暂存行，
     /// 保证在曲库中点播新专辑/歌曲绝不会覆盖用户已保存的队列暂存。
     pub(crate) fn detach_active_stash_and_flush(&self) {
@@ -319,29 +363,7 @@ impl Services {
         let Some(prev_id) = prev.id else {
             return;
         };
-        let input = lekis_library::QueueStashWriteInput {
-            queue: snap.queue.to_vec(),
-            current_index: snap.queue_index.unwrap_or(0),
-            position_ms: snap.position_ms,
-            shuffle: snap.shuffle,
-            repeat: snap.repeat,
-            now_ms: now_ms(),
-        };
-        let library = self.library.clone();
-        let task = self.runtime_handle.spawn(async move {
-            if let Err(e) = library.update_queue_stash_state(prev_id, input).await {
-                tracing::debug!(
-                    target: "core::queue_stash",
-                    stash_id = prev_id,
-                    error = %e.message,
-                    "flush detached queue stash failed"
-                );
-            }
-        });
-        if let Ok(mut pending) = self.pending_stash_flushes.lock() {
-            pending.retain(|h| !h.is_finished());
-            pending.push(task);
-        }
+        self.spawn_stash_flush(prev_id, &snap);
     }
 
     /// 等待此前由同步 `SetQueue` 路径派发的旧暂存书签回写全部落盘。

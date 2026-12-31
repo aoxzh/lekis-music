@@ -213,6 +213,15 @@ pub enum EngineCommand {
         /// 漫游选出的新队列曲目。
         tracks: Vec<TrackId>,
     },
+    /// Autoplay 异步选歌完成后的条件追加：仅当引擎队列非空、队列版本与触发时一致、
+    /// 处于 `RepeatMode::Off` 且未处于 `Ended` / `Idle` 态时才追加到队尾，
+    /// 避免异步查询或命令排队期间用户清空/替换队列后复活播放或污染新队列。
+    AutoplayAppend {
+        /// 触发 Autoplay 时的队列版本号。
+        expected_queue_version: u64,
+        /// 待追加到队尾的推荐曲目。
+        tracks: Vec<TrackId>,
+    },
     /// 播放 / 继续。
     Play,
     /// 暂停。
