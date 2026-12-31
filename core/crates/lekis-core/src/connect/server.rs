@@ -595,7 +595,7 @@ async fn set_queue(
     if !play {
         engine.send(EngineCommand::SetVolume(0.0))?;
     }
-    engine.send(EngineCommand::SetQueue { tracks, start })?;
+    s.replace_queue(tracks, start)?;
     if position_ms > 0 {
         engine.send(EngineCommand::Seek(position_ms))?;
     }

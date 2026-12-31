@@ -4,6 +4,7 @@ use crate::{
     equalizer::{DeviceEqProfile, EqualizerSettings, ParametricEqSettings},
     radio::{RadioFilterOptions, RadioPage, RadioQuery},
     scrobble::{ScrobbleSettings, ScrobbleSettingsInput, ScrobbleStatus},
+    services::{QueueStashItem, SwitchQueueStashResult},
     LekisCore,
 };
 use lekis_library::{PlaybackStateRow, TrackContext};
@@ -364,6 +365,62 @@ impl LekisCore {
     /// 队列全部失效时返回 `false`，不会自动开始播放。
     pub async fn restore_playback_state(&self) -> Result<bool> {
         self.playback().restore_playback_state().await
+    }
+
+    /// 查询当前播放队列绑定的命名队列暂存 ID（未绑定返回 `None`）。
+    pub fn active_queue_stash_id(&self) -> Option<i64> {
+        self.playback().active_queue_stash_id()
+    }
+
+    /// 列出全部命名队列暂存（按最近使用 / 更新时间倒序）。
+    pub async fn list_queue_stashes(&self) -> Result<Vec<QueueStashItem>> {
+        self.playback().list_queue_stashes().await
+    }
+
+    /// 将当前播放队列保存为命名暂存（或覆写 `overwrite_id` 指定的暂存）。
+    pub async fn stash_current_queue(
+        &self,
+        name: String,
+        overwrite_id: Option<i64>,
+    ) -> Result<QueueStashItem> {
+        self.playback()
+            .stash_current_queue(name, overwrite_id)
+            .await
+    }
+
+    /// 切换至目标命名队列暂存，恢复其精确播放顺序、游标、进度、随机与循环模式。
+    pub async fn switch_queue_stash(
+        &self,
+        id: i64,
+        auto_play: bool,
+        stash_current_as: Option<String>,
+    ) -> Result<SwitchQueueStashResult> {
+        self.playback()
+            .switch_queue_stash(id, auto_play, stash_current_as)
+            .await
+    }
+
+    /// 将上一次切换暂存时被替换的未保存队列补存为一条命名暂存。
+    pub async fn stash_last_replaced_queue(&self, name: String) -> Result<QueueStashItem> {
+        self.playback().stash_last_replaced_queue(name).await
+    }
+
+    /// 开启一条全新的空白队列（可选先将当前未保存队列暂存为 `stash_current_as`）。
+    pub async fn start_new_queue(
+        &self,
+        stash_current_as: Option<String>,
+    ) -> Result<Option<QueueStashItem>> {
+        self.playback().start_new_queue(stash_current_as).await
+    }
+
+    /// 重命名指定的命名队列暂存。
+    pub async fn rename_queue_stash(&self, id: i64, name: String) -> Result<QueueStashItem> {
+        self.playback().rename_queue_stash(id, name).await
+    }
+
+    /// 删除指定的命名队列暂存（若当前正绑定该暂存则仅解绑，不中断播放）。
+    pub async fn delete_queue_stash(&self, id: i64) -> Result<()> {
+        self.playback().delete_queue_stash(id).await
     }
 
     /// 记一次播放（DIS-06；scrobble 判定也用这条记录）。

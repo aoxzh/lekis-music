@@ -46,6 +46,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         22,
         include_str!("../migrations/0022_v2_file_sig_and_tombstone.sql"),
     ),
+    (23, include_str!("../migrations/0023_queue_stash.sql")),
 ];
 
 pub(crate) fn run(conn: &mut Connection) -> Result<bool> {
@@ -108,7 +109,7 @@ mod tests {
                 row.get(0)
             })
             .db()?;
-        assert_eq!(version, 22);
+        assert_eq!(version, 23);
         let has_translation_cache: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='lyrics_translation_cache'",
@@ -296,7 +297,11 @@ mod tests {
             [],
         )
         .db()?;
-        for index_name in ["idx_file_source_size_sig", "idx_track_missing_since"] {
+        for index_name in [
+            "idx_file_source_size_sig",
+            "idx_track_missing_since",
+            "idx_queue_stash_updated",
+        ] {
             let exists: i64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?1",
@@ -304,8 +309,21 @@ mod tests {
                     |r| r.get(0),
                 )
                 .db()?;
-            assert_eq!(exists, 1, "missing v22 index {index_name}");
+            assert_eq!(exists, 1, "missing index {index_name}");
         }
+        // 迁移 23 的 queue_stash 表与 playback_state.active_stash_id 列就位。
+        conn.execute(
+            "INSERT INTO queue_stash(name, queue_json, queue_index, position_ms, shuffle, repeat_mode, current_track_id, track_count, created_at, updated_at)
+             VALUES('Classical', '[1]', 0, 12000, 'off', 'off', 1, 1, 100, 100)",
+            [],
+        )
+        .db()?;
+        conn.execute(
+            "INSERT INTO playback_state(id, queue_json, queue_index, position_ms, shuffle, repeat_mode, volume, updated_at, active_stash_id)
+             VALUES(1, '[1]', 0, 12000, 'off', 'off', 1.0, 100, 1)",
+            [],
+        )
+        .db()?;
         Ok(())
     }
 }

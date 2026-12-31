@@ -11,6 +11,7 @@ export '../rust/api/core/library.dart';
 export '../rust/api/core/playback.dart';
 export '../rust/api/core/playlists.dart';
 export '../rust/api/core/plugins.dart';
+export '../rust/api/core/queue_stash.dart';
 export '../rust/api/core/sources.dart';
 export '../rust/api/core/sync.dart';
 export '../rust/api/lyrics_translation.dart';

@@ -319,10 +319,7 @@ async fn handle_avtransport_soap(
                     },
                 });
                 st.stopped.store(false, Ordering::Release);
-                let _ = st.services.engine.send(EngineCommand::SetQueue {
-                    tracks: vec![track_id],
-                    start: 0,
-                });
+                let _ = st.services.replace_queue(vec![track_id], 0);
             }
             String::new()
         }

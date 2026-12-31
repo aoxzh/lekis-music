@@ -94,7 +94,8 @@ pub use lekis_library::{
     DuplicateTrack, EnrichCandidateRow, ExternalPlaylistFormat, ExternalPlaylistImportReport,
     HealthIssueKind, LetterOffset, Library, LibraryHealthEntry, LibraryHealthSummary,
     ListeningSummary, LyricsRow, OfflineDownload, OfflineStats, PlaybackStateRow, PlaylistEntry,
-    PlaylistFolder, SourceInfo, TagWriteResult, TrackContext, TrackUserState,
+    PlaylistFolder, QueueStashData, QueueStashSummary, QueueStashWriteInput, SourceInfo,
+    TagWriteResult, TrackContext, TrackUserState,
 };
 pub use lekis_playback::{
     AudioLevels, CrossfadeControl, EngineCommand, EqControl, EqPresetCategory, MechSoundKind,
@@ -128,8 +129,8 @@ pub use scrobble::{ScrobbleSettings, ScrobbleSettingsInput, ScrobbleStatus};
 pub use selection::{NetworkContext, Reachability, SourceHealth};
 pub use services::{
     ArtworkChange, CastService, DeleteLocalTrackResult, LibraryService, LocalTrackFileInfo,
-    PlaybackService, PluginService, PodcastService, SourceService, SyncService, TrackSourceInfo,
-    TrackStreamMeta,
+    PlaybackService, PluginService, PodcastService, QueueStashItem, SourceService,
+    SwitchQueueStashResult, SyncService, TrackSourceInfo, TrackStreamMeta,
 };
 pub use source_browse::{SourceFileEntry, SourceListing, SourceScanMode};
 pub use storage::{StorageCategory, StorageUsage};

@@ -23,6 +23,7 @@ pub mod library;
 pub mod playback;
 pub mod playlist;
 pub mod plugin;
+pub mod queue_stash;
 pub mod radio;
 pub mod source;
 
@@ -33,5 +34,6 @@ pub use library::*;
 pub use playback::*;
 pub use playlist::*;
 pub use plugin::*;
+pub use queue_stash::*;
 pub use radio::*;
 pub use source::*;

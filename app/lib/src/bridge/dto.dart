@@ -12,5 +12,6 @@ export '../rust/api/dto/library.dart';
 export '../rust/api/dto/playback.dart';
 export '../rust/api/dto/playlist.dart';
 export '../rust/api/dto/plugin.dart';
+export '../rust/api/dto/queue_stash.dart';
 export '../rust/api/dto/radio.dart';
 export '../rust/api/dto/source.dart';

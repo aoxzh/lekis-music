@@ -18,7 +18,7 @@ pub mod sync;
 pub use cast::CastService;
 pub use library::enrich::ArtworkChange;
 pub use library::{DeleteLocalTrackResult, LibraryService, LocalTrackFileInfo, TrackStreamMeta};
-pub use playback::PlaybackService;
+pub use playback::{PlaybackService, QueueStashItem, SwitchQueueStashResult};
 pub use plugin::PluginService;
 pub use podcast::PodcastService;
 pub use source::{SourceService, TrackSourceInfo};

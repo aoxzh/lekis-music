@@ -769,9 +769,7 @@ fn restore_playback_state_preserves_shuffled_order_and_nonzero_index() -> Result
         assert_eq!(rows.len(), 5);
         // 构造一个已洗牌的非自然顺序队列，并把当前游标定在下标 2（非 0）。
         let saved_order = vec![rows[3].id, rows[1].id, rows[4].id, rows[0].id, rows[2].id];
-        core.library()
-            .services
-            .library
+        core.library_handle()
             .save_playback_state(PlaybackStateRow {
                 queue: saved_order.clone(),
                 current_index: 2,
@@ -780,6 +778,7 @@ fn restore_playback_state_preserves_shuffled_order_and_nonzero_index() -> Result
                 repeat: RepeatMode::All,
                 volume: 0.55,
                 updated_at: now_ms(),
+                active_stash_id: None,
             })
             .await?;
 
@@ -869,6 +868,7 @@ fn restore_playback_state_preserves_smart_shuffle_order_and_nonzero_index() -> R
             repeat: RepeatMode::All,
             volume: 0.65,
             updated_at: now_ms(),
+            active_stash_id: None,
         })
         .await?;
 

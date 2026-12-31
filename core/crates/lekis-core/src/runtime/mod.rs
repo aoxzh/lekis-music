@@ -127,6 +127,16 @@ pub(crate) struct Services {
     pub(crate) self_weak: std::sync::OnceLock<std::sync::Weak<Services>>,
     /// 单调递增的智能随机提示请求代数，用于淘汰过期的异步 SQLite 查询。
     pub(crate) smart_shuffle_gen: std::sync::atomic::AtomicU64,
+    /// 核心 tokio 运行时句柄，供同步播放替换路径异步落盘旧暂存书签。
+    pub(crate) runtime_handle: Handle,
+    /// 当前活跃队列绑定的 `queue_stash.id`（`0` 表示未绑定任何命名暂存）。
+    pub(crate) active_stash_id: std::sync::atomic::AtomicI64,
+    /// 绑定当前活跃暂存时引擎必须达到的最低 `queue_version`，防止切换尚未发布前把旧快照误写进新暂存。
+    pub(crate) active_stash_min_queue_version: std::sync::atomic::AtomicU64,
+    /// 上一次从首页一键切换暂存时被替换掉的非空未保存队列（单槽内存缓冲，供 SnackBar 一键补存）。
+    pub(crate) last_unsaved_queue: std::sync::Mutex<Option<lekis_library::PlaybackStateRow>>,
+    /// 同步 `SetQueue` 路径派发的旧暂存书签回写句柄，供后续暂存读写前排空以确保严格顺序。
+    pub(crate) pending_stash_flushes: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// 启动期核心播放设置（ReplayGain / DoP / Gapless / Crossfade / 倍速 / EQ）就绪信号。
     pub(crate) playback_settings_ready: tokio::sync::watch::Receiver<bool>,
     /// 启动期后台 `list_sources` VFS 预热完成信号。
@@ -142,6 +152,94 @@ impl Services {
             return;
         }
         let _ = rx.wait_for(|&ready| ready).await;
+    }
+
+    /// 读取当前活跃队列绑定的命名队列暂存 ID（`None` 表示当前为未命名临时队列）。
+    pub(crate) fn active_stash_id(&self) -> Option<i64> {
+        let id = self
+            .active_stash_id
+            .load(std::sync::atomic::Ordering::Acquire);
+        (id > 0).then_some(id)
+    }
+
+    /// 更新当前活跃队列绑定的命名队列暂存 ID 及其生效所需的最低 `queue_version`。
+    pub(crate) fn set_active_stash(&self, id: Option<i64>, min_queue_version: u64) {
+        self.active_stash_min_queue_version
+            .store(min_queue_version, std::sync::atomic::Ordering::Release);
+        self.active_stash_id.store(
+            id.filter(|&v| v > 0).unwrap_or(0),
+            std::sync::atomic::Ordering::Release,
+        );
+    }
+
+    /// 校验快照 `queue_version` 是否已追上当前活跃暂存的绑定版本，避免把切走前的旧队列写进新暂存。
+    pub(crate) fn snapshot_matches_active_stash(
+        &self,
+        snap: &lekis_playback::PlaybackSnapshot,
+    ) -> bool {
+        let min_ver = self
+            .active_stash_min_queue_version
+            .load(std::sync::atomic::Ordering::Acquire);
+        snap.queue_version >= min_ver
+    }
+
+    /// 在整队替换为新曲目之前，解除当前活跃暂存绑定并把替换前的精确书签异步回写到旧暂存行，
+    /// 保证在曲库中点播新专辑/歌曲绝不会覆盖用户已保存的队列暂存。
+    pub(crate) fn detach_active_stash_and_flush(&self) {
+        let min_ver = self
+            .active_stash_min_queue_version
+            .load(std::sync::atomic::Ordering::Acquire);
+        let prev_id = self
+            .active_stash_id
+            .swap(0, std::sync::atomic::Ordering::AcqRel);
+        if prev_id <= 0 {
+            return;
+        }
+        let snap = self.engine.snapshot();
+        if snap.queue.is_empty() || snap.queue_version < min_ver {
+            return;
+        }
+        let input = lekis_library::QueueStashWriteInput {
+            queue: snap.queue.to_vec(),
+            current_index: snap.queue_index.unwrap_or(0),
+            position_ms: snap.position_ms,
+            shuffle: snap.shuffle,
+            repeat: snap.repeat,
+            now_ms: now_ms(),
+        };
+        let library = self.library.clone();
+        let task = self.runtime_handle.spawn(async move {
+            if let Err(e) = library.update_queue_stash_state(prev_id, input).await {
+                tracing::debug!(
+                    target: "core::queue_stash",
+                    stash_id = prev_id,
+                    error = %e.message,
+                    "flush detached queue stash failed"
+                );
+            }
+        });
+        if let Ok(mut pending) = self.pending_stash_flushes.lock() {
+            pending.retain(|h| !h.is_finished());
+            pending.push(task);
+        }
+    }
+
+    /// 等待此前由同步 `SetQueue` 路径派发的旧暂存书签回写全部落盘。
+    pub(crate) async fn drain_pending_stash_flushes(&self) {
+        let handles = match self.pending_stash_flushes.lock() {
+            Ok(mut pending) => std::mem::take(&mut *pending),
+            Err(_) => Vec::new(),
+        };
+        for handle in handles {
+            let _ = handle.await;
+        }
+    }
+
+    /// 先保存并解绑旧暂存书签，再用全新曲目列表替换播放引擎队列。
+    pub(crate) fn replace_queue(&self, tracks: Vec<TrackId>, start: usize) -> Result<()> {
+        self.detach_active_stash_and_flush();
+        self.engine
+            .send(lekis_playback::EngineCommand::SetQueue { tracks, start })
     }
 
     pub(crate) fn vfs_get(&self, source_id: SourceId) -> Option<Arc<dyn lekis_vfs::Vfs>> {
@@ -454,6 +552,11 @@ pub(crate) fn build_services(
         hymt_downloads: Arc::default(),
         self_weak: std::sync::OnceLock::new(),
         smart_shuffle_gen: std::sync::atomic::AtomicU64::new(0),
+        runtime_handle: handle.clone(),
+        active_stash_id: std::sync::atomic::AtomicI64::new(0),
+        active_stash_min_queue_version: std::sync::atomic::AtomicU64::new(0),
+        last_unsaved_queue: std::sync::Mutex::new(None),
+        pending_stash_flushes: std::sync::Mutex::new(Vec::new()),
         playback_settings_ready: settings_ready_rx,
         startup_vfs_ready: startup_vfs_rx,
     });

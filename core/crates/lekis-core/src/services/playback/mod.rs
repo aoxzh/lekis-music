@@ -1,8 +1,11 @@
 //! 播放控制、队列、均衡器、电台、听歌上报与会话恢复领域服务。
 
 mod facade;
+mod queue_stash;
 mod radio_eq;
 mod session_direct;
+
+pub use queue_stash::{QueueStashItem, SwitchQueueStashResult};
 
 #[cfg(test)]
 mod tests;
@@ -90,10 +93,7 @@ impl PlaybackService {
             } else {
                 None
             };
-        self.services.engine.send(EngineCommand::SetQueue {
-            tracks,
-            start: start as usize,
-        })?;
+        self.services.replace_queue(tracks, start as usize)?;
         if let Some(ids) = smart_ids {
             let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();
             let _ = self
@@ -195,9 +195,7 @@ impl PlaybackService {
         } else {
             None
         };
-        self.services
-            .engine
-            .send(EngineCommand::SetQueue { tracks, start })?;
+        self.services.replace_queue(tracks, start)?;
         if let Some(ids) = smart_ids {
             let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();
             let _ = self
@@ -485,7 +483,7 @@ impl PlaybackService {
     /// 异步收集指定曲目列表的艺人信息与红心/评分偏好，直接喂给播放引擎做智能随机打散，
     /// 绑定精确 `expected_queue_version` 与请求代数 `gen`，确保过期的异步查询绝不覆盖新队列。
     /// `rebuild == false` 时仅写入提示缓存，不重排已恢复的队列顺序与游标。
-    fn refresh_smart_shuffle_hints_for(
+    pub(super) fn refresh_smart_shuffle_hints_for(
         &self,
         ids: Vec<TrackId>,
         rebuild: bool,

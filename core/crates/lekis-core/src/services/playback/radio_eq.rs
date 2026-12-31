@@ -9,7 +9,6 @@ use crate::{
     runtime::Services,
     settings,
 };
-use lekis_playback::EngineCommand;
 use lekis_types::*;
 
 impl PlaybackService {
@@ -132,9 +131,7 @@ impl PlaybackService {
             })
             .await?;
         let len = tracks.len() as u32;
-        self.services
-            .engine
-            .send(EngineCommand::SetQueue { tracks, start })?;
+        self.services.replace_queue(tracks, start)?;
         self.services.events.emit(CoreEvent::LibraryChanged {
             scope: LibraryScope::UserState,
         });

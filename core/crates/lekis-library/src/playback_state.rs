@@ -6,9 +6,18 @@
 
 use crate::db::DbResultExt;
 use crate::Library;
-use lekis_types::{ErrorCode, LekisError, RepeatMode, Result, ShuffleMode, TrackId};
+use lekis_types::{ErrorCode, LekisError, PlayableId, RepeatMode, Result, ShuffleMode, TrackId};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashSet;
+
+/// 过滤失效或临时曲目后的持久化队列结果（由 `playback_state` 与 `queue_stash` 共用）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FilteredQueue {
+    pub(crate) queue: Vec<TrackId>,
+    pub(crate) current_index: u32,
+    pub(crate) position_ms: u64,
+    pub(crate) dropped_count: u32,
+}
 
 /// 一次可恢复的播放会话。
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +36,8 @@ pub struct PlaybackStateRow {
     pub volume: f32,
     /// 最后一次保存时间（Unix 毫秒）。
     pub updated_at: i64,
+    /// 若当前队列绑定了某条命名队列暂存，记录其 `queue_stash.id`。
+    pub active_stash_id: Option<i64>,
 }
 
 impl Library {
@@ -35,39 +46,8 @@ impl Library {
         if state.queue.is_empty() {
             return self.clear_playback_state().await;
         }
-        let ids: Vec<i64> = state.queue.iter().map(|id| id.0).collect();
-        let queue_json = serde_json::to_string(&ids)
-            .map_err(|e| LekisError::internal(format!("serialize playback queue: {e}")))?;
-        let index = (state.current_index as usize).min(ids.len() - 1) as i64;
-        let position = state.position_ms.min(i64::MAX as u64) as i64;
-        let volume = if state.volume.is_finite() {
-            f64::from(state.volume.clamp(0.0, 1.0))
-        } else {
-            1.0
-        };
-        let shuffle = shuffle_str(state.shuffle);
-        let repeat = repeat_str(state.repeat);
-        let updated_at = state.updated_at;
-
-        self.write(move |c| {
-            c.execute(
-                "INSERT INTO playback_state
-                   (id, queue_json, queue_index, position_ms, shuffle, repeat_mode, volume, updated_at)
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                 ON CONFLICT (id) DO UPDATE SET
-                   queue_json = excluded.queue_json,
-                   queue_index = excluded.queue_index,
-                   position_ms = excluded.position_ms,
-                   shuffle = excluded.shuffle,
-                   repeat_mode = excluded.repeat_mode,
-                   volume = excluded.volume,
-                   updated_at = excluded.updated_at",
-                params![queue_json, index, position, shuffle, repeat, volume, updated_at],
-            )
-            .db()?;
-            Ok(())
-        })
-        .await
+        self.write(move |c| save_playback_state_row(c, &state))
+            .await
     }
 
     /// 读取上次保存的播放会话。
@@ -89,27 +69,97 @@ impl Library {
     }
 }
 
+pub(crate) fn save_playback_state_row(c: &Connection, state: &PlaybackStateRow) -> Result<()> {
+    if state.queue.is_empty() {
+        c.execute("DELETE FROM playback_state WHERE id = 1", [])
+            .db()?;
+        return Ok(());
+    }
+    let ids: Vec<i64> = state.queue.iter().map(|id| id.0).collect();
+    let queue_json = serde_json::to_string(&ids)
+        .map_err(|e| LekisError::internal(format!("serialize playback queue: {e}")))?;
+    let index = (state.current_index as usize).min(ids.len() - 1) as i64;
+    let position = state.position_ms.min(i64::MAX as u64) as i64;
+    let volume = if state.volume.is_finite() {
+        f64::from(state.volume.clamp(0.0, 1.0))
+    } else {
+        1.0
+    };
+    let shuffle = shuffle_str(state.shuffle);
+    let repeat = repeat_str(state.repeat);
+    let updated_at = state.updated_at;
+    let active_stash_id = state.active_stash_id;
+
+    c.execute(
+        "INSERT INTO playback_state
+           (id, queue_json, queue_index, position_ms, shuffle, repeat_mode, volume, updated_at, active_stash_id)
+         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT (id) DO UPDATE SET
+           queue_json = excluded.queue_json,
+           queue_index = excluded.queue_index,
+           position_ms = excluded.position_ms,
+           shuffle = excluded.shuffle,
+           repeat_mode = excluded.repeat_mode,
+           volume = excluded.volume,
+           updated_at = excluded.updated_at,
+           active_stash_id = excluded.active_stash_id",
+        params![
+            queue_json,
+            index,
+            position,
+            shuffle,
+            repeat,
+            volume,
+            updated_at,
+            active_stash_id
+        ],
+    )
+    .db()?;
+    Ok(())
+}
+
+struct RawPlaybackStateRow {
+    queue_json: String,
+    raw_index: i64,
+    raw_position: i64,
+    shuffle: String,
+    repeat: String,
+    volume: f64,
+    updated_at: i64,
+    raw_active_stash_id: Option<i64>,
+}
+
 fn load_from(c: &Connection) -> Result<Option<PlaybackStateRow>> {
-    let row: Option<(String, i64, i64, String, String, f64, i64)> = c
+    let row = c
         .query_row(
-            "SELECT queue_json, queue_index, position_ms, shuffle, repeat_mode, volume, updated_at
+            "SELECT queue_json, queue_index, position_ms, shuffle, repeat_mode, volume, updated_at, active_stash_id
              FROM playback_state WHERE id = 1",
             [],
             |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                    r.get(6)?,
-                ))
+                Ok(RawPlaybackStateRow {
+                    queue_json: r.get(0)?,
+                    raw_index: r.get(1)?,
+                    raw_position: r.get(2)?,
+                    shuffle: r.get(3)?,
+                    repeat: r.get(4)?,
+                    volume: r.get(5)?,
+                    updated_at: r.get(6)?,
+                    raw_active_stash_id: r.get(7)?,
+                })
             },
         )
         .optional()
         .db()?;
-    let Some((queue_json, raw_index, raw_position, shuffle, repeat, volume, updated_at)) = row
+    let Some(RawPlaybackStateRow {
+        queue_json,
+        raw_index,
+        raw_position,
+        shuffle,
+        repeat,
+        volume,
+        updated_at,
+        raw_active_stash_id,
+    }) = row
     else {
         return Ok(None);
     };
@@ -120,11 +170,99 @@ fn load_from(c: &Connection) -> Result<Option<PlaybackStateRow>> {
             format!("playback_state.queue_json is not a JSON array: {e}"),
         )
     })?;
+    let Some(filtered) = filter_valid_queue(c, ids, raw_index, raw_position)? else {
+        return Ok(None);
+    };
+    let active_stash_id = match raw_active_stash_id {
+        Some(stash_id) => {
+            let exists: bool = c
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM queue_stash WHERE id = ?1)",
+                    params![stash_id],
+                    |r| r.get(0),
+                )
+                .db()?;
+            exists.then_some(stash_id)
+        }
+        None => None,
+    };
+
+    Ok(Some(PlaybackStateRow {
+        queue: filtered.queue,
+        current_index: filtered.current_index,
+        position_ms: filtered.position_ms,
+        shuffle: parse_shuffle(&shuffle),
+        repeat: parse_repeat(&repeat),
+        volume: (volume as f32).clamp(0.0, 1.0),
+        updated_at,
+        active_stash_id,
+    }))
+}
+
+/// 按强类型 [`PlayableId`] 过滤可持久化的曲目（保留曲库曲目 / 网络电台 / 播客单集，
+/// 剔除内存临时媒体 `ConnectMedia` 与非法 `Invalid` ID），并同步修正游标与进度。
+pub(crate) fn filter_persistable_queue(
+    queue: &[TrackId],
+    current_index: u32,
+    position_ms: u64,
+) -> Option<FilteredQueue> {
+    if queue.is_empty() {
+        return None;
+    }
+    let requested = current_index as usize;
+    let is_persistable = |id: TrackId| match id.classify() {
+        PlayableId::LibraryTrack(_)
+        | PlayableId::RadioStation(_)
+        | PlayableId::PodcastEpisode(_) => true,
+        PlayableId::ConnectMedia(_) | PlayableId::Invalid(_) => false,
+    };
+    let cursor_kept = queue.get(requested).copied().is_some_and(is_persistable);
+
+    let mut kept = Vec::with_capacity(queue.len());
+    let mut new_cursor = None;
+    let mut next_after_cursor = None;
+    let mut dropped = 0u32;
+    for (i, &id) in queue.iter().enumerate() {
+        if !is_persistable(id) {
+            dropped = dropped.saturating_add(1);
+            continue;
+        }
+        if i == requested {
+            new_cursor = Some(kept.len());
+        } else if i > requested && next_after_cursor.is_none() {
+            next_after_cursor = Some(kept.len());
+        }
+        kept.push(id);
+    }
+    if kept.is_empty() {
+        return None;
+    }
+    let index = new_cursor.or(next_after_cursor).unwrap_or(kept.len() - 1) as u32;
+    Some(FilteredQueue {
+        queue: kept,
+        current_index: index,
+        position_ms: if cursor_kept { position_ms } else { 0 },
+        dropped_count: dropped,
+    })
+}
+
+/// 校验持久化队列里的每个 ID 在 SQLite 中是否仍有效（支持曲库曲目 / 电台 / 播客单集，
+/// 自动剔除已删除项与临时/非法 ID）并按统一游标规则修正下标与进度。
+pub(crate) fn filter_valid_queue(
+    c: &Connection,
+    ids: Vec<i64>,
+    raw_index: i64,
+    raw_position: i64,
+) -> Result<Option<FilteredQueue>> {
+    if ids.is_empty() {
+        return Ok(None);
+    }
     let valid = existing_track_ids(c, &ids)?;
     let requested = raw_index.max(0) as usize;
     let cursor_existed = ids.get(requested).is_some_and(|id| valid.contains(id));
 
-    let mut queue = Vec::with_capacity(ids.len());
+    let total_len = ids.len();
+    let mut queue = Vec::with_capacity(total_len);
     let mut current_index = None;
     let mut next_after_cursor = None;
     for (i, id) in ids.into_iter().enumerate() {
@@ -144,8 +282,8 @@ fn load_from(c: &Connection) -> Result<Option<PlaybackStateRow>> {
     let index = current_index
         .or(next_after_cursor)
         .unwrap_or(queue.len() - 1) as u32;
-
-    Ok(Some(PlaybackStateRow {
+    let dropped_count = total_len.saturating_sub(queue.len()) as u32;
+    Ok(Some(FilteredQueue {
         queue,
         current_index: index,
         // 当前曲目被删时不能把旧进度套到别的歌上。
@@ -154,10 +292,7 @@ fn load_from(c: &Connection) -> Result<Option<PlaybackStateRow>> {
         } else {
             0
         },
-        shuffle: parse_shuffle(&shuffle),
-        repeat: parse_repeat(&repeat),
-        volume: (volume as f32).clamp(0.0, 1.0),
-        updated_at,
+        dropped_count,
     }))
 }
 
@@ -166,8 +301,23 @@ fn existing_track_ids(c: &Connection, ids: &[i64]) -> Result<HashSet<i64>> {
     const CHUNK: usize = 400;
     let mut valid = HashSet::with_capacity(ids.len());
     let mut seen = HashSet::with_capacity(ids.len());
-    let unique: Vec<i64> = ids.iter().copied().filter(|id| seen.insert(*id)).collect();
-    for chunk in unique.chunks(CHUNK) {
+    let mut library_ids = Vec::new();
+    let mut radio_ids = Vec::new();
+    let mut episode_ids = Vec::new();
+
+    for &raw in ids {
+        if !seen.insert(raw) {
+            continue;
+        }
+        match PlayableId::from_track_id(TrackId(raw)) {
+            PlayableId::LibraryTrack(id) => library_ids.push(id.0),
+            PlayableId::RadioStation(id) => radio_ids.push(id.0),
+            PlayableId::PodcastEpisode(id) => episode_ids.push(id.0),
+            PlayableId::ConnectMedia(_) | PlayableId::Invalid(_) => {}
+        }
+    }
+
+    for chunk in library_ids.chunks(CHUNK) {
         let placeholders = std::iter::repeat_n("?", chunk.len())
             .collect::<Vec<_>>()
             .join(",");
@@ -181,58 +331,46 @@ fn existing_track_ids(c: &Connection, ids: &[i64]) -> Result<HashSet<i64>> {
         for id in rows {
             valid.insert(id.db()?);
         }
+    }
 
-        // 网络电台用负数合成 TrackId（SRC-11）；只要 radio_station 里还有这一行，
-        // 重启后也允许恢复这条队列。
-        let radio_ids: Vec<i64> = chunk
-            .iter()
-            .copied()
-            .filter_map(|id| lekis_types::RadioStationId::from_track_id(lekis_types::TrackId(id)))
-            .map(|id| id.0)
-            .collect();
-        if !radio_ids.is_empty() {
-            let placeholders = std::iter::repeat_n("?", radio_ids.len())
-                .collect::<Vec<_>>()
-                .join(",");
-            let sql = format!("SELECT -id FROM radio_station WHERE id IN ({placeholders})");
-            let mut stmt = c.prepare_cached(&sql).db()?;
-            let rows = stmt
-                .query_map(rusqlite::params_from_iter(radio_ids.iter()), |r| {
-                    r.get::<_, i64>(0)
-                })
-                .db()?;
-            for id in rows {
-                valid.insert(id.db()?);
-            }
+    // 网络电台用负数合成 TrackId（SRC-11）；只要 radio_station 里还有这一行，
+    // 重启或切回暂存后也允许恢复这条队列。
+    for chunk in radio_ids.chunks(CHUNK) {
+        let placeholders = std::iter::repeat_n("?", chunk.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!("SELECT -id FROM radio_station WHERE id IN ({placeholders})");
+        let mut stmt = c.prepare_cached(&sql).db()?;
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(chunk.iter()), |r| {
+                r.get::<_, i64>(0)
+            })
+            .db()?;
+        for id in rows {
+            valid.insert(id.db()?);
         }
+    }
 
-        // 播客单集同理（SRC-12），合成 ID 是 -(2^40 + id)。
-        let episode_ids: Vec<i64> = chunk
-            .iter()
-            .copied()
-            .filter_map(|id| lekis_types::PodcastEpisodeId::from_track_id(lekis_types::TrackId(id)))
-            .map(|id| id.0)
-            .collect();
-        if !episode_ids.is_empty() {
-            let placeholders = std::iter::repeat_n("?", episode_ids.len())
-                .collect::<Vec<_>>()
-                .join(",");
-            let sql = format!("SELECT id FROM podcast_episode WHERE id IN ({placeholders})");
-            let mut stmt = c.prepare_cached(&sql).db()?;
-            let rows = stmt
-                .query_map(rusqlite::params_from_iter(episode_ids.iter()), |r| {
-                    r.get::<_, i64>(0)
-                })
-                .db()?;
-            for id in rows {
-                valid.insert(lekis_types::PodcastEpisodeId(id.db()?).track_id().0);
-            }
+    // 播客单集同理（SRC-12），合成 ID 是 -(2^40 + id)。
+    for chunk in episode_ids.chunks(CHUNK) {
+        let placeholders = std::iter::repeat_n("?", chunk.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!("SELECT id FROM podcast_episode WHERE id IN ({placeholders})");
+        let mut stmt = c.prepare_cached(&sql).db()?;
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(chunk.iter()), |r| {
+                r.get::<_, i64>(0)
+            })
+            .db()?;
+        for id in rows {
+            valid.insert(lekis_types::PodcastEpisodeId(id.db()?).track_id().0);
         }
     }
     Ok(valid)
 }
 
-fn shuffle_str(mode: ShuffleMode) -> &'static str {
+pub(crate) fn shuffle_str(mode: ShuffleMode) -> &'static str {
     match mode {
         ShuffleMode::Off => "off",
         ShuffleMode::Random => "random",
@@ -240,7 +378,7 @@ fn shuffle_str(mode: ShuffleMode) -> &'static str {
     }
 }
 
-fn parse_shuffle(value: &str) -> ShuffleMode {
+pub(crate) fn parse_shuffle(value: &str) -> ShuffleMode {
     match value {
         "random" => ShuffleMode::Random,
         "smart" => ShuffleMode::Smart,
@@ -249,7 +387,7 @@ fn parse_shuffle(value: &str) -> ShuffleMode {
     }
 }
 
-fn repeat_str(mode: RepeatMode) -> &'static str {
+pub(crate) fn repeat_str(mode: RepeatMode) -> &'static str {
     match mode {
         RepeatMode::Off => "off",
         RepeatMode::All => "all",
@@ -257,7 +395,7 @@ fn repeat_str(mode: RepeatMode) -> &'static str {
     }
 }
 
-fn parse_repeat(value: &str) -> RepeatMode {
+pub(crate) fn parse_repeat(value: &str) -> RepeatMode {
     match value {
         "all" => RepeatMode::All,
         "one" => RepeatMode::One,
@@ -295,6 +433,7 @@ mod tests {
             repeat: RepeatMode::One,
             volume: 0.37,
             updated_at: 1_700_000_000_123,
+            active_stash_id: None,
         }
     }
 

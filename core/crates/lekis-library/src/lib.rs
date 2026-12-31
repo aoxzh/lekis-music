@@ -29,6 +29,7 @@ mod playlist_io;
 mod playlists;
 mod podcast;
 mod position;
+mod queue_stash;
 mod radio;
 mod remote;
 mod scanned;
@@ -73,6 +74,10 @@ pub use playlists::{
     Playlist, PlaylistEntry, PlaylistFolder, PlaylistItem, PlaylistItemPager, PlaylistKind,
 };
 pub use podcast::MAX_EPISODES_PER_FEED;
+pub use queue_stash::{
+    QueueStashData, QueueStashSummary, QueueStashWriteInput, MAX_QUEUE_STASHES,
+    MAX_QUEUE_STASH_NAME_CHARS,
+};
 pub use remote::{RemoteTrackRow, RemoteUpsertStats};
 pub use scanned::{
     quality_score, CatalogIdentity, CueTrackSlice, DisambiguationScope, ScannedFile, ScannedTags,

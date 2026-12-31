@@ -229,8 +229,8 @@ impl LekisCore {
             })
             .await?;
         let len = tracks.len() as u32;
+        self.services.replace_queue(tracks, start)?;
         let engine = &self.services.engine;
-        engine.send(lekis_playback::EngineCommand::SetQueue { tracks, start })?;
         if resume_ms > 5_000 {
             // 回退几秒，方便接上上下文。
             engine.send(lekis_playback::EngineCommand::Seek(resume_ms - 3_000))?;

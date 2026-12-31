@@ -7,6 +7,7 @@ pub mod library;
 pub mod playback;
 pub mod playlists;
 pub mod plugins;
+pub mod queue_stash;
 pub mod sources;
 pub mod sync;
 
@@ -15,6 +16,7 @@ pub use library::*;
 pub use playback::*;
 pub use playlists::*;
 pub use plugins::*;
+pub use queue_stash::*;
 pub use sources::*;
 pub use sync::*;
 

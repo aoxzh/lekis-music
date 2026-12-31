@@ -17,6 +17,7 @@ impl PlaybackService {
     /// 队列为空时清除旧记录。这是给 App 在暂停、跳转、队列变化和退到后台时调用的；
     /// 播放中由 App 节流调用，不要每个进度 tick 都写库。
     pub async fn save_playback_state(&self) -> Result<()> {
+        self.services.drain_pending_stash_flushes().await;
         let snap = self.services.engine.snapshot();
         // SRC-12：正在播的是播客单集时顺带记住进度（失败不影响会话保存）。
         if let Err(e) = podcast::save_progress(&self.handle, &self.services, &snap).await {
@@ -28,6 +29,10 @@ impl PlaybackService {
                 .run(async move { s.library.clear_playback_state().await })
                 .await;
         }
+        let active_stash_id = self
+            .services
+            .active_stash_id()
+            .filter(|_| self.services.snapshot_matches_active_stash(&snap));
         let state = PlaybackStateRow {
             queue: snap.queue.to_vec(),
             current_index: snap.queue_index.unwrap_or(0),
@@ -36,8 +41,9 @@ impl PlaybackService {
             repeat: snap.repeat,
             volume: snap.volume,
             updated_at: now_ms(),
+            active_stash_id,
         };
-        self.run(async move { s.library.save_playback_state(state).await })
+        self.run(async move { s.library.save_playback_state_and_sync_stash(state).await })
             .await
     }
 
@@ -50,6 +56,7 @@ impl PlaybackService {
 
     /// 清除保存的播放会话。
     pub async fn clear_playback_state(&self) -> Result<()> {
+        self.services.set_active_stash(None, 0);
         let s = self.services.clone();
         self.run(async move { s.library.clear_playback_state().await })
             .await
@@ -85,6 +92,9 @@ impl PlaybackService {
             return Ok(false);
         };
         let engine = &self.services.engine;
+        let prev_version = engine.snapshot().queue_version;
+        self.services
+            .set_active_stash(state.active_stash_id, prev_version.saturating_add(1));
         let gen = self
             .services
             .smart_shuffle_gen
@@ -278,10 +288,7 @@ impl PlaybackService {
                 track_ids.push(tid);
             }
             let count = track_ids.len() as u32;
-            s.engine.send(EngineCommand::SetQueue {
-                tracks: track_ids,
-                start: 0,
-            })?;
+            s.replace_queue(track_ids, 0)?;
             Ok(count)
         })
         .await
@@ -381,10 +388,7 @@ impl PlaybackService {
 
             let count = track_ids.len() as u32;
             let start = mapped_start.min(track_ids.len().saturating_sub(1));
-            s.engine.send(EngineCommand::SetQueue {
-                tracks: track_ids,
-                start,
-            })?;
+            s.replace_queue(track_ids, start)?;
             Ok(count)
         })
         .await
@@ -483,19 +487,13 @@ impl PlaybackService {
                             },
                             lekis_types::EphemeralMediaKind::TrackCopy,
                         );
-                        s.engine.send(EngineCommand::SetQueue {
-                            tracks: vec![copy_tid],
-                            start: 0,
-                        })?;
+                        s.replace_queue(vec![copy_tid], 0)?;
                         return Ok(());
                     }
                 }
             }
 
-            s.engine.send(EngineCommand::SetQueue {
-                tracks: vec![track_id],
-                start: 0,
-            })?;
+            s.replace_queue(vec![track_id], 0)?;
             Ok(())
         })
         .await

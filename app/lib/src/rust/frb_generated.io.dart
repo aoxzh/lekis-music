@@ -13,6 +13,7 @@ import 'api/core/library.dart';
 import 'api/core/playback.dart';
 import 'api/core/playlists.dart';
 import 'api/core/plugins.dart';
+import 'api/core/queue_stash.dart';
 import 'api/core/sources.dart';
 import 'api/core/sync.dart';
 import 'api/desktop_lyrics.dart';
@@ -23,6 +24,7 @@ import 'api/dto/library.dart';
 import 'api/dto/playback.dart';
 import 'api/dto/playlist.dart';
 import 'api/dto/plugin.dart';
+import 'api/dto/queue_stash.dart';
 import 'api/dto/radio.dart';
 import 'api/dto/source.dart';
 import 'api/error.dart';
@@ -217,6 +219,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlaybackSessionDto dco_decode_box_autoadd_playback_session_dto(dynamic raw);
+
+  @protected
+  QueueStashSummaryDto dco_decode_box_autoadd_queue_stash_summary_dto(
+    dynamic raw,
+  );
 
   @protected
   RemoteStateDto dco_decode_box_autoadd_remote_state_dto(dynamic raw);
@@ -668,6 +675,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<QueueStashSummaryDto> dco_decode_list_queue_stash_summary_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<RadioFilterOptionDto> dco_decode_list_radio_filter_option_dto(
     dynamic raw,
   );
@@ -851,6 +863,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  QueueStashSummaryDto? dco_decode_opt_box_autoadd_queue_stash_summary_dto(
+    dynamic raw,
+  );
+
+  @protected
   RemoteTrackDto? dco_decode_opt_box_autoadd_remote_track_dto(dynamic raw);
 
   @protected
@@ -1018,6 +1035,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   QueueReportDto dco_decode_queue_report_dto(dynamic raw);
 
   @protected
+  QueueStashSummaryDto dco_decode_queue_stash_summary_dto(dynamic raw);
+
+  @protected
   RadioFilterOptionDto dco_decode_radio_filter_option_dto(dynamic raw);
 
   @protected
@@ -1145,6 +1165,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StorageUsageDto dco_decode_storage_usage_dto(dynamic raw);
+
+  @protected
+  SwitchQueueStashResultDto dco_decode_switch_queue_stash_result_dto(
+    dynamic raw,
+  );
 
   @protected
   SyncCompactionReportDto dco_decode_sync_compaction_report_dto(dynamic raw);
@@ -1427,6 +1452,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlaybackSessionDto sse_decode_box_autoadd_playback_session_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  QueueStashSummaryDto sse_decode_box_autoadd_queue_stash_summary_dto(
     SseDeserializer deserializer,
   );
 
@@ -2026,6 +2056,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<QueueStashSummaryDto> sse_decode_list_queue_stash_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<RadioFilterOptionDto> sse_decode_list_radio_filter_option_dto(
     SseDeserializer deserializer,
   );
@@ -2259,6 +2294,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  QueueStashSummaryDto? sse_decode_opt_box_autoadd_queue_stash_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RemoteTrackDto? sse_decode_opt_box_autoadd_remote_track_dto(
     SseDeserializer deserializer,
   );
@@ -2468,6 +2508,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   QueueReportDto sse_decode_queue_report_dto(SseDeserializer deserializer);
 
   @protected
+  QueueStashSummaryDto sse_decode_queue_stash_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RadioFilterOptionDto sse_decode_radio_filter_option_dto(
     SseDeserializer deserializer,
   );
@@ -2625,6 +2670,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StorageUsageDto sse_decode_storage_usage_dto(SseDeserializer deserializer);
+
+  @protected
+  SwitchQueueStashResultDto sse_decode_switch_queue_stash_result_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   SyncCompactionReportDto sse_decode_sync_compaction_report_dto(
@@ -2985,6 +3035,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_playback_session_dto(
     PlaybackSessionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_queue_stash_summary_dto(
+    QueueStashSummaryDto self,
     SseSerializer serializer,
   );
 
@@ -3736,6 +3792,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_queue_stash_summary_dto(
+    List<QueueStashSummaryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_radio_filter_option_dto(
     List<RadioFilterOptionDto> self,
     SseSerializer serializer,
@@ -4030,6 +4092,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_queue_stash_summary_dto(
+    QueueStashSummaryDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_remote_track_dto(
     RemoteTrackDto? self,
     SseSerializer serializer,
@@ -4303,6 +4371,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_queue_stash_summary_dto(
+    QueueStashSummaryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_radio_filter_option_dto(
     RadioFilterOptionDto self,
     SseSerializer serializer,
@@ -4509,6 +4583,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_storage_usage_dto(
     StorageUsageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_switch_queue_stash_result_dto(
+    SwitchQueueStashResultDto self,
     SseSerializer serializer,
   );
 
