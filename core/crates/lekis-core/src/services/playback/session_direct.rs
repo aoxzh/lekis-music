@@ -59,7 +59,7 @@ impl PlaybackService {
     pub async fn clear_playback_state(&self) -> Result<()> {
         let _op_guard = self.services.stash_op_lock.lock().await;
         self.services.drain_pending_stash_flushes().await;
-        self.services.set_active_stash(None, 0);
+        self.services.set_active_stash(None, 0, false);
         let s = self.services.clone();
         self.run(async move { s.library.clear_playback_state().await })
             .await
@@ -102,20 +102,18 @@ impl PlaybackService {
             return Ok(false);
         };
         let engine = &self.services.engine;
-        let prev_version = engine.snapshot().queue_version;
-        let provisional_min_version = prev_version.saturating_add(1);
+        let mut snap_rx = engine.subscribe();
+        let prev_version = snap_rx.borrow().queue_version;
+        let target_session_id = engine.alloc_queue_session_id();
         let normalized_stash_id = state.active_stash_id.filter(|&v| v > 0);
-        let provisional = crate::runtime::ActiveStashBinding {
-            id: normalized_stash_id,
-            min_queue_version: if normalized_stash_id.is_some() {
-                provisional_min_version
-            } else {
-                0
-            },
+        let bound_session_id = if normalized_stash_id.is_some() {
+            target_session_id
+        } else {
+            0
         };
-        let prev_binding = self
-            .services
-            .set_active_stash(normalized_stash_id, provisional_min_version);
+        let prev_binding =
+            self.services
+                .set_active_stash(normalized_stash_id, bound_session_id, false);
         let gen = self
             .services
             .smart_shuffle_gen
@@ -130,8 +128,11 @@ impl PlaybackService {
         // 解码器会在输出流启动前完成预定位，且 `auto_play == false` 时在推入任何样本前暂停输出流，
         // 彻底杜绝 0:00 满音量漏声（含独占比特完美模式）。
         if let Err(err) = engine.send(EngineCommand::SetVolume(state.volume)) {
-            self.services
-                .compare_exchange_active_stash(provisional, prev_binding);
+            self.services.rollback_active_stash_if(
+                normalized_stash_id,
+                bound_session_id,
+                prev_binding,
+            );
             return Err(err);
         }
         if let Err(err) = engine.send(EngineCommand::RestoreQueue {
@@ -142,10 +143,37 @@ impl PlaybackService {
             start_paused: !auto_play,
             initial_position_ms: (state.position_ms > 0).then_some(state.position_ms),
             preserve_current_if_same: false,
+            queue_session_id: Some(target_session_id),
         }) {
-            self.services
-                .compare_exchange_active_stash(provisional, prev_binding);
+            self.services.rollback_active_stash_if(
+                normalized_stash_id,
+                bound_session_id,
+                prev_binding,
+            );
             return Err(err);
+        }
+        // 等待引擎在进入音频解析前发布本次恢复的 `queue_session_id`，
+        // 确保返回后 `active_queue_stash_id()` 与 `playback_snapshot()` 立即一致。
+        let s_wait = self.services.clone();
+        self.run(async move {
+            let _ = tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                snap_rx.wait_for(|s| {
+                    s.queue_session_id == target_session_id
+                        || (s.queue_version > prev_version
+                            && normalized_stash_id.is_none_or(|id| {
+                                !s_wait.is_active_stash_target(id, target_session_id)
+                            }))
+                }),
+            )
+            .await;
+            Ok(())
+        })
+        .await?;
+        if let Some(stash_id) = normalized_stash_id {
+            let _ = self
+                .services
+                .mark_active_stash_applied(stash_id, target_session_id);
         }
         if let Some(ids) = smart_ids {
             // 仅缓存智能随机提示供后续切歌/重新洗牌使用，绝不重排刚恢复的队列顺序与游标。

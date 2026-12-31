@@ -71,7 +71,25 @@ async fn seed_local_tracks(
     names: &[(&str, &str, &str)],
 ) -> Result<Vec<TrackId>> {
     std::fs::create_dir_all(music_dir)?;
+    // Write fixture WAVs BEFORE adding the source, and mark the synthetic source as `manual`
+    // so the background 1.5s local folder watcher does not rescan tagless WAVs mid-test and
+    // remap fixture TrackIds behind the test's back.
+    let mut prepared = Vec::with_capacity(names.len());
+    for (idx, &(file_name, title, artist)) in names.iter().enumerate() {
+        let file_path = music_dir.join(file_name);
+        write_silent_wav(&file_path, 30);
+        let meta = std::fs::metadata(&file_path)?;
+        let mtime_ms = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(1_000 + idx as i64);
+        prepared.push((file_name, title, artist, meta.len(), mtime_ms));
+    }
     let root_str = music_dir.to_string_lossy().into_owned();
+    let mut options = std::collections::BTreeMap::new();
+    options.insert("scan_mode".into(), "manual".into());
     let source_id = core
         .add_source(SourceConfig {
             id: None,
@@ -80,20 +98,17 @@ async fn seed_local_tracks(
             addresses: vec![root_str.clone()],
             root_path: root_str,
             credential_ref: None,
-            options: std::collections::BTreeMap::new(),
+            options,
             enabled: true,
         })
         .await?;
-    let mut scanned = Vec::with_capacity(names.len());
-    for (idx, &(file_name, title, artist)) in names.iter().enumerate() {
-        let file_path = music_dir.join(file_name);
-        write_silent_wav(&file_path, 30);
-        let size = std::fs::metadata(&file_path)?.len();
-        scanned.push(ScannedFile {
+    let scanned: Vec<ScannedFile> = prepared
+        .into_iter()
+        .map(|(file_name, title, artist, size, mtime_ms)| ScannedFile {
             source_id,
             path: file_name.into(),
             size,
-            mtime_ms: 1_000 + idx as i64,
+            mtime_ms,
             tags: ScannedTags {
                 title: title.into(),
                 artists: vec![artist.into()],
@@ -101,8 +116,8 @@ async fn seed_local_tracks(
                 duration_ms: 30_000,
                 ..Default::default()
             },
-        });
-    }
+        })
+        .collect();
     core.library_handle().upsert_scanned(scanned).await?;
     let rows = core
         .list_tracks(TrackQuery {

@@ -3,7 +3,8 @@ use crate::db::{test_util::temp_library, DbResultExt};
 use crate::Library;
 use lekis_types::filename_meta::parse_path_dir_and_numbers;
 use lekis_types::{
-    AudioProps, Codec, Result, SourceConfig, SourceKind, TrackQuery, TrackSort, TrackUid,
+    AudioProps, Codec, RepeatMode, Result, ShuffleMode, SourceConfig, SourceKind, TrackId,
+    TrackQuery, TrackSort, TrackUid,
 };
 use rusqlite::params;
 use std::collections::{BTreeMap, BTreeSet};
@@ -530,6 +531,56 @@ async fn permutation_invariant_uids_and_user_state_across_orders_and_swaps() -> 
         .add_to_playlist(pl, alpha_uid.clone(), None, None)
         .await?;
 
+    // 同时创建指向 Alpha / Beta 的队列暂存，验证跨批路径对调不会交叉污染或清空暂存。
+    let alpha_id: TrackId = base_lib
+        .read({
+            let uid = alpha_uid.0.clone();
+            move |c| {
+                c.query_row("SELECT id FROM track WHERE uid = ?1", params![uid], |r| {
+                    Ok(TrackId(r.get(0)?))
+                })
+                .db()
+            }
+        })
+        .await?;
+    let beta_id: TrackId = base_lib
+        .read({
+            let uid = beta_uid.0.clone();
+            move |c| {
+                c.query_row("SELECT id FROM track WHERE uid = ?1", params![uid], |r| {
+                    Ok(TrackId(r.get(0)?))
+                })
+                .db()
+            }
+        })
+        .await?;
+    let alpha_stash = base_lib
+        .create_queue_stash(
+            "Alpha Stash".into(),
+            crate::QueueStashWriteInput {
+                queue: vec![alpha_id],
+                current_index: 0,
+                position_ms: 12_300,
+                shuffle: ShuffleMode::Off,
+                repeat: RepeatMode::Off,
+                now_ms: 1_000,
+            },
+        )
+        .await?;
+    let beta_stash = base_lib
+        .create_queue_stash(
+            "Beta Stash".into(),
+            crate::QueueStashWriteInput {
+                queue: vec![beta_id],
+                current_index: 0,
+                position_ms: 4_500,
+                shuffle: ShuffleMode::Off,
+                repeat: RepeatMode::Off,
+                now_ms: 1_100,
+            },
+        )
+        .await?;
+
     // 构造交换后的两批：Batch 1 先扫 000.flac（现在是 Beta 的内容），Batch 2 再扫 501.flac（现在是 Alpha 的内容）。
     let mut swapped_000 = corpus[8].clone();
     swapped_000.path = "Swap/000.flac".into();
@@ -591,6 +642,19 @@ async fn permutation_invariant_uids_and_user_state_across_orders_and_swaps() -> 
     let items = base_lib.playlist_items(pl, 0, 10).await?;
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].item.track_uid, alpha_uid.0);
+
+    let alpha_stash_after = base_lib
+        .get_queue_stash(alpha_stash.id)
+        .await?
+        .expect("alpha stash preserved");
+    let beta_stash_after = base_lib
+        .get_queue_stash(beta_stash.id)
+        .await?
+        .expect("beta stash preserved");
+    assert_eq!(alpha_stash_after.queue, vec![alpha_id]);
+    assert_eq!(alpha_stash_after.position_ms, 12_300);
+    assert_eq!(beta_stash_after.queue, vec![beta_id]);
+    assert_eq!(beta_stash_after.position_ms, 4_500);
     Ok(())
 }
 
@@ -627,6 +691,31 @@ async fn content_sig_preserves_user_data_across_fallback_move_and_rename() -> Re
     lib.set_rating(old_uid.clone(), 4).await?;
     let pl = lib.create_playlist("Moved", None).await?;
     lib.add_to_playlist(pl, old_uid.clone(), None, None).await?;
+    let old_track_id = rows[0].id;
+    let moved_stash = lib
+        .create_queue_stash(
+            "Moved Stash".into(),
+            crate::QueueStashWriteInput {
+                queue: vec![old_track_id],
+                current_index: 0,
+                position_ms: 21_000,
+                shuffle: ShuffleMode::Off,
+                repeat: RepeatMode::All,
+                now_ms: 5_000,
+            },
+        )
+        .await?;
+    lib.save_playback_state(crate::PlaybackStateRow {
+        queue: vec![old_track_id],
+        current_index: 0,
+        position_ms: 21_000,
+        shuffle: ShuffleMode::Off,
+        repeat: RepeatMode::All,
+        volume: 0.8,
+        updated_at: 5_000,
+        active_stash_id: Some(moved_stash.id),
+    })
+    .await?;
 
     // 模拟重扫：先在新路径看到同一物理文件（同 size + content_sig），再清理旧路径。
     let scan_started_at = lekis_types::now_ms() + 10;
@@ -658,6 +747,25 @@ async fn content_sig_preserves_user_data_across_fallback_move_and_rename() -> Re
         .await?;
     assert_eq!(after_rows.len(), 1);
     assert_eq!(after_rows[0].title, "My Renamed Track");
+    let new_track_id = after_rows[0].id;
+    let migrated_stash = lib
+        .get_queue_stash(moved_stash.id)
+        .await?
+        .expect("moved stash preserved");
+    assert_eq!(migrated_stash.queue, vec![new_track_id]);
+    assert_eq!(migrated_stash.position_ms, 21_000);
+    assert_eq!(migrated_stash.dropped_missing_tracks, 0);
+    let migrated_summary = lib
+        .get_queue_stash_summary(moved_stash.id)
+        .await?
+        .expect("moved stash summary");
+    assert_eq!(migrated_summary.current_track_id, Some(new_track_id));
+    let migrated_state = lib
+        .load_playback_state()
+        .await?
+        .expect("playback_state preserved");
+    assert_eq!(migrated_state.queue, vec![new_track_id]);
+    assert_eq!(migrated_state.active_stash_id, Some(moved_stash.id));
     let new_uid = lib.get_track(after_rows[0].id).await?.uid;
     assert_ne!(new_uid, old_uid);
 

@@ -297,5 +297,91 @@ pub(crate) fn carry_over_user_data(tx: &Transaction<'_>, old_id: i64, new_id: i6
         params![old_id, new_id],
     )
     .db()?;
+    migrate_queue_references(tx, old_id, new_id)?;
+    Ok(())
+}
+
+/// 将本机持久化队列（`queue_stash` 与 `playback_state`）中指向 `old_id` 的曲目引用原子重映射到
+/// `new_id`，避免文件改标签、移动重命名或曲目合并后既有队列暂存因孤儿清理被静默清空。
+fn migrate_queue_references(tx: &Transaction<'_>, old_id: i64, new_id: i64) -> Result<()> {
+    if old_id == new_id || old_id <= 0 || new_id <= 0 {
+        return Ok(());
+    }
+    let stash_rows: Vec<(i64, String, Option<i64>)> = {
+        let mut stmt = tx
+            .prepare_cached("SELECT id, queue_json, current_track_id FROM queue_stash")
+            .db()?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .db()?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().db()?
+    };
+    if !stash_rows.is_empty() {
+        let mut update_stmt = tx
+            .prepare_cached(
+                "UPDATE queue_stash SET queue_json = ?2, current_track_id = ?3 WHERE id = ?1",
+            )
+            .db()?;
+        for (stash_id, queue_json, current_track_id) in stash_rows {
+            let Ok(mut ids) = serde_json::from_str::<Vec<i64>>(&queue_json) else {
+                continue;
+            };
+            let mut changed = false;
+            for id in &mut ids {
+                if *id == old_id {
+                    *id = new_id;
+                    changed = true;
+                }
+            }
+            let next_current = if current_track_id == Some(old_id) {
+                changed = true;
+                Some(new_id)
+            } else {
+                current_track_id
+            };
+            if changed {
+                let next_json = serde_json::to_string(&ids).map_err(|e| {
+                    lekis_types::LekisError::internal(format!(
+                        "serialize migrated queue_stash {stash_id}: {e}"
+                    ))
+                })?;
+                update_stmt
+                    .execute(params![stash_id, next_json, next_current])
+                    .db()?;
+            }
+        }
+    }
+
+    let state_json: Option<String> = tx
+        .query_row(
+            "SELECT queue_json FROM playback_state WHERE id = 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .db()?;
+    if let Some(queue_json) = state_json {
+        if let Ok(mut ids) = serde_json::from_str::<Vec<i64>>(&queue_json) {
+            let mut changed = false;
+            for id in &mut ids {
+                if *id == old_id {
+                    *id = new_id;
+                    changed = true;
+                }
+            }
+            if changed {
+                let next_json = serde_json::to_string(&ids).map_err(|e| {
+                    lekis_types::LekisError::internal(format!(
+                        "serialize migrated playback_state: {e}"
+                    ))
+                })?;
+                tx.execute(
+                    "UPDATE playback_state SET queue_json = ?1 WHERE id = 1",
+                    params![next_json],
+                )
+                .db()?;
+            }
+        }
+    }
     Ok(())
 }

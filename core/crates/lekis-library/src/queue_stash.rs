@@ -331,7 +331,7 @@ impl Library {
         .await
     }
 
-    /// 将当前活跃播放状态回写到已绑定的队列暂存（过滤后为空则保持原记录不变）。
+    /// 将当前活跃播放状态回写到已绑定的队列暂存（空队列、纯临时项或全量失效快照均保持原记录不变）。
     pub async fn update_queue_stash_state(
         &self,
         id: i64,
@@ -342,42 +342,12 @@ impl Library {
         else {
             return Ok(false);
         };
-        let queue_json = serialize_queue(&filtered.queue)?;
-        let current_track_id = filtered
-            .queue
-            .get(filtered.current_index as usize)
-            .map(|t| t.0);
-        let track_count = filtered.queue.len() as i64;
-        let index = filtered.current_index as i64;
-        let pos = filtered.position_ms.min(i64::MAX as u64) as i64;
-        let shuffle = shuffle_str(input.shuffle);
-        let repeat = repeat_str(input.repeat);
+        let shuffle = input.shuffle;
+        let repeat = input.repeat;
         let now = input.now_ms;
 
-        self.write(move |c| {
-            let changed = c
-                .execute(
-                    "UPDATE queue_stash
-                     SET queue_json = ?2, queue_index = ?3, position_ms = ?4,
-                         shuffle = ?5, repeat_mode = ?6, current_track_id = ?7,
-                         track_count = ?8, updated_at = ?9
-                     WHERE id = ?1",
-                    params![
-                        id,
-                        queue_json,
-                        index,
-                        pos,
-                        shuffle,
-                        repeat,
-                        current_track_id,
-                        track_count,
-                        now
-                    ],
-                )
-                .db()?;
-            Ok(changed > 0)
-        })
-        .await
+        self.write(move |c| sync_queue_stash_row(c, id, &filtered, shuffle, repeat, now))
+            .await
     }
 
     /// 更新指定暂存的最近使用时间戳（用于切换后上浮至列表首位）。
@@ -442,7 +412,7 @@ impl Library {
     }
 
     /// 在单次 SQLite 写事务中保存当前 `playback_state`，并在绑定了 `active_stash_id` 时
-    /// 原子同步该暂存行的书签进度与队列内容。
+    /// 原子同步该暂存行的书签进度与队列内容（拒绝空队列、纯临时项或全量失效快照覆写）。
     pub async fn save_playback_state_and_sync_stash(&self, state: PlaybackStateRow) -> Result<()> {
         self.write(move |c| {
             let tx = c.transaction().db()?;
@@ -451,33 +421,14 @@ impl Library {
                 if let Some(filtered) =
                     filter_persistable_queue(&state.queue, state.current_index, state.position_ms)
                 {
-                    let queue_json = serialize_queue(&filtered.queue)?;
-                    let current_track_id = filtered
-                        .queue
-                        .get(filtered.current_index as usize)
-                        .map(|t| t.0);
-                    let track_count = filtered.queue.len() as i64;
-                    let index = filtered.current_index as i64;
-                    let pos = filtered.position_ms.min(i64::MAX as u64) as i64;
-                    tx.execute(
-                        "UPDATE queue_stash
-                         SET queue_json = ?2, queue_index = ?3, position_ms = ?4,
-                             shuffle = ?5, repeat_mode = ?6, current_track_id = ?7,
-                             track_count = ?8, updated_at = ?9
-                         WHERE id = ?1",
-                        params![
-                            stash_id,
-                            queue_json,
-                            index,
-                            pos,
-                            shuffle_str(state.shuffle),
-                            repeat_str(state.repeat),
-                            current_track_id,
-                            track_count,
-                            state.updated_at
-                        ],
-                    )
-                    .db()?;
+                    let _ = sync_queue_stash_row(
+                        &tx,
+                        stash_id,
+                        &filtered,
+                        state.shuffle,
+                        state.repeat,
+                        state.updated_at,
+                    )?;
                 }
             }
             tx.commit().db()?;
@@ -485,6 +436,97 @@ impl Library {
         })
         .await
     }
+}
+
+/// 在 SQLite 写连接/事务中安全同步一条 `queue_stash` 的书签与队列快照：
+/// - 通过 [`filter_valid_queue`] 核验入参曲目在资料库中的真实存活状态；若全部失效（例如后台扫描
+///   刚将曲目迁移到新 `track.id` 而播放引擎仍持有旧快照），直接跳过写入，绝不用死 ID 覆写既有暂存；
+/// - 若入参夹带部分已失效 ID 且既有暂存行仍保存着额外存活曲目（如局部改标签迁移后的新 ID），
+///   仅更新匹配当前曲目的书签进度/模式而不截断已迁移的队列列表。
+fn sync_queue_stash_row(
+    c: &Connection,
+    stash_id: i64,
+    persistable: &FilteredQueue,
+    shuffle: ShuffleMode,
+    repeat: RepeatMode,
+    now_ms: i64,
+) -> Result<bool> {
+    let raw_ids: Vec<i64> = persistable.queue.iter().map(|t| t.0).collect();
+    let Some(valid) = filter_valid_queue(
+        c,
+        raw_ids,
+        persistable.current_index as i64,
+        persistable.position_ms.min(i64::MAX as u64) as i64,
+    )?
+    else {
+        return Ok(false);
+    };
+
+    if valid.dropped_count > 0 {
+        if let Some(existing) = load_raw_stash(c, stash_id)? {
+            let existing_ids = parse_queue_json(&existing.queue_json)?;
+            if let Some(existing_valid) =
+                filter_valid_queue(c, existing_ids, existing.queue_index, existing.position_ms)?
+            {
+                let incoming_set: std::collections::HashSet<TrackId> =
+                    valid.queue.iter().copied().collect();
+                let stored_has_extra_live = existing_valid
+                    .queue
+                    .iter()
+                    .any(|tid| !incoming_set.contains(tid));
+                if stored_has_extra_live {
+                    let incoming_cur = valid.queue.get(valid.current_index as usize).copied();
+                    let next_pos = if incoming_cur.map(|t| t.0) == existing.current_track_id {
+                        valid.position_ms.min(i64::MAX as u64) as i64
+                    } else {
+                        existing.position_ms
+                    };
+                    let changed = c
+                        .execute(
+                            "UPDATE queue_stash
+                             SET position_ms = ?2, shuffle = ?3, repeat_mode = ?4, updated_at = ?5
+                             WHERE id = ?1",
+                            params![
+                                stash_id,
+                                next_pos,
+                                shuffle_str(shuffle),
+                                repeat_str(repeat),
+                                now_ms
+                            ],
+                        )
+                        .db()?;
+                    return Ok(changed > 0);
+                }
+            }
+        }
+    }
+
+    let queue_json = serialize_queue(&valid.queue)?;
+    let current_track_id = valid.queue.get(valid.current_index as usize).map(|t| t.0);
+    let track_count = valid.queue.len() as i64;
+    let index = valid.current_index as i64;
+    let pos = valid.position_ms.min(i64::MAX as u64) as i64;
+    let changed = c
+        .execute(
+            "UPDATE queue_stash
+             SET queue_json = ?2, queue_index = ?3, position_ms = ?4,
+                 shuffle = ?5, repeat_mode = ?6, current_track_id = ?7,
+                 track_count = ?8, updated_at = ?9
+             WHERE id = ?1",
+            params![
+                stash_id,
+                queue_json,
+                index,
+                pos,
+                shuffle_str(shuffle),
+                repeat_str(repeat),
+                current_track_id,
+                track_count,
+                now_ms
+            ],
+        )
+        .db()?;
+    Ok(changed > 0)
 }
 
 fn normalize_stash_name(raw: &str) -> Result<String> {
@@ -702,206 +744,5 @@ fn build_summary_row(c: &Connection, raw: RawStashRow) -> Result<QueueStashSumma
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::db::test_util::temp_library;
-    use lekis_types::{ConnectMediaId, PodcastEpisodeId, RadioStationId};
-
-    async fn seed_tracks(lib: &Library, ids: &[i64]) -> Result<()> {
-        let ids = ids.to_vec();
-        lib.write(move |c| {
-            for id in ids {
-                c.execute(
-                    "INSERT INTO track (id, uid, title, artist_line, duration_ms, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4, 180000, 0, 0)",
-                    params![
-                        id,
-                        format!("test:stash:{id}"),
-                        format!("Symphony {id}"),
-                        format!("Orchestra {id}")
-                    ],
-                )
-                .db()?;
-            }
-            Ok(())
-        })
-        .await
-    }
-
-    fn write_input(
-        queue: &[TrackId],
-        current_index: u32,
-        position_ms: u64,
-        now_ms: i64,
-    ) -> QueueStashWriteInput {
-        QueueStashWriteInput {
-            queue: queue.to_vec(),
-            current_index,
-            position_ms,
-            shuffle: ShuffleMode::Random,
-            repeat: RepeatMode::All,
-            now_ms,
-        }
-    }
-
-    #[tokio::test]
-    async fn crud_ordering_and_active_stash_delete_cleanup() -> Result<()> {
-        let lib = temp_library("queue-stash-crud")?;
-        seed_tracks(&lib, &[1, 2, 3]).await?;
-
-        let first = lib
-            .create_queue_stash(
-                "  Mahler  ".into(),
-                write_input(&[TrackId(1), TrackId(2)], 1, 45_000, 1_000),
-            )
-            .await?;
-        assert_eq!(first.name, "Mahler");
-        assert_eq!(first.track_count, 2);
-        assert_eq!(first.current_index, 1);
-        assert_eq!(first.position_ms, 45_000);
-        assert_eq!(first.current_track_id, Some(TrackId(2)));
-        assert_eq!(first.current_track_title.as_deref(), Some("Symphony 2"));
-        assert_eq!(first.current_track_artist.as_deref(), Some("Orchestra 2"));
-        assert_eq!(first.current_track_duration_ms, 180_000);
-
-        let second = lib
-            .create_queue_stash("Jazz".into(), write_input(&[TrackId(3)], 0, 12_000, 2_000))
-            .await?;
-        let listed = lib.list_queue_stashes().await?;
-        assert_eq!(listed.len(), 2);
-        assert_eq!(listed[0].id, second.id);
-        assert_eq!(listed[1].id, first.id);
-
-        // 重命名并自动上浮。
-        let renamed = lib
-            .rename_queue_stash(first.id, "Mahler No. 5".into(), 3_000)
-            .await?;
-        assert_eq!(renamed.name, "Mahler No. 5");
-        let listed = lib.list_queue_stashes().await?;
-        assert_eq!(listed[0].id, first.id);
-
-        // 绑定到 playback_state 后原子同步书签。
-        lib.save_playback_state_and_sync_stash(PlaybackStateRow {
-            queue: vec![TrackId(1), TrackId(2), TrackId(3)],
-            current_index: 2,
-            position_ms: 99_000,
-            shuffle: ShuffleMode::Smart,
-            repeat: RepeatMode::One,
-            volume: 0.7,
-            updated_at: 4_000,
-            active_stash_id: Some(first.id),
-        })
-        .await?;
-        let loaded_state = lib.load_playback_state().await?.expect("state");
-        assert_eq!(loaded_state.active_stash_id, Some(first.id));
-        let loaded_stash = lib.get_queue_stash(first.id).await?.expect("stash");
-        assert_eq!(loaded_stash.queue, vec![TrackId(1), TrackId(2), TrackId(3)]);
-        assert_eq!(loaded_stash.current_index, 2);
-        assert_eq!(loaded_stash.position_ms, 99_000);
-        assert_eq!(loaded_stash.shuffle, ShuffleMode::Smart);
-        assert_eq!(loaded_stash.repeat, RepeatMode::One);
-
-        // 删除已绑定的暂存会同步清空 playback_state.active_stash_id。
-        lib.delete_queue_stash(first.id).await?;
-        let state_after = lib
-            .load_playback_state()
-            .await?
-            .expect("state still present");
-        assert_eq!(state_after.active_stash_id, None);
-        assert_eq!(lib.get_queue_stash(first.id).await?, None);
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn ephemeral_and_deleted_tracks_are_handled_safely() -> Result<()> {
-        let lib = temp_library("queue-stash-playable-filter")?;
-        seed_tracks(&lib, &[10, 20]).await?;
-        lib.write(|c| {
-            c.execute(
-                "INSERT INTO radio_station (id, name, url, country, created_at, updated_at)
-                 VALUES (7, 'Classic FM', 'https://example.test/radio', 'UK', 0, 0)",
-                [],
-            )
-            .db()?;
-            c.execute(
-                "INSERT INTO podcast (id, feed_url, title, created_at, updated_at)
-                 VALUES (3, 'https://example.test/feed.xml', 'Tech Show', 0, 0)",
-                [],
-            )
-            .db()?;
-            c.execute(
-                "INSERT INTO podcast_episode (id, podcast_id, guid, title, audio_url, duration_ms, created_at, updated_at)
-                 VALUES (11, 3, 'ep-11', 'Episode 11', 'https://example.test/ep11.mp3', 600000, 0, 0)",
-                [],
-            )
-            .db()?;
-            Ok(())
-        })
-        .await?;
-
-        // 纯临时媒体队列被拒绝并返回 Unsupported。
-        let ephemeral = ConnectMediaId(1).track_id();
-        let err = lib
-            .create_queue_stash(
-                "Dropped".into(),
-                write_input(&[ephemeral, TrackId(0)], 0, 5_000, 100),
-            )
-            .await
-            .unwrap_err();
-        assert_eq!(err.code, ErrorCode::Unsupported);
-
-        // 混合队列自动剥离临时项，保留曲库、电台、播客并修正游标。
-        let radio = RadioStationId(7).track_id();
-        let episode = PodcastEpisodeId(11).track_id();
-        let mixed = lib
-            .create_queue_stash(
-                "Mixed".into(),
-                write_input(&[ephemeral, TrackId(10), radio, episode], 3, 25_000, 200),
-            )
-            .await?;
-        assert_eq!(mixed.track_count, 3);
-        assert_eq!(mixed.current_index, 2);
-        assert_eq!(mixed.position_ms, 25_000);
-        assert_eq!(mixed.current_track_id, Some(episode));
-        assert_eq!(mixed.current_track_title.as_deref(), Some("Episode 11"));
-        assert_eq!(mixed.current_track_artist.as_deref(), Some("Tech Show"));
-
-        // 删除当前曲目后，列表摘要与读取均回退到存活曲目且进度归零。
-        let deleted_case = lib
-            .create_queue_stash(
-                "ToDelete".into(),
-                write_input(&[TrackId(10), TrackId(20)], 0, 33_000, 300),
-            )
-            .await?;
-        lib.write(|c| {
-            c.execute("DELETE FROM track WHERE id = 10", []).db()?;
-            Ok(())
-        })
-        .await?;
-        let summary = lib
-            .get_queue_stash_summary(deleted_case.id)
-            .await?
-            .expect("summary");
-        assert_eq!(summary.track_count, 1);
-        assert_eq!(summary.current_index, 0);
-        assert_eq!(summary.position_ms, 0);
-        assert_eq!(summary.current_track_id, Some(TrackId(20)));
-        assert_eq!(summary.current_track_title.as_deref(), Some("Symphony 20"));
-
-        let data = lib.get_queue_stash(deleted_case.id).await?.expect("data");
-        assert_eq!(data.queue, vec![TrackId(20)]);
-        assert_eq!(data.dropped_missing_tracks, 1);
-        assert_eq!(data.position_ms, 0);
-
-        // 全部删除后返回空队列而非报错，便于服务层给出清晰提示且不破坏当前队列。
-        lib.write(|c| {
-            c.execute("DELETE FROM track WHERE id = 20", []).db()?;
-            Ok(())
-        })
-        .await?;
-        let empty_data = lib.get_queue_stash(deleted_case.id).await?.expect("data");
-        assert!(empty_data.queue.is_empty());
-        assert_eq!(empty_data.dropped_missing_tracks, 2);
-        Ok(())
-    }
-}
+#[path = "queue_stash_tests.rs"]
+mod tests;

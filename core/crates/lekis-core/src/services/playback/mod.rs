@@ -138,6 +138,7 @@ impl PlaybackService {
             start_paused: snap.state == PlaybackState::Paused,
             initial_position_ms: None,
             preserve_current_if_same: true,
+            queue_session_id: None,
         })?;
         if let Some(ids) = smart_ids {
             let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();

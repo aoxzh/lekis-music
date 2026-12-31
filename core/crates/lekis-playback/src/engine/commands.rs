@@ -93,6 +93,7 @@ impl State {
                         self.snap.position_ms = 0;
                         evicted = true;
                         if self.queue.is_empty() {
+                            self.snap.queue_session_id = self.alloc_queue_session_id();
                             self.snap.track_id = None;
                             self.snap.duration_ms = 0;
                             self.snap.state = PlaybackState::Idle;
@@ -199,8 +200,10 @@ impl State {
                 start_paused,
                 initial_position_ms,
                 preserve_current_if_same,
+                queue_session_id,
             } => {
                 let prev_track = self.snap.track_id;
+                let was_empty = self.queue.is_empty();
                 let has_live_session = self.session.is_some();
                 let target_shuffle = shuffle.unwrap_or_else(|| self.queue.shuffle());
                 let target_repeat = repeat.unwrap_or_else(|| self.queue.repeat());
@@ -209,6 +212,7 @@ impl State {
                     .restore_ordered(tracks, start, target_shuffle, target_repeat);
                 self.invalidate_prefetch();
                 if self.queue.is_empty() {
+                    self.snap.queue_session_id = self.alloc_queue_session_id();
                     self.close_session();
                     self.clear_active_track_state(true);
                     self.snap.position_ms = 0;
@@ -216,22 +220,32 @@ impl State {
                     self.snap.state = PlaybackState::Ended;
                     self.refresh_queue_fields();
                     self.record_end(PlaybackEndReason::Cleared);
-                } else if preserve_current_if_same
-                    && has_live_session
-                    && prev_track == self.queue.current()
-                {
-                    // 队列 Undo 等场景：当前正在播放/暂停的曲目未变，保持会话与播放进度不断流。
                 } else {
-                    self.snap.position_ms = initial_position_ms.unwrap_or(0);
-                    self.load_current_with_options(
-                        AutoSkipDirection::Forward,
-                        LoadOptions {
-                            start_paused,
-                            initial_position_ms,
-                            preserve_ab_loop: false,
-                        },
-                    )
-                    .await;
+                    if let Some(explicit_id) = queue_session_id.filter(|&v| v != 0) {
+                        self.snap.queue_session_id = explicit_id;
+                    } else if !(preserve_current_if_same
+                        && !was_empty
+                        && self.snap.queue_session_id != 0)
+                    {
+                        self.snap.queue_session_id = self.alloc_queue_session_id();
+                    }
+                    if preserve_current_if_same
+                        && has_live_session
+                        && prev_track == self.queue.current()
+                    {
+                        // 队列 Undo 等场景：当前正在播放/暂停的曲目未变，保持会话与播放进度不断流。
+                    } else {
+                        self.snap.position_ms = initial_position_ms.unwrap_or(0);
+                        self.load_current_with_options(
+                            AutoSkipDirection::Forward,
+                            LoadOptions {
+                                start_paused,
+                                initial_position_ms,
+                                preserve_ab_loop: false,
+                            },
+                        )
+                        .await;
+                    }
                 }
             }
             EngineCommand::JumpToQueueIndex(pos) => {
@@ -264,6 +278,7 @@ impl State {
                 if outcome.removed_current {
                     self.snap.position_ms = 0;
                     if self.queue.is_empty() {
+                        self.snap.queue_session_id = self.alloc_queue_session_id();
                         self.close_session();
                         self.clear_active_track_state(true);
                         self.snap.track_id = None;
@@ -295,6 +310,7 @@ impl State {
             EngineCommand::SetQueue { tracks, start } => {
                 self.queue_dirty = true;
                 self.queue.set(tracks, start);
+                self.snap.queue_session_id = self.alloc_queue_session_id();
                 self.prefetched.clear();
                 self.snap.position_ms = 0;
                 if self.queue.is_empty() {
@@ -345,6 +361,7 @@ impl State {
                 }
                 self.queue_dirty = true;
                 self.queue.set(tracks, 0);
+                self.snap.queue_session_id = self.alloc_queue_session_id();
                 self.prefetched.clear();
                 self.snap.position_ms = 0;
                 self.load_current().await;
@@ -485,6 +502,7 @@ impl State {
                 }
                 self.queue_dirty = true;
                 self.queue.set(tracks, 0);
+                self.snap.queue_session_id = self.alloc_queue_session_id();
                 self.prefetched.clear();
                 self.snap.position_ms = 0;
                 self.load_current().await;
@@ -509,6 +527,7 @@ impl State {
                 if was_current {
                     self.snap.position_ms = 0;
                     if self.queue.is_empty() {
+                        self.snap.queue_session_id = self.alloc_queue_session_id();
                         self.close_session();
                         self.clear_active_track_state(true);
                         self.snap.track_id = None;

@@ -52,6 +52,7 @@ mod tests_regression_evict;
 use lekis_types::{ErrorCode, LekisError, PlaybackState, RepeatMode, Result, ShuffleMode, TrackId};
 use state::run;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
@@ -181,6 +182,9 @@ pub enum EngineCommand {
         initial_position_ms: Option<u64>,
         /// `true` 时若新游标指向的曲目与当前正在播/暂停的活跃会话为同一首，则不中断当前播放（用于队列 Undo）。
         preserve_current_if_same: bool,
+        /// 可选的预分配队列会话 ID（由 [`PlaybackEngine::alloc_queue_session_id`] 生成）。
+        /// 传入 `Some(id)` 时，引擎应用本次恢复时直接绑定该唯一会话 ID，消除并发 `SetQueue` 抢号。
+        queue_session_id: Option<u64>,
     },
     /// 在保留既有播放顺序（含随机顺序与历史）的前提下跳转到队列中的第 N 首。
     JumpToQueueIndex(usize),
@@ -344,6 +348,9 @@ pub struct PlaybackSnapshot {
     pub queue: std::sync::Arc<[TrackId]>,
     /// 队列内容每变一次加一（增删、移动、替换），UI 据此决定要不要重新拉队列。
     pub queue_version: u64,
+    /// 当前队列会话的唯一单调 ID（整队替换、清空、从空起播或恢复暂存时分配新值；
+    /// 同一活跃队列内增删/重排曲目且仍非空时保持不变）。
+    pub queue_session_id: u64,
     /// 当前倍速（`0.5..=3.0`，默认 `1.0`）。
     pub playback_speed: f32,
     /// 是否开启跳过静音。
@@ -371,6 +378,7 @@ impl Default for PlaybackSnapshot {
             gapless: true,
             queue: std::sync::Arc::from(Vec::<TrackId>::new()),
             queue_version: 0,
+            queue_session_id: 0,
             playback_speed: 1.0,
             skip_silence: false,
             ab_loop_a_ms: None,
@@ -454,6 +462,7 @@ pub struct PlaybackEngine {
     commands: mpsc::UnboundedSender<EngineCommand>,
     snapshot: watch::Receiver<PlaybackSnapshot>,
     pending_output: Arc<PendingOutputTarget>,
+    next_queue_session_id: Arc<AtomicU64>,
     session_signal: watch::Receiver<SessionSignalInfo>,
     end_info: watch::Receiver<Option<PlaybackEndInfo>>,
     skipped_tx: broadcast::Sender<SkippedTrackNotice>,
@@ -643,10 +652,12 @@ impl PlaybackEngine {
         let fx = Arc::new(DspFxControl::default());
         let tempo = Arc::new(TempoControl::default());
         let pending_output = Arc::new(PendingOutputTarget::default());
+        let next_queue_session_id = Arc::new(AtomicU64::new(1));
         tokio::spawn(run(
             cmd_rx,
             snap_tx,
             pending_output.clone(),
+            next_queue_session_id.clone(),
             sig_tx,
             end_tx,
             skipped_tx.clone(),
@@ -668,6 +679,7 @@ impl PlaybackEngine {
             commands: cmd_tx,
             snapshot: snap_rx,
             pending_output,
+            next_queue_session_id,
             session_signal: sig_rx,
             end_info: end_rx,
             skipped_tx,
@@ -713,6 +725,16 @@ impl PlaybackEngine {
             output_factory,
             vfs_provider,
         )
+    }
+
+    /// 分配一个全局唯一且非零的队列会话 ID，用于将 `RestoreQueue` 精确锚定到暂存绑定。
+    pub fn alloc_queue_session_id(&self) -> u64 {
+        loop {
+            let id = self.next_queue_session_id.fetch_add(1, Ordering::Relaxed);
+            if id != 0 {
+                return id;
+            }
+        }
     }
 
     /// 当前结束态元信息（处于播放/加载/暂停或尚未结束时为 `None`）。

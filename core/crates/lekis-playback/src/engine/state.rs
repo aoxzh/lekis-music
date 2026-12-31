@@ -20,6 +20,7 @@ use crate::vfs_provider::VfsProvider;
 use crate::MediaSource;
 use lekis_types::{LekisError, PlaybackState, Result, TrackId};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
@@ -115,6 +116,8 @@ pub(super) struct State {
     pub(super) snapshot_tx: watch::Sender<PlaybackSnapshot>,
     /// 同步记录尚未被引擎消费的输出设备 / 模式目标，与 [`PlaybackEngine::snapshot`] 共享。
     pub(super) pending_output: Arc<PendingOutputTarget>,
+    /// 单调递增的队列会话 ID 分配器，与 [`PlaybackEngine`] 共享。
+    pub(super) next_queue_session_id: Arc<AtomicU64>,
     /// 会话侧信号路径遥测通道。
     pub(super) session_signal_tx: watch::Sender<SessionSignalInfo>,
     /// 结束态元信息及其发布通道。
@@ -149,6 +152,7 @@ impl State {
         inbox: mpsc::UnboundedReceiver<EngineCommand>,
         snapshot_tx: watch::Sender<PlaybackSnapshot>,
         pending_output: Arc<PendingOutputTarget>,
+        next_queue_session_id: Arc<AtomicU64>,
         session_signal_tx: watch::Sender<SessionSignalInfo>,
         end_info_tx: watch::Sender<Option<PlaybackEndInfo>>,
         skipped_tx: broadcast::Sender<SkippedTrackNotice>,
@@ -198,10 +202,21 @@ impl State {
             pending: VecDeque::new(),
             snapshot_tx,
             pending_output,
+            next_queue_session_id,
             session_signal_tx,
             end_info: None,
             end_seq: 0,
             end_info_tx,
+        }
+    }
+
+    /// 分配一个新的唯一非零队列会话 ID（队列替换、清空或从空重建时调用）。
+    pub(super) fn alloc_queue_session_id(&self) -> u64 {
+        loop {
+            let id = self.next_queue_session_id.fetch_add(1, Ordering::Relaxed);
+            if id != 0 {
+                return id;
+            }
         }
     }
 
@@ -604,6 +619,7 @@ pub(super) async fn run(
     commands: mpsc::UnboundedReceiver<EngineCommand>,
     snapshot: watch::Sender<PlaybackSnapshot>,
     pending_output: Arc<PendingOutputTarget>,
+    next_queue_session_id: Arc<AtomicU64>,
     session_signal: watch::Sender<SessionSignalInfo>,
     end_info: watch::Sender<Option<PlaybackEndInfo>>,
     skipped_tx: broadcast::Sender<SkippedTrackNotice>,
@@ -638,6 +654,7 @@ pub(super) async fn run(
         commands,
         snapshot,
         pending_output,
+        next_queue_session_id,
         session_signal,
         end_info,
         skipped_tx,

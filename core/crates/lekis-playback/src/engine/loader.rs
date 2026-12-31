@@ -202,6 +202,10 @@ impl State {
                                             if outcome.removed_count > 0 {
                                                 self.queue_dirty = true;
                                                 evicted = true;
+                                                if self.queue.is_empty() {
+                                                    self.snap.queue_session_id =
+                                                        self.alloc_queue_session_id();
+                                                }
                                                 self.refresh_queue_fields();
                                             }
                                         }
@@ -567,6 +571,9 @@ impl State {
                                 if outcome.removed_count > 0 {
                                     self.queue_dirty = true;
                                     evicted = true;
+                                    if self.queue.is_empty() {
+                                        self.snap.queue_session_id = self.alloc_queue_session_id();
+                                    }
                                     self.refresh_queue_fields();
                                 }
                             }

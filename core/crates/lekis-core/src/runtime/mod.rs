@@ -38,16 +38,21 @@ pub(crate) use watchers::{
 /// `(epoch, vfs)` entry stored per `SourceId` so stale opens cannot overwrite newer config/evictions.
 pub(crate) type VfsCacheEntry = (u64, Option<Arc<dyn lekis_vfs::Vfs>>);
 
-/// 当前活跃队列绑定的命名暂存及其生效所需的最低引擎 `queue_version`。
+/// 当前活跃队列绑定的命名暂存及其精确锚定的引擎 `queue_session_id`。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct ActiveStashBinding {
     pub(crate) id: Option<i64>,
-    pub(crate) min_queue_version: u64,
+    pub(crate) queue_session_id: u64,
+    /// `true` 表示引擎已真正应用并发布过 `queue_session_id`；`false` 表示 `RestoreQueue` 仍在途。
+    pub(crate) applied: bool,
 }
 
 impl ActiveStashBinding {
     pub(crate) fn matches(self, snap: &lekis_playback::PlaybackSnapshot) -> bool {
-        self.id.is_some() && snap.queue_version >= self.min_queue_version
+        self.id.is_some()
+            && self.queue_session_id != 0
+            && !snap.queue.is_empty()
+            && snap.queue_session_id == self.queue_session_id
     }
 }
 
@@ -167,56 +172,60 @@ impl Services {
         let _ = rx.wait_for(|&ready| ready).await;
     }
 
-    /// 原子读取当前活跃队列绑定的命名暂存及其最低 `queue_version`。
-    pub(crate) fn active_stash_binding(&self) -> ActiveStashBinding {
-        *self.active_stash.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// 读取当前活跃队列绑定的命名队列暂存 ID（`None` 表示当前为未命名临时队列）。
+    /// 读取当前活跃队列绑定的命名队列暂存 ID（`None` 表示当前为未命名临时队列或队列已被清空/替换）。
     pub(crate) fn active_stash_id(&self) -> Option<i64> {
-        self.active_stash_binding().id
+        let snap = self.engine.snapshot();
+        self.matching_active_stash_id(&snap)
     }
 
-    /// 原子更新当前活跃队列绑定的命名队列暂存 ID 及其生效所需的最低 `queue_version`，返回旧绑定。
+    /// 原子更新当前活跃队列绑定的命名队列暂存 ID 及其精确 `queue_session_id`，返回旧绑定。
     pub(crate) fn set_active_stash(
         &self,
         id: Option<i64>,
-        min_queue_version: u64,
+        queue_session_id: u64,
+        applied: bool,
     ) -> ActiveStashBinding {
-        let normalized = id.filter(|&v| v > 0);
+        let normalized = id.filter(|&v| v > 0 && queue_session_id != 0);
         let next = ActiveStashBinding {
             id: normalized,
-            min_queue_version: if normalized.is_some() {
-                min_queue_version
+            queue_session_id: if normalized.is_some() {
+                queue_session_id
             } else {
                 0
             },
+            applied: normalized.is_some() && applied,
         };
         let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
         std::mem::replace(&mut *binding, next)
     }
 
-    /// 仅当当前绑定等于 `expected` 时原子替换为 `next`，返回是否替换成功。
-    pub(crate) fn compare_exchange_active_stash(
-        &self,
-        expected: ActiveStashBinding,
-        next: ActiveStashBinding,
-    ) -> bool {
-        let normalized = next.id.filter(|&v| v > 0);
-        let next = ActiveStashBinding {
-            id: normalized,
-            min_queue_version: if normalized.is_some() {
-                next.min_queue_version
-            } else {
-                0
-            },
-        };
+    /// 检查当前绑定是否仍指向目标 `(id, queue_session_id)`（不受 `applied` 幂等推进影响）。
+    pub(crate) fn is_active_stash_target(&self, id: i64, queue_session_id: u64) -> bool {
+        let binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
+        binding.id == Some(id) && binding.queue_session_id == queue_session_id
+    }
+
+    /// 若当前绑定仍指向 `(id, queue_session_id)`，将其标记为已生效并返回 `true`。
+    pub(crate) fn mark_active_stash_applied(&self, id: i64, queue_session_id: u64) -> bool {
         let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
-        if *binding == expected {
-            *binding = next;
+        if binding.id == Some(id) && binding.queue_session_id == queue_session_id {
+            binding.applied = true;
             true
         } else {
             false
+        }
+    }
+
+    /// 仅当当前绑定仍指向 `(id, queue_session_id)` 时回滚为 `restore`（用于命令发送失败回退）。
+    pub(crate) fn rollback_active_stash_if(
+        &self,
+        id: Option<i64>,
+        queue_session_id: u64,
+        restore: ActiveStashBinding,
+    ) {
+        let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
+        if binding.id == id && binding.queue_session_id == queue_session_id {
+            *binding = restore;
         }
     }
 
@@ -237,18 +246,26 @@ impl Services {
         std::mem::take(&mut *binding)
     }
 
-    /// 原子校验快照 `queue_version` 是否已追上当前活跃暂存绑定；匹配时返回其暂存 ID。
+    /// 原子校验快照 `queue_session_id` 是否精确命中当前活跃暂存绑定；
+    /// - 命中且队列非空时顺带推进 `applied = true` 并返回暂存 ID；
+    /// - 若绑定已生效但引擎已切入其他会话（清空、整队替换、空后起播），自动解除绑定并返回 `None`。
     pub(crate) fn matching_active_stash_id(
         &self,
         snap: &lekis_playback::PlaybackSnapshot,
     ) -> Option<i64> {
-        let binding = self.active_stash_binding();
-        binding
-            .id
-            .filter(|_| snap.queue_version >= binding.min_queue_version)
+        let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
+        let id = binding.id?;
+        if binding.matches(snap) {
+            binding.applied = true;
+            return Some(id);
+        }
+        if binding.applied {
+            *binding = ActiveStashBinding::default();
+        }
+        None
     }
 
-    /// 当给定快照为空队列且已追上当前活跃暂存绑定版本时，原子解除绑定（绝不向暂存回写空队列）。
+    /// 当给定快照为空队列且当前活跃暂存绑定已生效时，原子解除绑定（绝不向暂存回写空队列）。
     pub(crate) fn detach_active_stash_if_empty_snapshot(
         &self,
         snap: &lekis_playback::PlaybackSnapshot,
@@ -257,7 +274,7 @@ impl Services {
             return false;
         }
         let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
-        if binding.matches(snap) {
+        if binding.id.is_some() && binding.applied {
             *binding = ActiveStashBinding::default();
             true
         } else {
@@ -266,7 +283,7 @@ impl Services {
     }
 
     /// 保存空队列会话时原子检查活跃暂存绑定：
-    /// - 若有更高版本的暂存恢复/切换在途（`snap.queue_version < min_queue_version`），返回 `false`，
+    /// - 若有在途的暂存恢复/切换尚未生效（`!binding.applied`），返回 `false`，
     ///   不解绑且跳过清空 `playback_state`；
     /// - 否则若当前仍绑定活跃暂存则原子解绑，并返回 `true` 允许清空 `playback_state`。
     pub(crate) fn detach_active_stash_on_empty_save(
@@ -278,7 +295,7 @@ impl Services {
         }
         let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
         if binding.id.is_some() {
-            if snap.queue_version < binding.min_queue_version {
+            if !binding.applied {
                 return false;
             }
             *binding = ActiveStashBinding::default();
@@ -289,18 +306,19 @@ impl Services {
     /// 在整队替换为新曲目之前，解除当前活跃暂存绑定并把替换前的精确书签异步回写到旧暂存行，
     /// 保证在曲库中点播新专辑/歌曲绝不会覆盖用户已保存的队列暂存。
     pub(crate) fn detach_active_stash_and_flush(&self) {
-        // 先采快照再原子取出 `(id, min_queue_version)`：
+        // 先采快照再原子取出 `(id, queue_session_id)`：
         // - 若并发 `SetQueue` 先解绑并发布了新队列，这里会拿到 `None` 而不会误写；
-        // - 若并发 `RestoreQueue` 先把绑定切到了新暂存并提升了 `min_queue_version`，
-        //   旧快照的 `queue_version < min_queue_version` 会拦截跨暂存误写。
+        // - 若并发 `RestoreQueue` 先把绑定切到了新暂存并分配了新 `queue_session_id`，
+        //   旧快照的 `queue_session_id != prev.queue_session_id` 会拦截跨暂存误写；
+        // - 空快照永远被 `prev.matches(&snap)` 拦截，绝不会把 `[]` 写进任何暂存。
         let snap = self.engine.snapshot();
         let prev = self.take_active_stash();
+        if !prev.matches(&snap) {
+            return;
+        }
         let Some(prev_id) = prev.id else {
             return;
         };
-        if snap.queue.is_empty() || snap.queue_version < prev.min_queue_version {
-            return;
-        }
         let input = lekis_library::QueueStashWriteInput {
             queue: snap.queue.to_vec(),
             current_index: snap.queue_index.unwrap_or(0),

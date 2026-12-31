@@ -27,6 +27,7 @@ async fn restore_queue_preserves_shuffled_order_and_exact_index() {
             start_paused: false,
             initial_position_ms: None,
             preserve_current_if_same: false,
+            queue_session_id: None,
         })
         .unwrap();
     wait_for_position(&engine, TrackId(5), 40).await;
@@ -336,6 +337,7 @@ async fn restore_queue_start_paused_jump_and_atomic_batch_ops() {
             start_paused: true,
             initial_position_ms: Some(1_200),
             preserve_current_if_same: false,
+            queue_session_id: None,
         })
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -388,6 +390,7 @@ async fn restore_queue_start_paused_jump_and_atomic_batch_ops() {
             start_paused: false,
             initial_position_ms: None,
             preserve_current_if_same: true,
+            queue_session_id: None,
         })
         .unwrap();
     let d3 = Instant::now() + Duration::from_secs(2);

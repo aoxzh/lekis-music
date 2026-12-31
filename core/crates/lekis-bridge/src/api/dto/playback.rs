@@ -719,6 +719,7 @@ mod tests {
             gapless: true,
             queue: std::sync::Arc::from(vec![t::TrackId(99)]),
             queue_version: 5,
+            queue_session_id: 0,
             playback_speed: 1.25,
             skip_silence: true,
             ab_loop_a_ms: Some(1_000),

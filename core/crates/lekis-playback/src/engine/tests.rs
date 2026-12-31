@@ -385,6 +385,7 @@ async fn alternate_source_preview_restores_transport_and_keeps_queue_identity() 
         inbox,
         snapshots,
         Arc::new(PendingOutputTarget::default()),
+        Arc::new(std::sync::atomic::AtomicU64::new(1)),
         signals,
         end_info_tx,
         skipped_tx,
