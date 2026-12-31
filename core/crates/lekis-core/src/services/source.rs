@@ -1,5 +1,10 @@
 //! 音源、凭据、扫描与统一曲源服务（共享基础设施层）。
 
+#[path = "source_auth.rs"]
+mod source_auth;
+use source_auth::server_for_services;
+pub use source_auth::MediaServerLoginResult;
+
 use crate::{
     discovery, remote_scan, resolver,
     runtime::{run_on, ScanGuard, Services},
@@ -484,22 +489,27 @@ impl SourceService {
     /// 在后台开始扫描一个音源，立即返回。进度通过 `ScanProgress` / `ScanFinished` 事件推送。
     pub async fn start_scan(&self, source_id: SourceId) -> Result<()> {
         let s = self.services.clone();
-        let source = self
+        let (source, remote_server) = self
             .run({
                 let s = s.clone();
-                async move { s.library.get_source(source_id).await }
+                async move {
+                    let source = s.library.get_source(source_id).await?;
+                    if source.kind.is_filesystem() {
+                        return Ok((source, None));
+                    }
+                    match server_for_services(&s, &source) {
+                        Ok(server) => Ok((source, Some(server))),
+                        Err(e) => {
+                            s.scan_failed(source_id, &e).await;
+                            Err(e)
+                        }
+                    }
+                }
             })
             .await?;
 
-        if !source.kind.is_filesystem() {
+        if let Some(server) = remote_server {
             // 服务器源（SRC-04~06）：没有文件和目录可遍历，直接拉曲目列表入库。
-            let server = match self.server_for(&source) {
-                Ok(server) => server,
-                Err(e) => {
-                    s.scan_failed(source_id, &e).await;
-                    return Err(e);
-                }
-            };
             let mut scan_guard =
                 ScanGuard::register_replacing(s.scan_cancels.clone(), s.events.clone(), source_id);
             self.handle.spawn(async move {
@@ -765,26 +775,6 @@ impl SourceService {
             }
         });
         Ok(())
-    }
-
-    /// 取（或构造）某个服务器源的客户端，并按可达性发事件。
-    fn server_for(&self, source: &SourceConfig) -> Result<Arc<dyn lekis_providers::MediaServer>> {
-        let s = &self.services;
-        if let Ok(map) = s.servers.lock() {
-            if let Some(id) = source.id {
-                if let Some(server) = map.get(&id) {
-                    return Ok(server.clone());
-                }
-            }
-        }
-        let server: Arc<dyn lekis_providers::MediaServer> = Arc::from(resolver::build_server(
-            source,
-            s.platform.credentials.as_ref(),
-        )?);
-        if let (Ok(mut map), Some(id)) = (s.servers.lock(), source.id) {
-            map.insert(id, server.clone());
-        }
-        Ok(server)
     }
 
     /// 当前网络环境（SRC-14）。平台层在 Wi-Fi 切换时调用。
@@ -1340,7 +1330,7 @@ fn take_embedded_secret(config: &mut SourceConfig) -> Option<String> {
 }
 
 /// 凭据变了：丢掉所有引用它的源的连接。
-async fn forget_sources_using(s: &Services, credential_ref: &str) {
+pub(super) async fn forget_sources_using(s: &Services, credential_ref: &str) {
     if let Ok(sources) = s.library.list_sources().await {
         for src in sources {
             if src.credential_ref.as_deref() == Some(credential_ref) {

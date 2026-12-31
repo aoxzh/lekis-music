@@ -784,6 +784,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MechSoundKindDto dco_decode_mech_sound_kind_dto(dynamic raw);
 
   @protected
+  MediaServerLoginDto dco_decode_media_server_login_dto(dynamic raw);
+
+  @protected
   MediaViaDto dco_decode_media_via_dto(dynamic raw);
 
   @protected
@@ -2193,6 +2196,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MechSoundKindDto sse_decode_mech_sound_kind_dto(SseDeserializer deserializer);
+
+  @protected
+  MediaServerLoginDto sse_decode_media_server_login_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   MediaViaDto sse_decode_media_via_dto(SseDeserializer deserializer);
@@ -3965,6 +3973,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_mech_sound_kind_dto(
     MechSoundKindDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_media_server_login_dto(
+    MediaServerLoginDto self,
     SseSerializer serializer,
   );
 

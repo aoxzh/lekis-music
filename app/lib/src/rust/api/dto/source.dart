@@ -8,7 +8,7 @@ import '../error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 class CoreConfigDto {
   final String dataDir;
@@ -123,6 +123,32 @@ enum DiscoveryProtocolDto {
 
   /// SSDP（UPnP / DLNA）。
   ssdp,
+}
+
+/// Jellyfin / Emby 用户名密码登录结果（AccessToken 已在 Rust 侧加密落盘，绝不回传给 Dart）。
+class MediaServerLoginDto {
+  final String userId;
+  final String? serverName;
+  final String resolvedBaseUrl;
+
+  const MediaServerLoginDto({
+    required this.userId,
+    this.serverName,
+    required this.resolvedBaseUrl,
+  });
+
+  @override
+  int get hashCode =>
+      userId.hashCode ^ serverName.hashCode ^ resolvedBaseUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MediaServerLoginDto &&
+          runtimeType == other.runtimeType &&
+          userId == other.userId &&
+          serverName == other.serverName &&
+          resolvedBaseUrl == other.resolvedBaseUrl;
 }
 
 enum PlatformDto { android, windows, macOs, linux }

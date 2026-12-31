@@ -54,8 +54,45 @@ pub fn init_app() {
             lekis_core::logs::set_mirror(Arc::new(|line| {
                 log::info!(target: "lekis", "{line}");
             }));
-            std::panic::set_hook(Box::new(|info| {
+            let prev = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
                 log::error!("RUST PANIC: {info}");
+                prev(info);
+            }));
+        });
+    }
+
+    #[cfg(not(target_os = "android"))]
+    {
+        use std::sync::Once;
+        static DESKTOP_PANIC_INIT: Once = Once::new();
+        DESKTOP_PANIC_INIT.call_once(|| {
+            lekis_core::logs::init();
+            let prev = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
+                let location = info
+                    .location()
+                    .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
+                    .unwrap_or_else(|| "<unknown>".to_string());
+                let thread = std::thread::current();
+                let thread_name = thread.name().unwrap_or("<unnamed>");
+                let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
+                    (*s).to_string()
+                } else if let Some(s) = info.payload().downcast_ref::<String>() {
+                    s.clone()
+                } else {
+                    "<non-string panic payload>".to_string()
+                };
+                let backtrace = std::backtrace::Backtrace::capture();
+                tracing::error!(
+                    target: "lekis_bridge::panic",
+                    thread = thread_name,
+                    location = %location,
+                    backtrace = %backtrace,
+                    "RUST PANIC: {payload}"
+                );
+                eprintln!("RUST PANIC on thread '{thread_name}' at {location}: {payload}");
+                prev(info);
             }));
         });
     }

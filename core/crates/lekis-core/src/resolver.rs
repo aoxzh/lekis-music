@@ -743,6 +743,7 @@ pub(crate) fn build_server(
         .or_else(|| config.options.get("token").cloned())
         .unwrap_or_default();
     let username = config.options.get("username").cloned().unwrap_or_default();
+    let user_id = config.options.get("user_id").map(String::as_str);
 
     // SRC-14：每个地址（家里 / Tailscale / 外网）各建一个客户端，按顺序故障转移。
     let mut servers: Vec<Box<dyn MediaServer>> = Vec::new();
@@ -752,7 +753,7 @@ pub(crate) fn build_server(
         if base_url.is_empty() {
             continue;
         }
-        match build_one_server(config.kind, base_url, &username, secret.clone()) {
+        match build_one_server(config.kind, base_url, &username, user_id, secret.clone()) {
             Ok(server) => servers.push(server),
             Err(e) => last_error = Some(e),
         }
@@ -769,21 +770,21 @@ fn build_one_server(
     kind: SourceKind,
     base_url: &str,
     username: &str,
+    user_id: Option<&str>,
     secret: String,
 ) -> Result<Box<dyn MediaServer>> {
+    use lekis_providers::{dlna, jellyfin, opensubsonic, plex};
     match kind {
-        SourceKind::OpenSubsonic => Ok(Box::new(lekis_providers::opensubsonic::OpenSubsonic::new(
+        SourceKind::OpenSubsonic => Ok(Box::new(opensubsonic::OpenSubsonic::new(
             base_url, username, secret,
         ))),
         SourceKind::Jellyfin | SourceKind::Emby => Ok(Box::new(
-            lekis_providers::jellyfin::Jellyfin::new(kind, base_url, secret)?,
+            jellyfin::Jellyfin::new(kind, base_url, secret)?
+                .with_user_id(user_id.map(str::to_string))
+                .with_username((!username.is_empty()).then(|| username.to_string())),
         )),
-        SourceKind::Plex => Ok(Box::new(lekis_providers::plex::Plex::new(
-            base_url, secret,
-        )?)),
-        SourceKind::Dlna => Ok(Box::new(lekis_providers::dlna::DlnaMediaServer::new(
-            base_url,
-        )?)),
+        SourceKind::Plex => Ok(Box::new(plex::Plex::new(base_url, secret)?)),
+        SourceKind::Dlna => Ok(Box::new(dlna::DlnaMediaServer::new(base_url)?)),
         other => Err(LekisError::unsupported(format!(
             "not a media server source: {other:?}"
         ))),
@@ -815,7 +816,7 @@ impl FailoverServer {
     {
         let n = self.servers.len();
         let start = self.current.load(Ordering::Relaxed) % n;
-        let mut last_error = None;
+        let mut primary_error: Option<LekisError> = None;
         for step in 0..n {
             let index = (start + step) % n;
             match f(self.servers[index].as_ref()).await {
@@ -825,19 +826,33 @@ impl FailoverServer {
                     return Ok(value);
                 }
                 Err(e) => {
-                    let definite = lekis_vfs::failover::is_definite_answer(&e)
-                        || e.code == lekis_types::ErrorCode::Auth;
-                    if step == 0 && self.verified.load(Ordering::Relaxed) && definite {
+                    let transport = matches!(e.code, ErrorCode::Network | ErrorCode::Io);
+                    let definite = !transport
+                        && (self.verified.load(Ordering::Relaxed)
+                            || matches!(
+                                e.code,
+                                ErrorCode::Auth
+                                    | ErrorCode::PermissionDenied
+                                    | ErrorCode::InvalidArgument
+                                    | ErrorCode::Unsupported
+                                    | ErrorCode::Cancelled
+                            ));
+                    if step == 0 && definite {
                         return Err(e);
                     }
                     if step == 0 {
                         self.verified.store(false, Ordering::Relaxed);
+                        primary_error = Some(e);
+                    } else if primary_error
+                        .as_ref()
+                        .is_none_or(|p| matches!(p.code, ErrorCode::Network | ErrorCode::Io))
+                    {
+                        primary_error = Some(e);
                     }
-                    last_error = Some(e);
                 }
             }
         }
-        Err(last_error.unwrap_or_else(|| LekisError::internal("no server address")))
+        Err(primary_error.unwrap_or_else(|| LekisError::internal("no server address")))
     }
 
     /// 非幂等写操作（建歌单、加删歌、删除歌单、scrobble）只发给当前选定地址，绝不跨备用地址重试，
@@ -862,11 +877,9 @@ impl MediaServer for FailoverServer {
     fn kind(&self) -> SourceKind {
         self.servers[0].kind()
     }
-
     async fn ping(&self) -> Result<()> {
         self.attempt(|s| s.ping()).await
     }
-
     async fn list_tracks(
         &self,
         offset: u32,
@@ -876,76 +889,52 @@ impl MediaServer for FailoverServer {
         self.attempt(|s| s.list_tracks(offset, limit, since_ms))
             .await
     }
-
     async fn stream(
         &self,
-        external_id: &str,
+        id: &str,
         quality: lekis_providers::StreamQuality,
     ) -> Result<lekis_providers::StreamTarget> {
-        self.attempt(|s| s.stream(external_id, quality)).await
+        self.attempt(|s| s.stream(id, quality)).await
     }
-
     async fn album_artwork(&self, album_id: &str) -> Result<Option<Vec<u8>>> {
         self.attempt(|s| s.album_artwork(album_id)).await
     }
-
-    async fn lyrics(&self, external_id: &str) -> Result<Option<lekis_types::Lyrics>> {
-        self.attempt(|s| s.lyrics(external_id)).await
+    async fn lyrics(&self, id: &str) -> Result<Option<lekis_types::Lyrics>> {
+        self.attempt(|s| s.lyrics(id)).await
     }
-
-    async fn scrobble(&self, external_id: &str, played_at_ms: i64) -> Result<()> {
-        self.attempt_once(|s| s.scrobble(external_id, played_at_ms))
-            .await
+    async fn scrobble(&self, id: &str, played_at_ms: i64) -> Result<()> {
+        self.attempt_once(|s| s.scrobble(id, played_at_ms)).await
     }
-
-    async fn set_loved(&self, external_id: &str, loved: bool) -> Result<()> {
-        self.attempt(|s| s.set_loved(external_id, loved)).await
+    async fn set_loved(&self, id: &str, loved: bool) -> Result<()> {
+        self.attempt(|s| s.set_loved(id, loved)).await
     }
-
     async fn list_playlists(&self) -> Result<Vec<lekis_providers::RemotePlaylist>> {
         self.attempt(|s| s.list_playlists()).await
     }
-
-    async fn get_playlist(
-        &self,
-        external_playlist_id: &str,
-    ) -> Result<lekis_providers::RemotePlaylist> {
-        self.attempt(|s| s.get_playlist(external_playlist_id)).await
+    async fn get_playlist(&self, id: &str) -> Result<lekis_providers::RemotePlaylist> {
+        self.attempt(|s| s.get_playlist(id)).await
     }
-
     async fn create_playlist(
         &self,
         name: &str,
-        external_track_ids: &[String],
+        ids: &[String],
     ) -> Result<lekis_providers::RemotePlaylist> {
-        self.attempt_once(|s| s.create_playlist(name, external_track_ids))
-            .await
+        self.attempt_once(|s| s.create_playlist(name, ids)).await
     }
-
-    async fn add_to_playlist(
-        &self,
-        external_playlist_id: &str,
-        external_track_ids: &[String],
-    ) -> Result<()> {
-        self.attempt_once(|s| s.add_to_playlist(external_playlist_id, external_track_ids))
-            .await
+    async fn add_to_playlist(&self, id: &str, ids: &[String]) -> Result<()> {
+        self.attempt_once(|s| s.add_to_playlist(id, ids)).await
     }
-
     async fn remove_from_playlist(
         &self,
-        external_playlist_id: &str,
-        external_track_id: &str,
-        index: Option<usize>,
+        id: &str,
+        track_id: &str,
+        idx: Option<usize>,
     ) -> Result<()> {
-        self.attempt_once(|s| {
-            s.remove_from_playlist(external_playlist_id, external_track_id, index)
-        })
-        .await
-    }
-
-    async fn delete_playlist(&self, external_playlist_id: &str) -> Result<()> {
-        self.attempt_once(|s| s.delete_playlist(external_playlist_id))
+        self.attempt_once(|s| s.remove_from_playlist(id, track_id, idx))
             .await
+    }
+    async fn delete_playlist(&self, id: &str) -> Result<()> {
+        self.attempt_once(|s| s.delete_playlist(id)).await
     }
 }
 

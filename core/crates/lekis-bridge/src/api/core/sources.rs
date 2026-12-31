@@ -85,7 +85,8 @@ pub async fn browse_saved_source(
 /// 包住这次调用），否则 mDNS / SSDP 的组播包收不到。
 pub async fn discover_lan(timeout_ms: u32) -> Result<Vec<DiscoveredServiceDto>, CoreError> {
     let timeout = std::time::Duration::from_millis(u64::from(timeout_ms));
-    Ok(lekis_core::discovery::discover(timeout)
+    Ok(core()
+        .discover_lan(timeout)
         .await
         .into_iter()
         .map(Into::into)
@@ -121,6 +122,23 @@ pub async fn delete_credential(credential_ref: String) -> Result<(), CoreError> 
 #[frb(sync)]
 pub fn has_credential(credential_ref: String) -> bool {
     core().sources().has_credential(&credential_ref)
+}
+
+/// 使用用户名和密码登录 Jellyfin / Emby 服务器，并将 AccessToken 直接加密写入 `credential_ref`。
+///
+/// 令牌不会跨越 FFI 返回给 Dart；返回解析到的 `user_id`、`server_name` 与探测后的 `resolved_base_url`。
+pub async fn login_media_server(
+    kind: SourceKindDto,
+    base_url: String,
+    username: String,
+    password: String,
+    credential_ref: String,
+) -> Result<MediaServerLoginDto, CoreError> {
+    Ok(core()
+        .sources()
+        .login_media_server(kind.into(), base_url, username, password, credential_ref)
+        .await?
+        .into())
 }
 
 pub async fn start_scan(source_id: i64) -> Result<(), CoreError> {

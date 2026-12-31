@@ -17,24 +17,25 @@ pub(crate) const USER_AGENT: &str = concat!(
     " (+https://github.com/lekis-music/lekis)"
 );
 
-/// 单次请求的总超时。
-pub(crate) const TIMEOUT: Duration = Duration::from_secs(15);
+/// 单次请求的总超时（保持低于 `lekis_scanner::SCAN_IO_TIMEOUT` = 30s）。
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(25);
 
-/// 连接超时（服务器不可达时不要卡满 15 秒）。
+/// 连接超时（服务器不可达时不要卡满总超时）。
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// 仅允许同源且不发生 `https -> http` 降级的重定向策略。
+/// 仅允许同源、或同主机安全 `http -> https` 升级的重定向策略。
 ///
 /// `reqwest` 默认的重定向策略只会剥离 `Authorization`/`Cookie`，不会剥离自定义认证头
 /// （如 `X-Emby-Token`、`X-Plex-Token`），也不会阻止同主机 `https -> http` 降级。
-/// 跨源或降级重定向统一中止（返回 3xx 响应，由上层 `ensure_status` 报错），彻底杜绝凭据外泄。
+/// 跨主机、跨非默认端口或 `https -> http` 降级重定向统一中止（返回 3xx 响应，由上层
+/// `ensure_status` 映射为 `ErrorCode::Network` 并给出明确提示），彻底杜绝凭据外泄。
 pub(crate) fn safe_redirect_policy() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
         if attempt.previous().len() >= 10 {
             return attempt.error("too many redirects");
         }
         if let Some(prev) = attempt.previous().last() {
-            if !is_same_origin_redirect(prev, attempt.url()) {
+            if !is_safe_redirect(prev, attempt.url()) {
                 return attempt.stop();
             }
         }
@@ -42,17 +43,33 @@ pub(crate) fn safe_redirect_policy() -> reqwest::redirect::Policy {
     })
 }
 
-/// 判断重定向目标是否严格同源且未发生 `https -> http` 降级。
-fn is_same_origin_redirect(from: &Url, to: &Url) -> bool {
-    if from.scheme().eq_ignore_ascii_case("https") && !to.scheme().eq_ignore_ascii_case("https") {
+/// 判断重定向目标是否安全：严格同源，或同主机 `http -> https` 安全升级（同端口或默认 443）。
+/// 永远阻止跨主机重定向与 `https -> http` 降级。
+fn is_safe_redirect(from: &Url, to: &Url) -> bool {
+    let from_https = from.scheme().eq_ignore_ascii_case("https");
+    let from_http = from.scheme().eq_ignore_ascii_case("http");
+    let to_https = to.scheme().eq_ignore_ascii_case("https");
+    let to_http = to.scheme().eq_ignore_ascii_case("http");
+    if !(from_http || from_https) || !(to_http || to_https) {
         return false;
     }
-    from.scheme().eq_ignore_ascii_case(to.scheme())
-        && from
-            .host_str()
-            .zip(to.host_str())
-            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
-        && from.port_or_known_default() == to.port_or_known_default()
+    if from_https && !to_https {
+        return false;
+    }
+    let same_host = from
+        .host_str()
+        .zip(to.host_str())
+        .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
+    if !same_host {
+        return false;
+    }
+    if from_https == to_https {
+        from.port_or_known_default() == to.port_or_known_default()
+    } else {
+        // 同主机 `http -> https` 升级：仅允许同端口或标准 HTTPS 443 端口。
+        to.port_or_known_default() == Some(443)
+            || from.port_or_known_default() == to.port_or_known_default()
+    }
 }
 
 /// 构造共享的 HTTP 客户端。
@@ -83,15 +100,20 @@ pub(crate) fn network(e: reqwest::Error) -> LekisError {
 ///
 /// `what` 是给日志用的动作名（例如 `"opensubsonic ping"`），不包含地址和凭据。
 pub(crate) fn status(code: u16, what: &str) -> LekisError {
-    let error_code = match code {
-        401 => ErrorCode::Auth,
-        403 => ErrorCode::PermissionDenied,
-        404 => ErrorCode::NotFound,
-        429 => ErrorCode::RateLimited,
-        500..=599 => ErrorCode::Network,
-        _ => ErrorCode::Internal,
-    };
-    LekisError::new(error_code, format!("{what}：HTTP {code}"))
+    match code {
+        301 | 302 | 303 | 307 | 308 => LekisError::new(
+            ErrorCode::Network,
+            format!("{what}：HTTP {code} 重定向被拦截（请检查服务器地址、HTTPS 或反向代理配置）"),
+        ),
+        400 => LekisError::new(ErrorCode::InvalidArgument, format!("{what}：HTTP {code}")),
+        401 => LekisError::new(ErrorCode::Auth, format!("{what}：HTTP {code}")),
+        403 => LekisError::new(ErrorCode::PermissionDenied, format!("{what}：HTTP {code}")),
+        404 => LekisError::new(ErrorCode::NotFound, format!("{what}：HTTP {code}")),
+        405 => LekisError::new(ErrorCode::Unsupported, format!("{what}：HTTP {code}")),
+        429 => LekisError::new(ErrorCode::RateLimited, format!("{what}：HTTP {code}")),
+        500..=599 => LekisError::new(ErrorCode::Network, format!("{what}：HTTP {code}")),
+        _ => LekisError::new(ErrorCode::Internal, format!("{what}：HTTP {code}")),
+    }
 }
 
 /// 检查响应状态码；非 2xx 转成 [`LekisError`]。
@@ -151,26 +173,55 @@ mod tests {
     }
 
     #[test]
-    fn same_origin_redirect_blocks_cross_origin_and_downgrade() {
+    fn safe_redirect_allows_same_host_https_upgrade_and_blocks_cross_host_or_downgrade() {
+        let http_a = Url::parse("http://nas.local/a").unwrap();
+        let http_8096 = Url::parse("http://nas.local:8096/a").unwrap();
+        let http_8443 = Url::parse("http://nas.local:8443/a").unwrap();
         let https_a = Url::parse("https://nas.local/a").unwrap();
         let https_b = Url::parse("https://nas.local:443/b").unwrap();
+        let https_8443 = Url::parse("https://nas.local:8443/b").unwrap();
+        let https_9999 = Url::parse("https://nas.local:9999/b").unwrap();
         let http_downgrade = Url::parse("http://nas.local/b").unwrap();
         let other_host = Url::parse("https://evil.example/b").unwrap();
         let other_port = Url::parse("https://nas.local:8443/b").unwrap();
 
-        assert!(is_same_origin_redirect(&https_a, &https_b));
-        assert!(!is_same_origin_redirect(&https_a, &http_downgrade));
-        assert!(!is_same_origin_redirect(&https_a, &other_host));
-        assert!(!is_same_origin_redirect(&https_a, &other_port));
+        // Same-origin https -> https allowed.
+        assert!(is_safe_redirect(&https_a, &https_b));
+        // Safe same-host http -> https upgrades (default 443 or matching explicit port) allowed.
+        assert!(is_safe_redirect(&http_a, &https_a));
+        assert!(is_safe_redirect(&http_8096, &https_b));
+        assert!(is_safe_redirect(&http_8443, &https_8443));
+        // Non-default different port on http -> https upgrade blocked.
+        assert!(!is_safe_redirect(&http_a, &https_9999));
+        // Downgrade, cross-host, and cross-port blocked.
+        assert!(!is_safe_redirect(&https_a, &http_downgrade));
+        assert!(!is_safe_redirect(&https_a, &other_host));
+        assert!(!is_safe_redirect(&http_a, &other_host));
+        assert!(!is_safe_redirect(&https_a, &other_port));
     }
 
     #[test]
     fn status_mapping() {
+        assert_eq!(status(400, "x").code, ErrorCode::InvalidArgument);
         assert_eq!(status(401, "x").code, ErrorCode::Auth);
         assert_eq!(status(403, "x").code, ErrorCode::PermissionDenied);
         assert_eq!(status(404, "x").code, ErrorCode::NotFound);
+        assert_eq!(status(405, "x").code, ErrorCode::Unsupported);
         assert_eq!(status(429, "x").code, ErrorCode::RateLimited);
         assert_eq!(status(502, "x").code, ErrorCode::Network);
+        for code in [301, 302, 303, 307, 308] {
+            let err = status(code, "emby ping");
+            assert_eq!(
+                err.code,
+                ErrorCode::Network,
+                "HTTP {code} must map to Network"
+            );
+            assert!(
+                err.message.contains("重定向"),
+                "HTTP {code} detail: {}",
+                err.message
+            );
+        }
         assert_eq!(status(418, "x").code, ErrorCode::Internal);
     }
 

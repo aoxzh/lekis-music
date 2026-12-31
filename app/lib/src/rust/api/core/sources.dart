@@ -87,6 +87,23 @@ Future<void> deleteCredential({required String credentialRef}) => RustLib
 bool hasCredential({required String credentialRef}) => RustLib.instance.api
     .crateApiCoreSourcesHasCredential(credentialRef: credentialRef);
 
+/// 使用用户名和密码登录 Jellyfin / Emby 服务器，并将 AccessToken 直接加密写入 `credential_ref`。
+///
+/// 令牌不会跨越 FFI 返回给 Dart；返回解析到的 `user_id`、`server_name` 与探测后的 `resolved_base_url`。
+Future<MediaServerLoginDto> loginMediaServer({
+  required SourceKindDto kind,
+  required String baseUrl,
+  required String username,
+  required String password,
+  required String credentialRef,
+}) => RustLib.instance.api.crateApiCoreSourcesLoginMediaServer(
+  kind: kind,
+  baseUrl: baseUrl,
+  username: username,
+  password: password,
+  credentialRef: credentialRef,
+);
+
 Future<void> startScan({required PlatformInt64 sourceId}) =>
     RustLib.instance.api.crateApiCoreSourcesStartScan(sourceId: sourceId);
 

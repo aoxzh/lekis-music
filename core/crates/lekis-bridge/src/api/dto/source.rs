@@ -316,6 +316,24 @@ impl From<lekis_core::TrackSourceInfo> for TrackSourceInfoDto {
     }
 }
 
+/// Jellyfin / Emby 用户名密码登录结果（AccessToken 已在 Rust 侧加密落盘，绝不回传给 Dart）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MediaServerLoginDto {
+    pub user_id: String,
+    pub server_name: Option<String>,
+    pub resolved_base_url: String,
+}
+
+impl From<lekis_core::services::source::MediaServerLoginResult> for MediaServerLoginDto {
+    fn from(r: lekis_core::services::source::MediaServerLoginResult) -> Self {
+        Self {
+            user_id: r.user_id,
+            server_name: r.server_name,
+            resolved_base_url: r.resolved_base_url,
+        }
+    }
+}
+
 /// Plex PIN / 二维码授权会话（SRC-06）。
 #[derive(Debug, Clone)]
 pub struct PlexPinDto {

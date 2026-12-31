@@ -98,7 +98,6 @@ const LEGACY_RATCHET: &[(&str, usize)] = &[
     ("core/crates/lekis-bridge/src/api/dto/library.rs", 1_229),
     ("core/crates/lekis-core/src/offline.rs", 1_224),
     ("core/crates/lekis-vfs/src/sftp.rs", 1_199),
-    ("core/crates/lekis-providers/src/jellyfin.rs", 1_195),
     ("core/crates/lekis-library/src/smart/tests.rs", 1_191),
     (
         "core/crates/lekis-playback/examples/gapless_check.rs",
