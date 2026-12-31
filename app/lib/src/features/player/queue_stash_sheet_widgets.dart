@@ -22,6 +22,9 @@ class QueueStashBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final stashes = ref.watch(queueStashesProvider).value ?? const [];
     final activeStash = ref.watch(activeQueueStashProvider);
+    final queueLength = ref.watch(
+      playbackProvider.select((s) => s.queueLength),
+    );
     final colors = context.lekisColors;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -119,10 +122,18 @@ class QueueStashBar extends ConsumerWidget {
                 ),
                 IconButton(
                   key: const ValueKey('queue-stash.bar-save'),
-                  tooltip: arb.queueStashQuickSaveTooltip,
+                  tooltip: !hasActive && queueLength > 0
+                      ? arb.queueStashQuickSaveTooltip
+                      : arb.queueStashBarTooltip,
                   style: LekisButtonStyles.compactIcon(context),
                   color: hasActive ? colors.accent : colors.onSurfaceVariant,
-                  onPressed: () => showQueueStashSheet(context),
+                  onPressed: () {
+                    if (!hasActive && queueLength > 0) {
+                      unawaited(showSaveQueueStashDialog(context, ref));
+                    } else {
+                      unawaited(showQueueStashSheet(context));
+                    }
+                  },
                   icon: Icon(
                     hasActive
                         ? Icons.bookmark_added_rounded

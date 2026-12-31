@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/player/queue_stash_providers.dart';
 import 'package:lekis/src/bridge/core_api.dart' as core;
 import 'package:lekis/src/bridge/dto.dart';
 import 'package:lekis/src/rust/api/error.dart';
@@ -90,6 +91,7 @@ class PlaybackSessionController with WidgetsBindingObserver {
       _ref.invalidate(playbackProvider);
       _ref.invalidate(positionProvider);
       _ref.invalidate(throttledPositionProvider);
+      _bumpQueueStashesRevision();
     } catch (e) {
       debugPrint('restore playback session failed: $e');
     } finally {
@@ -115,6 +117,7 @@ class PlaybackSessionController with WidgetsBindingObserver {
     _saving = true;
     try {
       await core.savePlaybackState();
+      _bumpQueueStashesRevision(onlyIfActive: true);
     } catch (e) {
       debugPrint('save playback session failed: $e');
     } finally {
@@ -123,6 +126,20 @@ class PlaybackSessionController with WidgetsBindingObserver {
         _saveAgain = false;
         unawaited(saveNow());
       }
+    }
+  }
+
+  void _bumpQueueStashesRevision({bool onlyIfActive = false}) {
+    if (_disposed) return;
+    try {
+      if (onlyIfActive && _ref.read(activeQueueStashIdProvider) == null) {
+        return;
+      }
+      _ref.read(queueStashesRevisionProvider.notifier).bump();
+    } catch (e) {
+      // Isolated tests may run with an uninitialized core, partial mock API,
+      // or a disposed container while an async save/restore finishes.
+      debugPrint('sync queue stash revision skipped: $e');
     }
   }
 

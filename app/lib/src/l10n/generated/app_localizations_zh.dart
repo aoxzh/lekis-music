@@ -16979,5 +16979,5 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get queueStashCurrentQueueEmpty => '目前佇列為空';
 
   @override
-  String get queueStashUnsupportedTracks => '暫存檔案或外部投放曲目無法儲存為佇列暫存';
+  String get queueStashUnsupportedTracks => '臨時檔案或外部投放曲目無法儲存為佇列暫存';
 }

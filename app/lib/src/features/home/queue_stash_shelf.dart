@@ -194,9 +194,7 @@ class _QueueStashShelfState extends ConsumerState<QueueStashShelf> {
                               'home.queue-stash.card-${stashes[i].id}',
                             ),
                             stash: stashes[i],
-                            isActive: activeId != null
-                                ? stashes[i].id == activeId
-                                : stashes[i].isActive,
+                            isActive: activeId == stashes[i].id,
                             onTap: () => unawaited(
                               ref
                                   .read(queueStashActionsProvider)

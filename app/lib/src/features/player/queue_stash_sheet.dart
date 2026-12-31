@@ -28,6 +28,9 @@ Future<void> showQueueStashSheet(BuildContext context) {
   );
 }
 
+/// Matches `MAX_QUEUE_STASH_NAME_CHARS` in `lekis-library`.
+const int maxQueueStashNameChars = 120;
+
 /// Prompts the user for a queue session name; returns `null` when cancelled.
 Future<String?> askQueueStashName(
   BuildContext context, {
@@ -36,7 +39,10 @@ Future<String?> askQueueStashName(
   String? confirmLabel,
 }) async {
   final arb = context.l10n.arb;
-  final controller = TextEditingController(text: initial);
+  final initialText = initial.runes.length > maxQueueStashNameChars
+      ? String.fromCharCodes(initial.runes.take(maxQueueStashNameChars))
+      : initial;
+  final controller = TextEditingController(text: initialText);
   final fieldKey = GlobalKey<FormFieldState<String>>();
   final result = await showLekisPanel<String>(
     context,
@@ -54,6 +60,7 @@ Future<String?> askQueueStashName(
           key: fieldKey,
           controller: controller,
           autofocus: true,
+          maxLength: maxQueueStashNameChars,
           textInputAction: TextInputAction.done,
           decoration: InputDecoration(labelText: arb.queueStashNameLabel),
           autovalidateMode: AutovalidateMode.onUserInteractionIfError,
@@ -345,9 +352,7 @@ class QueueStashSheet extends ConsumerWidget {
                   _QueueStashListItem(
                     key: ValueKey('queue-stash.sheet.item-${stashes[i].id}'),
                     stash: stashes[i],
-                    isActive: activeId != null
-                        ? stashes[i].id == activeId
-                        : stashes[i].isActive,
+                    isActive: activeId == stashes[i].id,
                     canOverwrite: queueLength > 0,
                     onSwitch: (autoPlay) async {
                       final res = await ref

@@ -2521,5 +2521,5 @@
   "queueStashQuickSaveTooltip": "暫存目前佇列",
   "queueStashMoreActions": "暫存操作",
   "queueStashCurrentQueueEmpty": "目前佇列為空",
-  "queueStashUnsupportedTracks": "暫存檔案或外部投放曲目無法儲存為佇列暫存"
+  "queueStashUnsupportedTracks": "臨時檔案或外部投放曲目無法儲存為佇列暫存"
 }
