@@ -212,7 +212,9 @@ extension _SourceFormFieldBuilders on _SourceFormState {
       _text(
         controller: _url,
         label: SourcesStrings.fieldUrl,
-        hint: SourcesStrings.fieldServerUrlHint,
+        hint: _kind == SourceKindDto.emby
+            ? SourcesStrings.fieldEmbyUrlHint
+            : SourcesStrings.fieldServerUrlHint,
         keyboard: TextInputType.url,
         validator: SourceValidators.httpUrl,
         autofocus: true,
@@ -220,7 +222,9 @@ extension _SourceFormFieldBuilders on _SourceFormState {
       ..._credentialFields(
         label: SourcesStrings.fieldApiKey,
         validator: SourceValidators.apiKey,
-        hint: SourcesStrings.fieldApiKeyHint,
+        hint: _kind == SourceKindDto.emby
+            ? SourcesStrings.fieldEmbyApiKeyHint
+            : SourcesStrings.fieldApiKeyHint,
       ),
     ],
     SourceKindDto.plex => [

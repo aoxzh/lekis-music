@@ -5741,6 +5741,12 @@ abstract class AppLocalizations {
   /// **'Connect to Jellyfin with an API key'**
   String get sourcesKindJellyfinHint;
 
+  /// No description provided for @sourcesKindEmbyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to Emby with an API key'**
+  String get sourcesKindEmbyHint;
+
   /// No description provided for @sourcesKindPlexHint.
   ///
   /// In en, this message translates to:
@@ -5798,7 +5804,7 @@ abstract class AppLocalizations {
   /// No description provided for @sourcesGroupNetworkBody.
   ///
   /// In en, this message translates to:
-  /// **'Home NAS, computer shares, or Navidrome / Jellyfin / Plex servers.'**
+  /// **'Home NAS, computer shares, or Navidrome / Jellyfin / Emby / Plex servers.'**
   String get sourcesGroupNetworkBody;
 
   /// No description provided for @sourcesGroupNetworkShare.
@@ -6257,6 +6263,12 @@ abstract class AppLocalizations {
   /// **'e.g. http://192.168.1.10:4533'**
   String get sourcesFieldServerUrlHint;
 
+  /// No description provided for @sourcesFieldEmbyUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. http://192.168.1.10:8096 or .../emby'**
+  String get sourcesFieldEmbyUrlHint;
+
   /// No description provided for @sourcesFieldUsername.
   ///
   /// In en, this message translates to:
@@ -6280,6 +6292,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create in Jellyfin Dashboard → API Keys'**
   String get sourcesFieldApiKeyHint;
+
+  /// No description provided for @sourcesFieldEmbyApiKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Create in Emby Dashboard → API Keys'**
+  String get sourcesFieldEmbyApiKeyHint;
 
   /// No description provided for @sourcesFieldPlexTokenHint.
   ///

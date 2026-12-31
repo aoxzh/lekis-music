@@ -30,6 +30,7 @@ extension SourceKindInfo on SourceKindDto {
     SourceKindDto.sftp => SourcesStrings.kindSftpHint,
     SourceKindDto.openSubsonic => SourcesStrings.kindOpenSubsonicHint,
     SourceKindDto.jellyfin => SourcesStrings.kindJellyfinHint,
+    SourceKindDto.emby => SourcesStrings.kindEmbyHint,
     SourceKindDto.plex => SourcesStrings.kindPlexHint,
     SourceKindDto.dlna => L10n.tr(
       '局域网 UPnP / DLNA 媒体服务器（ContentDirectory:1）',

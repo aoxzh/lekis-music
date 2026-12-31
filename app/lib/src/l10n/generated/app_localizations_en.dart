@@ -3125,6 +3125,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourcesKindJellyfinHint => 'Connect to Jellyfin with an API key';
 
   @override
+  String get sourcesKindEmbyHint => 'Connect to Emby with an API key';
+
+  @override
   String get sourcesKindPlexHint => 'Connect with a Plex Token';
 
   @override
@@ -3155,7 +3158,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sourcesGroupNetworkBody =>
-      'Home NAS, computer shares, or Navidrome / Jellyfin / Plex servers.';
+      'Home NAS, computer shares, or Navidrome / Jellyfin / Emby / Plex servers.';
 
   @override
   String get sourcesGroupNetworkShare => 'Network Shares';
@@ -3401,6 +3404,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourcesFieldServerUrlHint => 'e.g. http://192.168.1.10:4533';
 
   @override
+  String get sourcesFieldEmbyUrlHint =>
+      'e.g. http://192.168.1.10:8096 or .../emby';
+
+  @override
   String get sourcesFieldUsername => 'Username';
 
   @override
@@ -3412,6 +3419,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sourcesFieldApiKeyHint =>
       'Create in Jellyfin Dashboard → API Keys';
+
+  @override
+  String get sourcesFieldEmbyApiKeyHint =>
+      'Create in Emby Dashboard → API Keys';
 
   @override
   String get sourcesFieldPlexTokenHint =>

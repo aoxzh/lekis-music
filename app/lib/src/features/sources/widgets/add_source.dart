@@ -230,6 +230,7 @@ class SourceKindChooser extends StatelessWidget {
         group(SourcesStrings.groupMediaServer, const [
           SourceKindDto.openSubsonic,
           SourceKindDto.jellyfin,
+          SourceKindDto.emby,
           SourceKindDto.plex,
           SourceKindDto.dlna,
         ]),

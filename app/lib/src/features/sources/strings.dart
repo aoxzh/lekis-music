@@ -107,6 +107,7 @@ abstract final class SourcesStrings {
   static String get kindOpenSubsonicHint =>
       L10n.arb.sourcesKindOpenSubsonicHint;
   static String get kindJellyfinHint => L10n.arb.sourcesKindJellyfinHint;
+  static String get kindEmbyHint => L10n.arb.sourcesKindEmbyHint;
   static String get kindPlexHint => L10n.arb.sourcesKindPlexHint;
   static String get kindNfsHint => L10n.arb.sourcesKindNfsHint;
   static String get kindSftpHint => L10n.arb.sourcesKindSftpHint;
@@ -263,10 +264,12 @@ abstract final class SourcesStrings {
   static String get fieldUrl => L10n.arb.sourcesFieldUrl;
   static String get fieldWebDavUrlHint => L10n.arb.sourcesFieldWebDavUrlHint;
   static String get fieldServerUrlHint => L10n.arb.sourcesFieldServerUrlHint;
+  static String get fieldEmbyUrlHint => L10n.arb.sourcesFieldEmbyUrlHint;
   static String get fieldUsername => L10n.arb.sourcesFieldUsername;
   static String get fieldPassword => L10n.arb.sourcesFieldPassword;
   static String get fieldApiKey => L10n.arb.sourcesFieldApiKey;
   static String get fieldApiKeyHint => L10n.arb.sourcesFieldApiKeyHint;
+  static String get fieldEmbyApiKeyHint => L10n.arb.sourcesFieldEmbyApiKeyHint;
   static const fieldPlexToken = 'Plex Token';
   static String get fieldPlexTokenHint => L10n.arb.sourcesFieldPlexTokenHint;
   static String get guest => L10n.arb.sourcesGuest;

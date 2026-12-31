@@ -3029,6 +3029,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesKindJellyfinHint => '用 API 密钥连接 Jellyfin 服务器';
 
   @override
+  String get sourcesKindEmbyHint => '用 API 密钥连接 Emby 服务器';
+
+  @override
   String get sourcesKindPlexHint => '用 Plex Token 连接';
 
   @override
@@ -3058,7 +3061,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sourcesGroupNetworkBody =>
-      '家里的 NAS、电脑共享或 Navidrome / Jellyfin / Plex 服务器，需要地址和账号。';
+      '家里的 NAS、电脑共享或 Navidrome / Jellyfin / Emby / Plex 服务器，需要地址和账号。';
 
   @override
   String get sourcesGroupNetworkShare => '网络共享';
@@ -3292,6 +3295,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourcesFieldServerUrlHint => '例如 http://192.168.1.10:4533';
 
   @override
+  String get sourcesFieldEmbyUrlHint =>
+      '例如 http://192.168.1.10:8096 或 .../emby';
+
+  @override
   String get sourcesFieldUsername => '用户名';
 
   @override
@@ -3302,6 +3309,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sourcesFieldApiKeyHint => '在 Jellyfin 控制台 → API 密钥 中创建';
+
+  @override
+  String get sourcesFieldEmbyApiKeyHint => '在 Emby 控制台 → API 密钥 中创建';
 
   @override
   String get sourcesFieldPlexTokenHint => '在 Plex 网页版的媒体信息 → 查看 XML 中可以找到';
@@ -11341,6 +11351,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesKindJellyfinHint => '用 API 金鑰連線 Jellyfin 伺服器';
 
   @override
+  String get sourcesKindEmbyHint => '用 API 金鑰連線 Emby 伺服器';
+
+  @override
   String get sourcesKindPlexHint => '用 Plex Token 連線';
 
   @override
@@ -11370,7 +11383,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get sourcesGroupNetworkBody =>
-      '家裡的 NAS、電腦共用或 Navidrome / Jellyfin / Plex 伺服器，需要位址和帳號。';
+      '家裡的 NAS、電腦共用或 Navidrome / Jellyfin / Emby / Plex 伺服器，需要位址和帳號。';
 
   @override
   String get sourcesGroupNetworkShare => '網路共用';
@@ -11604,6 +11617,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get sourcesFieldServerUrlHint => '例如 http://192.168.1.10:4533';
 
   @override
+  String get sourcesFieldEmbyUrlHint =>
+      '例如 http://192.168.1.10:8096 或 .../emby';
+
+  @override
   String get sourcesFieldUsername => '使用者名稱';
 
   @override
@@ -11614,6 +11631,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get sourcesFieldApiKeyHint => '在 Jellyfin 控制台 → API 金鑰 中建立';
+
+  @override
+  String get sourcesFieldEmbyApiKeyHint => '在 Emby 控制台 → API 金鑰 中建立';
 
   @override
   String get sourcesFieldPlexTokenHint => '在 Plex 網頁版的媒體資訊 → 檢視 XML 中可以找到';

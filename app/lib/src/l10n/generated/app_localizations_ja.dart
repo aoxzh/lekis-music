@@ -3065,6 +3065,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sourcesKindJellyfinHint => 'API キーで Jellyfin に接続';
 
   @override
+  String get sourcesKindEmbyHint => 'API キーで Emby に接続';
+
+  @override
   String get sourcesKindPlexHint => 'Plex トークンで接続';
 
   @override
@@ -3095,7 +3098,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sourcesGroupNetworkBody =>
-      '自宅の NAS、PC の共有フォルダ、または Navidrome / Jellyfin / Plex サーバー。';
+      '自宅の NAS、PC の共有フォルダ、または Navidrome / Jellyfin / Emby / Plex サーバー。';
 
   @override
   String get sourcesGroupNetworkShare => 'ネットワーク共有';
@@ -3331,6 +3334,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sourcesFieldServerUrlHint => '例：http://192.168.1.10:4533';
 
   @override
+  String get sourcesFieldEmbyUrlHint =>
+      '例：http://192.168.1.10:8096 または .../emby';
+
+  @override
   String get sourcesFieldUsername => 'ユーザー名';
 
   @override
@@ -3341,6 +3348,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sourcesFieldApiKeyHint => 'Jellyfin ダッシュボード → API キー で作成';
+
+  @override
+  String get sourcesFieldEmbyApiKeyHint => 'Emby ダッシュボード → API キー で作成';
 
   @override
   String get sourcesFieldPlexTokenHint => 'Plex Web → 情報を取得 → XML を表示 で確認できます';
