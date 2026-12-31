@@ -29,12 +29,14 @@ impl BoundedDecoder {
             (None, total) => total,
         };
         let duration_ms = clamped_end.map(|end| end.saturating_sub(start_ms));
-        if start_ms > 0 {
-            let _ = inner.seek(start_ms)?;
-        }
+        let actual_start_ms = if start_ms > 0 {
+            inner.seek(start_ms)?
+        } else {
+            0
+        };
         let fmt = inner.format();
         let remaining_frames = end_ms.map(|end| {
-            let span_ms = end.saturating_sub(start_ms);
+            let span_ms = end.saturating_sub(actual_start_ms);
             span_ms.saturating_mul(u64::from(fmt.sample_rate)) / 1_000
         });
         Ok(Self {
@@ -76,17 +78,22 @@ impl Decoder for BoundedDecoder {
     }
 
     fn decode_next(&mut self, out: &mut Vec<f32>) -> Result<bool> {
-        if self.remaining_frames == Some(0) {
-            return Ok(false);
+        loop {
+            if self.remaining_frames == Some(0) {
+                return Ok(false);
+            }
+            let before = out.len();
+            if !self.inner.decode_next(out)? {
+                return Ok(false);
+            }
+            let added = out.len() - before;
+            if added == 0 {
+                continue;
+            }
+            let keep = self.trim_len(added);
+            out.truncate(before + keep);
+            return Ok(keep > 0);
         }
-        let before = out.len();
-        if !self.inner.decode_next(out)? {
-            return Ok(false);
-        }
-        let added = out.len() - before;
-        let keep = self.trim_len(added);
-        out.truncate(before + keep);
-        Ok(keep > 0)
     }
 
     fn seek(&mut self, position_ms: u64) -> Result<u64> {
@@ -127,17 +134,22 @@ impl Decoder for BoundedDecoder {
     }
 
     fn decode_next_native(&mut self, out: &mut Vec<i32>) -> Result<bool> {
-        if self.remaining_frames == Some(0) {
-            return Ok(false);
+        loop {
+            if self.remaining_frames == Some(0) {
+                return Ok(false);
+            }
+            let before = out.len();
+            if !self.inner.decode_next_native(out)? {
+                return Ok(false);
+            }
+            let added = out.len() - before;
+            if added == 0 {
+                continue;
+            }
+            let keep = self.trim_len(added);
+            out.truncate(before + keep);
+            return Ok(keep > 0);
         }
-        let before = out.len();
-        if !self.inner.decode_next_native(out)? {
-            return Ok(false);
-        }
-        let added = out.len() - before;
-        let keep = self.trim_len(added);
-        out.truncate(before + keep);
-        Ok(keep > 0)
     }
 }
 
@@ -168,5 +180,59 @@ mod tests {
         let mut after_seek = Vec::new();
         while bounded.decode_next(&mut after_seek).unwrap() {}
         assert!((after_seek.len() as i64 - 4_800).abs() <= 320);
+    }
+
+    #[test]
+    fn skips_empty_inner_chunks_without_premature_eof() {
+        use lekis_types::{AudioProps, Codec};
+
+        struct EmptyThenAudio {
+            props: AudioProps,
+            step: usize,
+        }
+
+        impl Decoder for EmptyThenAudio {
+            fn props(&self) -> &AudioProps {
+                &self.props
+            }
+            fn format(&self) -> PcmFormat {
+                PcmFormat {
+                    sample_rate: 8_000,
+                    channels: 1,
+                }
+            }
+            fn duration_ms(&self) -> Option<u64> {
+                Some(500)
+            }
+            fn decode_next(&mut self, out: &mut Vec<f32>) -> Result<bool> {
+                self.step += 1;
+                match self.step {
+                    1 | 2 => Ok(true),
+                    3 => {
+                        out.extend_from_slice(&[0.25; 800]);
+                        Ok(true)
+                    }
+                    _ => Ok(false),
+                }
+            }
+            fn seek(&mut self, position_ms: u64) -> Result<u64> {
+                Ok(position_ms)
+            }
+        }
+
+        let inner = Box::new(EmptyThenAudio {
+            props: AudioProps {
+                codec: Codec::Ape,
+                sample_rate: 8_000,
+                bit_depth: Some(16),
+                channels: 1,
+                bitrate_kbps: None,
+            },
+            step: 0,
+        });
+        let mut bounded = BoundedDecoder::new(inner, 0, Some(100)).unwrap();
+        let mut out = Vec::new();
+        while bounded.decode_next(&mut out).unwrap() {}
+        assert_eq!(out.len(), 800);
     }
 }
