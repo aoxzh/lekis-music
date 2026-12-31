@@ -60,3 +60,4 @@ Update all 23 files atomically in a single release commit (`chore(release): <ver
    and wait until it attaches both macOS artifacts.
 5. **Verify release assets**: confirm **14/14** assets (including `SHA256SUMS.txt`) are published via `gh release view v<ver>`.
 6. **Reply to resolved issues**: after assets are live, re-check `gh issue list --state open` and post concise replies linking to `v<ver>` on newly resolved issues. Keep issues open awaiting reporter confirmation.
+7. **Clean local Rust build cache**: once the release is all green and verified, automatically run `cargo clean --manifest-path core/Cargo.toml` to reclaim `core/target` disk space (keep global `CARGO_HOME` registry cache intact so `cargo update --workspace --offline` continues to work) and report the reclaimed space.
