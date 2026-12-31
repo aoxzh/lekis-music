@@ -8417,4 +8417,173 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get syncReportUpToDate => '最新です（新しい変更はありません）';
+
+  @override
+  String get queueStashSectionTitle => '保存済みキュー';
+
+  @override
+  String get queueStashSheetTitle => 'キューセッション';
+
+  @override
+  String get queueStashManage => '管理';
+
+  @override
+  String get queueStashSaveCurrent => '現在のキューを保存';
+
+  @override
+  String get queueStashSaveAction => '保存';
+
+  @override
+  String queueStashUpdateActive(String name) {
+    return '「$name」を更新';
+  }
+
+  @override
+  String get queueStashSaveAsNew => '新しいコピーとして保存';
+
+  @override
+  String get queueStashNewEmptyQueue => '新しい空のキュー';
+
+  @override
+  String get queueStashNewQueueConfirmBody =>
+      '現在のキューは未保存です。先に保存するか、そのままクリアして新しいキューを開始できます。';
+
+  @override
+  String get queueStashSaveAndStartNew => '保存して新規作成';
+
+  @override
+  String get queueStashDiscardAndStartNew => '保存せず開始';
+
+  @override
+  String queueStashUnsavedCount(int count) {
+    return '未保存のキュー · $count 件保存済み';
+  }
+
+  @override
+  String get queueStashUnsaved => '未保存のキュー';
+
+  @override
+  String get queueStashActiveBadge => '使用中';
+
+  @override
+  String get queueStashResume => '再開';
+
+  @override
+  String get queueStashLoadPaused => '一時停止で読み込む';
+
+  @override
+  String get queueStashOverwriteWithCurrent => '現在のキューで上書き';
+
+  @override
+  String get queueStashOverwriteConfirmTitle => 'セッションを上書きしますか？';
+
+  @override
+  String queueStashOverwriteConfirmBody(String name) {
+    return '「$name」を現在のキューと再生位置で置き換えますか？';
+  }
+
+  @override
+  String get queueStashRename => '名前を変更';
+
+  @override
+  String get queueStashRenameTitle => 'キューセッションの名前を変更';
+
+  @override
+  String get queueStashDeleteConfirmTitle => 'キューセッションを削除しますか？';
+
+  @override
+  String queueStashDeleteConfirmBody(String name) {
+    return '「$name」を削除しますか？ライブラリの曲や現在の再生には影響しません。';
+  }
+
+  @override
+  String get queueStashNameLabel => 'セッション名';
+
+  @override
+  String get queueStashNameEmpty => '名前を入力してください';
+
+  @override
+  String get queueStashEmptyTitle => '保存済みのキューセッションはありません';
+
+  @override
+  String get queueStashEmptyDetail =>
+      '現在のキューを保存すると、曲順・シャッフル/リピート状態・再生位置を記憶し、ワンタップで再開できます。';
+
+  @override
+  String queueStashSwitched(String name) {
+    return '「$name」に切り替えました';
+  }
+
+  @override
+  String queueStashLoadedPaused(String name) {
+    return '「$name」を一時停止で読み込みました';
+  }
+
+  @override
+  String queueStashDroppedMissing(int count) {
+    return '利用できない $count 曲をスキップ';
+  }
+
+  @override
+  String get queueStashSavePrevious => '前のキューを保存';
+
+  @override
+  String get queueStashPreviousDefaultName => '前のキュー';
+
+  @override
+  String get queueStashDefaultPrefix => 'キュー';
+
+  @override
+  String queueStashSaved(String name) {
+    return 'キューセッション「$name」を保存しました';
+  }
+
+  @override
+  String queueStashUpdated(String name) {
+    return 'キューセッション「$name」を更新しました';
+  }
+
+  @override
+  String queueStashSavedPrevious(String name) {
+    return '前のキューを「$name」として保存しました';
+  }
+
+  @override
+  String get queueStashStartedNew => '新しい空のキューを開始しました';
+
+  @override
+  String queueStashSavedAndStartedNew(String name) {
+    return '「$name」を保存して新しいキューを開始しました';
+  }
+
+  @override
+  String queueStashDeleted(String name) {
+    return 'キューセッション「$name」を削除しました';
+  }
+
+  @override
+  String queueStashRenamed(String name) {
+    return '「$name」に名前を変更しました';
+  }
+
+  @override
+  String queueStashActionFailed(String error) {
+    return 'キューセッション操作に失敗しました：$error';
+  }
+
+  @override
+  String get queueStashBarTooltip => 'キューセッションを切り替え・管理';
+
+  @override
+  String get queueStashQuickSaveTooltip => '現在のキューを保存';
+
+  @override
+  String get queueStashMoreActions => 'セッション操作';
+
+  @override
+  String get queueStashCurrentQueueEmpty => '現在のキューは空です';
+
+  @override
+  String get queueStashUnsupportedTracks =>
+      '一時ファイルや外部キャストの曲はキューセッションとして保存できません';
 }

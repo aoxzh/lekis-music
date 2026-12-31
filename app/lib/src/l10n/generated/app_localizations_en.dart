@@ -8773,4 +8773,173 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncReportUpToDate => 'Already up to date (no new changes)';
+
+  @override
+  String get queueStashSectionTitle => 'Saved Queues';
+
+  @override
+  String get queueStashSheetTitle => 'Queue Sessions';
+
+  @override
+  String get queueStashManage => 'Manage';
+
+  @override
+  String get queueStashSaveCurrent => 'Save Queue Session';
+
+  @override
+  String get queueStashSaveAction => 'Save';
+
+  @override
+  String queueStashUpdateActive(String name) {
+    return 'Update \"$name\"';
+  }
+
+  @override
+  String get queueStashSaveAsNew => 'Save as New Copy';
+
+  @override
+  String get queueStashNewEmptyQueue => 'New Empty Queue';
+
+  @override
+  String get queueStashNewQueueConfirmBody =>
+      'Your current queue is unsaved. Save it as a session first, or clear it to start fresh.';
+
+  @override
+  String get queueStashSaveAndStartNew => 'Save & Start New';
+
+  @override
+  String get queueStashDiscardAndStartNew => 'Start Empty';
+
+  @override
+  String queueStashUnsavedCount(int count) {
+    return 'Unsaved Queue · $count saved';
+  }
+
+  @override
+  String get queueStashUnsaved => 'Unsaved Queue';
+
+  @override
+  String get queueStashActiveBadge => 'Active';
+
+  @override
+  String get queueStashResume => 'Resume';
+
+  @override
+  String get queueStashLoadPaused => 'Load Paused';
+
+  @override
+  String get queueStashOverwriteWithCurrent => 'Overwrite with Current';
+
+  @override
+  String get queueStashOverwriteConfirmTitle => 'Overwrite Session?';
+
+  @override
+  String queueStashOverwriteConfirmBody(String name) {
+    return 'Replace \"$name\" with your current queue and playback position?';
+  }
+
+  @override
+  String get queueStashRename => 'Rename';
+
+  @override
+  String get queueStashRenameTitle => 'Rename Queue Session';
+
+  @override
+  String get queueStashDeleteConfirmTitle => 'Delete Queue Session?';
+
+  @override
+  String queueStashDeleteConfirmBody(String name) {
+    return 'Remove \"$name\"? Your library tracks and current playback will not be affected.';
+  }
+
+  @override
+  String get queueStashNameLabel => 'Session Name';
+
+  @override
+  String get queueStashNameEmpty => 'Please enter a name';
+
+  @override
+  String get queueStashEmptyTitle => 'No saved queue sessions yet';
+
+  @override
+  String get queueStashEmptyDetail =>
+      'Save your current queue to bookmark its tracks, order, and playback position for 1-click resume.';
+
+  @override
+  String queueStashSwitched(String name) {
+    return 'Switched to \"$name\"';
+  }
+
+  @override
+  String queueStashLoadedPaused(String name) {
+    return 'Loaded \"$name\" (paused)';
+  }
+
+  @override
+  String queueStashDroppedMissing(int count) {
+    return '$count unavailable tracks skipped';
+  }
+
+  @override
+  String get queueStashSavePrevious => 'Save previous';
+
+  @override
+  String get queueStashPreviousDefaultName => 'Previous Queue';
+
+  @override
+  String get queueStashDefaultPrefix => 'Queue';
+
+  @override
+  String queueStashSaved(String name) {
+    return 'Saved queue session \"$name\"';
+  }
+
+  @override
+  String queueStashUpdated(String name) {
+    return 'Updated queue session \"$name\"';
+  }
+
+  @override
+  String queueStashSavedPrevious(String name) {
+    return 'Saved previous queue as \"$name\"';
+  }
+
+  @override
+  String get queueStashStartedNew => 'Started a new empty queue';
+
+  @override
+  String queueStashSavedAndStartedNew(String name) {
+    return 'Saved \"$name\" and started a new queue';
+  }
+
+  @override
+  String queueStashDeleted(String name) {
+    return 'Deleted queue session \"$name\"';
+  }
+
+  @override
+  String queueStashRenamed(String name) {
+    return 'Renamed to \"$name\"';
+  }
+
+  @override
+  String queueStashActionFailed(String error) {
+    return 'Queue session action failed: $error';
+  }
+
+  @override
+  String get queueStashBarTooltip => 'Switch or manage queue sessions';
+
+  @override
+  String get queueStashQuickSaveTooltip => 'Save current queue session';
+
+  @override
+  String get queueStashMoreActions => 'Session actions';
+
+  @override
+  String get queueStashCurrentQueueEmpty => 'Current queue is empty';
+
+  @override
+  String get queueStashUnsupportedTracks =>
+      'Temporary or external tracks cannot be saved as a queue session';
 }

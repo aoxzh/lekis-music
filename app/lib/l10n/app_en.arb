@@ -5897,5 +5897,259 @@
   "syncReportUpToDate": "Already up to date (no new changes)",
   "@syncReportUpToDate": {
     "description": "Sync summary when sync succeeded with zero new changes."
+  },
+  "queueStashSectionTitle": "Saved Queues",
+  "@queueStashSectionTitle": {
+    "description": "Home shelf title for saved queue sessions."
+  },
+  "queueStashSheetTitle": "Queue Sessions",
+  "@queueStashSheetTitle": {
+    "description": "Title of the queue session switcher and manager sheet."
+  },
+  "queueStashManage": "Manage",
+  "@queueStashManage": {
+    "description": "Button label on the Home saved queues shelf to open the manager sheet."
+  },
+  "queueStashSaveCurrent": "Save Queue Session",
+  "@queueStashSaveCurrent": {
+    "description": "Action label to save the current playback queue as a named session."
+  },
+  "queueStashSaveAction": "Save",
+  "@queueStashSaveAction": {
+    "description": "Confirm button label when saving a queue session."
+  },
+  "queueStashUpdateActive": "Update \"{name}\"",
+  "@queueStashUpdateActive": {
+    "description": "Primary action label to update the currently active queue session.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashSaveAsNew": "Save as New Copy",
+  "@queueStashSaveAsNew": {
+    "description": "Action label to save the current queue as a new named session copy."
+  },
+  "queueStashNewEmptyQueue": "New Empty Queue",
+  "@queueStashNewEmptyQueue": {
+    "description": "Action label to start a fresh empty playback queue."
+  },
+  "queueStashNewQueueConfirmBody": "Your current queue is unsaved. Save it as a session first, or clear it to start fresh.",
+  "@queueStashNewQueueConfirmBody": {
+    "description": "Confirmation message shown when starting a new empty queue while the current queue is unsaved."
+  },
+  "queueStashSaveAndStartNew": "Save & Start New",
+  "@queueStashSaveAndStartNew": {
+    "description": "Button label to save the current unsaved queue before starting a new empty queue."
+  },
+  "queueStashDiscardAndStartNew": "Start Empty",
+  "@queueStashDiscardAndStartNew": {
+    "description": "Button label to discard the current unsaved queue and start an empty queue."
+  },
+  "queueStashUnsavedCount": "Unsaved Queue · {count} saved",
+  "@queueStashUnsavedCount": {
+    "description": "Queue bar label when the current queue is unsaved and one or more saved sessions exist.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueStashUnsaved": "Unsaved Queue",
+  "@queueStashUnsaved": {
+    "description": "Short label indicating the current playback queue is not bound to a saved session."
+  },
+  "queueStashActiveBadge": "Active",
+  "@queueStashActiveBadge": {
+    "description": "Badge shown on the saved queue session currently bound to playback."
+  },
+  "queueStashResume": "Resume",
+  "@queueStashResume": {
+    "description": "Action to switch to a saved queue session and start playing."
+  },
+  "queueStashLoadPaused": "Load Paused",
+  "@queueStashLoadPaused": {
+    "description": "Action to load a saved queue session without starting playback."
+  },
+  "queueStashOverwriteWithCurrent": "Overwrite with Current",
+  "@queueStashOverwriteWithCurrent": {
+    "description": "Menu action to overwrite a saved queue session with the current playback queue."
+  },
+  "queueStashOverwriteConfirmTitle": "Overwrite Session?",
+  "@queueStashOverwriteConfirmTitle": {
+    "description": "Dialog title confirming overwriting an existing queue session."
+  },
+  "queueStashOverwriteConfirmBody": "Replace \"{name}\" with your current queue and playback position?",
+  "@queueStashOverwriteConfirmBody": {
+    "description": "Dialog body confirming overwriting an existing queue session.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashRename": "Rename",
+  "@queueStashRename": {
+    "description": "Action label to rename a saved queue session."
+  },
+  "queueStashRenameTitle": "Rename Queue Session",
+  "@queueStashRenameTitle": {
+    "description": "Dialog title for renaming a saved queue session."
+  },
+  "queueStashDeleteConfirmTitle": "Delete Queue Session?",
+  "@queueStashDeleteConfirmTitle": {
+    "description": "Dialog title confirming deletion of a saved queue session."
+  },
+  "queueStashDeleteConfirmBody": "Remove \"{name}\"? Your library tracks and current playback will not be affected.",
+  "@queueStashDeleteConfirmBody": {
+    "description": "Dialog body confirming deletion of a saved queue session.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashNameLabel": "Session Name",
+  "@queueStashNameLabel": {
+    "description": "Text field label for a queue session name."
+  },
+  "queueStashNameEmpty": "Please enter a name",
+  "@queueStashNameEmpty": {
+    "description": "Validation error when a queue session name is blank."
+  },
+  "queueStashEmptyTitle": "No saved queue sessions yet",
+  "@queueStashEmptyTitle": {
+    "description": "Empty state title inside the queue sessions sheet."
+  },
+  "queueStashEmptyDetail": "Save your current queue to bookmark its tracks, order, and playback position for 1-click resume.",
+  "@queueStashEmptyDetail": {
+    "description": "Empty state explanation inside the queue sessions sheet."
+  },
+  "queueStashSwitched": "Switched to \"{name}\"",
+  "@queueStashSwitched": {
+    "description": "SnackBar message after switching to and resuming a saved queue session.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashLoadedPaused": "Loaded \"{name}\" (paused)",
+  "@queueStashLoadedPaused": {
+    "description": "SnackBar message after loading a saved queue session in paused state.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashDroppedMissing": "{count} unavailable tracks skipped",
+  "@queueStashDroppedMissing": {
+    "description": "Suffix appended to switch SnackBar when some tracks in the saved session are no longer in the library.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueStashSavePrevious": "Save previous",
+  "@queueStashSavePrevious": {
+    "description": "SnackBar action label to stash the unsaved queue replaced by a session switch."
+  },
+  "queueStashPreviousDefaultName": "Previous Queue",
+  "@queueStashPreviousDefaultName": {
+    "description": "Default name prefix when saving the previous replaced queue from the SnackBar."
+  },
+  "queueStashDefaultPrefix": "Queue",
+  "@queueStashDefaultPrefix": {
+    "description": "Fallback name prefix when suggesting a timestamp-based queue session name."
+  },
+  "queueStashSaved": "Saved queue session \"{name}\"",
+  "@queueStashSaved": {
+    "description": "SnackBar confirmation after creating a new queue session.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashUpdated": "Updated queue session \"{name}\"",
+  "@queueStashUpdated": {
+    "description": "SnackBar confirmation after updating or overwriting a queue session.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashSavedPrevious": "Saved previous queue as \"{name}\"",
+  "@queueStashSavedPrevious": {
+    "description": "SnackBar confirmation after saving the previously replaced unsaved queue.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashStartedNew": "Started a new empty queue",
+  "@queueStashStartedNew": {
+    "description": "SnackBar confirmation after starting a new empty queue."
+  },
+  "queueStashSavedAndStartedNew": "Saved \"{name}\" and started a new queue",
+  "@queueStashSavedAndStartedNew": {
+    "description": "SnackBar confirmation after saving the current queue and starting a new empty queue.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashDeleted": "Deleted queue session \"{name}\"",
+  "@queueStashDeleted": {
+    "description": "SnackBar confirmation after deleting a queue session.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashRenamed": "Renamed to \"{name}\"",
+  "@queueStashRenamed": {
+    "description": "SnackBar confirmation after renaming a queue session.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashActionFailed": "Queue session action failed: {error}",
+  "@queueStashActionFailed": {
+    "description": "SnackBar error message when a queue session operation fails.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "queueStashBarTooltip": "Switch or manage queue sessions",
+  "@queueStashBarTooltip": {
+    "description": "Tooltip on the queue session switcher bar inside the queue panel."
+  },
+  "queueStashQuickSaveTooltip": "Save current queue session",
+  "@queueStashQuickSaveTooltip": {
+    "description": "Tooltip on the quick bookmark button inside the queue session bar."
+  },
+  "queueStashMoreActions": "Session actions",
+  "@queueStashMoreActions": {
+    "description": "Tooltip for the overflow menu button on a queue session item."
+  },
+  "queueStashCurrentQueueEmpty": "Current queue is empty",
+  "@queueStashCurrentQueueEmpty": {
+    "description": "Message shown when attempting to save an empty playback queue."
+  },
+  "queueStashUnsupportedTracks": "Temporary or external tracks cannot be saved as a queue session",
+  "@queueStashUnsupportedTracks": {
+    "description": "Message shown when the queue contains only ephemeral/non-persistable items."
   }
 }

@@ -18,6 +18,7 @@ import 'package:lekis/src/features/player/queue_history_list.dart';
 import 'package:lekis/src/features/player/queue_move_next.dart';
 import 'package:lekis/src/features/player/queue_panel.dart';
 import 'package:lekis/src/features/player/queue_removals.dart';
+import 'package:lekis/src/features/player/queue_stash_sheet.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart'
     show ListDensity, listDensityProvider;
@@ -486,12 +487,16 @@ class _QueueViewState extends State<QueueView> {
                         ),
                         if (_tab == QueueTab.upNext) ...[
                           const SizedBox(width: LekisSpacing.sm),
-                          Text(
-                            l10n.arb.playerTracks3(queue.length),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: context.lekisColors.onSurfaceVariant,
-                                ),
+                          Flexible(
+                            child: Text(
+                              l10n.arb.playerTracks3(queue.length),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: context.lekisColors.onSurfaceVariant,
+                                  ),
+                            ),
                           ),
                         ],
                       ],
@@ -518,6 +523,14 @@ class _QueueViewState extends State<QueueView> {
                 ],
               );
             },
+          ),
+        ),
+        QueueStashBar(
+          padding: EdgeInsets.fromLTRB(
+            horizontalInset,
+            0,
+            horizontalInset,
+            LekisSpacing.xs,
           ),
         ),
         QueueTabSwitcher(

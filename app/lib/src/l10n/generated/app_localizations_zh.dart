@@ -8323,6 +8323,172 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncReportUpToDate => '已是最新（无新变更）';
+
+  @override
+  String get queueStashSectionTitle => '暂存队列';
+
+  @override
+  String get queueStashSheetTitle => '队列暂存';
+
+  @override
+  String get queueStashManage => '管理';
+
+  @override
+  String get queueStashSaveCurrent => '暂存当前队列';
+
+  @override
+  String get queueStashSaveAction => '保存';
+
+  @override
+  String queueStashUpdateActive(String name) {
+    return '更新「$name」';
+  }
+
+  @override
+  String get queueStashSaveAsNew => '另存为新暂存';
+
+  @override
+  String get queueStashNewEmptyQueue => '新建空白队列';
+
+  @override
+  String get queueStashNewQueueConfirmBody => '当前队列尚未保存。你可以先将其暂存，或直接清空开始新队列。';
+
+  @override
+  String get queueStashSaveAndStartNew => '保存并新建';
+
+  @override
+  String get queueStashDiscardAndStartNew => '直接新建';
+
+  @override
+  String queueStashUnsavedCount(int count) {
+    return '未保存队列 · $count 个暂存';
+  }
+
+  @override
+  String get queueStashUnsaved => '未保存队列';
+
+  @override
+  String get queueStashActiveBadge => '当前';
+
+  @override
+  String get queueStashResume => '继续播放';
+
+  @override
+  String get queueStashLoadPaused => '暂停载入';
+
+  @override
+  String get queueStashOverwriteWithCurrent => '用当前队列覆盖';
+
+  @override
+  String get queueStashOverwriteConfirmTitle => '覆盖此暂存？';
+
+  @override
+  String queueStashOverwriteConfirmBody(String name) {
+    return '用当前播放队列与播放进度替换「$name」？';
+  }
+
+  @override
+  String get queueStashRename => '重命名';
+
+  @override
+  String get queueStashRenameTitle => '重命名队列暂存';
+
+  @override
+  String get queueStashDeleteConfirmTitle => '删除队列暂存？';
+
+  @override
+  String queueStashDeleteConfirmBody(String name) {
+    return '删除「$name」？曲库文件与当前播放不会受到影响。';
+  }
+
+  @override
+  String get queueStashNameLabel => '暂存名称';
+
+  @override
+  String get queueStashNameEmpty => '请输入名称';
+
+  @override
+  String get queueStashEmptyTitle => '暂无暂存队列';
+
+  @override
+  String get queueStashEmptyDetail => '保存当前播放队列，记住曲目顺序、随机/循环状态与播放进度，随时一键接续收听。';
+
+  @override
+  String queueStashSwitched(String name) {
+    return '已切换至「$name」';
+  }
+
+  @override
+  String queueStashLoadedPaused(String name) {
+    return '已载入「$name」（暂停）';
+  }
+
+  @override
+  String queueStashDroppedMissing(int count) {
+    return '已跳过 $count 首失效曲目';
+  }
+
+  @override
+  String get queueStashSavePrevious => '保存原队列';
+
+  @override
+  String get queueStashPreviousDefaultName => '上一个队列';
+
+  @override
+  String get queueStashDefaultPrefix => '队列';
+
+  @override
+  String queueStashSaved(String name) {
+    return '已保存队列暂存「$name」';
+  }
+
+  @override
+  String queueStashUpdated(String name) {
+    return '已更新队列暂存「$name」';
+  }
+
+  @override
+  String queueStashSavedPrevious(String name) {
+    return '已将原队列保存为「$name」';
+  }
+
+  @override
+  String get queueStashStartedNew => '已开启空白队列';
+
+  @override
+  String queueStashSavedAndStartedNew(String name) {
+    return '已暂存「$name」并开启新队列';
+  }
+
+  @override
+  String queueStashDeleted(String name) {
+    return '已删除队列暂存「$name」';
+  }
+
+  @override
+  String queueStashRenamed(String name) {
+    return '已重命名为「$name」';
+  }
+
+  @override
+  String queueStashActionFailed(String error) {
+    return '队列暂存操作失败：$error';
+  }
+
+  @override
+  String get queueStashBarTooltip => '切换或管理队列暂存';
+
+  @override
+  String get queueStashQuickSaveTooltip => '暂存当前队列';
+
+  @override
+  String get queueStashMoreActions => '暂存操作';
+
+  @override
+  String get queueStashCurrentQueueEmpty => '当前队列为空';
+
+  @override
+  String get queueStashUnsupportedTracks => '临时文件或外部投屏曲目无法保存为队列暂存';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -16648,4 +16814,170 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get syncReportUpToDate => '已是最新（無新變更）';
+
+  @override
+  String get queueStashSectionTitle => '暫存佇列';
+
+  @override
+  String get queueStashSheetTitle => '佇列暫存';
+
+  @override
+  String get queueStashManage => '管理';
+
+  @override
+  String get queueStashSaveCurrent => '暫存目前佇列';
+
+  @override
+  String get queueStashSaveAction => '儲存';
+
+  @override
+  String queueStashUpdateActive(String name) {
+    return '更新「$name」';
+  }
+
+  @override
+  String get queueStashSaveAsNew => '另存為新暫存';
+
+  @override
+  String get queueStashNewEmptyQueue => '新建空白佇列';
+
+  @override
+  String get queueStashNewQueueConfirmBody => '目前佇列尚未儲存。你可以先將其暫存，或直接清空開始新佇列。';
+
+  @override
+  String get queueStashSaveAndStartNew => '儲存並新建';
+
+  @override
+  String get queueStashDiscardAndStartNew => '直接新建';
+
+  @override
+  String queueStashUnsavedCount(int count) {
+    return '未儲存佇列 · $count 個暫存';
+  }
+
+  @override
+  String get queueStashUnsaved => '未儲存佇列';
+
+  @override
+  String get queueStashActiveBadge => '目前';
+
+  @override
+  String get queueStashResume => '繼續播放';
+
+  @override
+  String get queueStashLoadPaused => '暫停載入';
+
+  @override
+  String get queueStashOverwriteWithCurrent => '用目前佇列覆蓋';
+
+  @override
+  String get queueStashOverwriteConfirmTitle => '覆蓋此暫存？';
+
+  @override
+  String queueStashOverwriteConfirmBody(String name) {
+    return '用目前播放佇列與播放進度取代「$name」？';
+  }
+
+  @override
+  String get queueStashRename => '重新命名';
+
+  @override
+  String get queueStashRenameTitle => '重新命名佇列暫存';
+
+  @override
+  String get queueStashDeleteConfirmTitle => '刪除佇列暫存？';
+
+  @override
+  String queueStashDeleteConfirmBody(String name) {
+    return '刪除「$name」？曲庫檔案與目前播放不會受到影響。';
+  }
+
+  @override
+  String get queueStashNameLabel => '暫存名稱';
+
+  @override
+  String get queueStashNameEmpty => '請輸入名稱';
+
+  @override
+  String get queueStashEmptyTitle => '尚無暫存佇列';
+
+  @override
+  String get queueStashEmptyDetail => '儲存目前播放佇列，記住曲目順序、隨機/循環狀態與播放進度，隨時一鍵接續收聽。';
+
+  @override
+  String queueStashSwitched(String name) {
+    return '已切換至「$name」';
+  }
+
+  @override
+  String queueStashLoadedPaused(String name) {
+    return '已載入「$name」（暫停）';
+  }
+
+  @override
+  String queueStashDroppedMissing(int count) {
+    return '已略過 $count 首失效曲目';
+  }
+
+  @override
+  String get queueStashSavePrevious => '儲存原佇列';
+
+  @override
+  String get queueStashPreviousDefaultName => '上一個佇列';
+
+  @override
+  String get queueStashDefaultPrefix => '佇列';
+
+  @override
+  String queueStashSaved(String name) {
+    return '已儲存佇列暫存「$name」';
+  }
+
+  @override
+  String queueStashUpdated(String name) {
+    return '已更新佇列暫存「$name」';
+  }
+
+  @override
+  String queueStashSavedPrevious(String name) {
+    return '已將原佇列儲存為「$name」';
+  }
+
+  @override
+  String get queueStashStartedNew => '已開啟空白佇列';
+
+  @override
+  String queueStashSavedAndStartedNew(String name) {
+    return '已暫存「$name」並開啟新佇列';
+  }
+
+  @override
+  String queueStashDeleted(String name) {
+    return '已刪除佇列暫存「$name」';
+  }
+
+  @override
+  String queueStashRenamed(String name) {
+    return '已重新命名為「$name」';
+  }
+
+  @override
+  String queueStashActionFailed(String error) {
+    return '佇列暫存操作失敗：$error';
+  }
+
+  @override
+  String get queueStashBarTooltip => '切換或管理佇列暫存';
+
+  @override
+  String get queueStashQuickSaveTooltip => '暫存目前佇列';
+
+  @override
+  String get queueStashMoreActions => '暫存操作';
+
+  @override
+  String get queueStashCurrentQueueEmpty => '目前佇列為空';
+
+  @override
+  String get queueStashUnsupportedTracks => '暫存檔案或外部投放曲目無法儲存為佇列暫存';
 }

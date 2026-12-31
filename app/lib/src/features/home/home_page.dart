@@ -6,6 +6,7 @@ import 'package:lekis/src/features/downloads/downloads_providers.dart';
 import 'package:lekis/src/features/home/compact_track_shelf.dart';
 import 'package:lekis/src/features/home/home_providers.dart';
 import 'package:lekis/src/features/home/playback_history_page.dart';
+import 'package:lekis/src/features/home/queue_stash_shelf.dart';
 import 'package:lekis/src/features/library/album_detail_page.dart';
 import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/library/widgets/album_card.dart';
@@ -16,6 +17,7 @@ import 'package:lekis/src/features/library/widgets/shelf.dart';
 import 'package:lekis/src/features/library/widgets/track_tile.dart'
     show formatDuration;
 import 'package:lekis/src/features/player/player_providers.dart';
+import 'package:lekis/src/features/player/queue_stash_providers.dart';
 import 'package:lekis/src/features/player/widgets/current_track.dart';
 import 'package:lekis/src/features/player/widgets/player_controls.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
@@ -126,6 +128,7 @@ class HomePage extends ConsumerWidget {
                   ref.invalidate(lovedCountProvider);
                   ref.invalidate(homeQuickGenresProvider);
                   ref.invalidate(downloadsProvider);
+                  ref.read(queueStashesRevisionProvider.notifier).bump();
                   try {
                     await ref.read(recentlyAddedAlbumsProvider.future);
                   } catch (e) {
@@ -183,6 +186,7 @@ class HomePage extends ConsumerWidget {
                         ),
                         sliver: const SliverToBoxAdapter(child: _ResumeHero()),
                       ),
+                    const SliverToBoxAdapter(child: QueueStashShelf()),
                     SliverToBoxAdapter(
                       child: LekisLoadingSwitcher(
                         loading: shelvesLoading,

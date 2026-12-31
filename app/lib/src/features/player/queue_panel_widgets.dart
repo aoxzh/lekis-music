@@ -207,6 +207,7 @@ enum _QueueHeaderAction {
   find,
   copy,
   saveAsPlaylist,
+  saveQueueSession,
   shuffleUpcoming,
   clearUpcoming,
   dedupe,
@@ -272,6 +273,7 @@ class _QueueHeader extends StatelessWidget {
     required this.length,
     this.onCopy,
     this.onSaveAsPlaylist,
+    this.onSaveQueueSession,
     this.onClear,
     this.onClearUpcoming,
     this.onShuffleUpcoming,
@@ -286,6 +288,7 @@ class _QueueHeader extends StatelessWidget {
   final int length;
   final VoidCallback? onCopy;
   final VoidCallback? onSaveAsPlaylist;
+  final VoidCallback? onSaveQueueSession;
   final VoidCallback? onClear;
   final VoidCallback? onClearUpcoming;
   final VoidCallback? onShuffleUpcoming;
@@ -346,6 +349,7 @@ class _QueueHeader extends StatelessWidget {
                 onFind != null ||
                 onCopy != null ||
                 onSaveAsPlaylist != null ||
+                onSaveQueueSession != null ||
                 onShuffleUpcoming != null ||
                 onClearUpcoming != null ||
                 onDedupe != null ||
@@ -366,6 +370,8 @@ class _QueueHeader extends StatelessWidget {
                       onCopy?.call();
                     case _QueueHeaderAction.saveAsPlaylist:
                       onSaveAsPlaylist?.call();
+                    case _QueueHeaderAction.saveQueueSession:
+                      onSaveQueueSession?.call();
                     case _QueueHeaderAction.shuffleUpcoming:
                       onShuffleUpcoming?.call();
                     case _QueueHeaderAction.clearUpcoming:
@@ -401,6 +407,12 @@ class _QueueHeader extends StatelessWidget {
                       _QueueHeaderAction.saveAsPlaylist,
                       Icons.playlist_add_rounded,
                       context.l10n.arb.playlistSaveAsPlaylist,
+                    ),
+                  if (onSaveQueueSession != null)
+                    LekisMenuAction(
+                      _QueueHeaderAction.saveQueueSession,
+                      Icons.bookmark_add_outlined,
+                      context.l10n.arb.queueStashSaveCurrent,
                     ),
                   if (onShuffleUpcoming != null)
                     LekisMenuAction(

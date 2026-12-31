@@ -620,6 +620,11 @@ extension _QueuePanelActions on _QueuePanelState {
     }
   }
 
+  Future<void> _saveQueueSession(BuildContext context) async {
+    if (ref.read(playbackProvider).queueLength == 0) return;
+    await showSaveQueueStashDialog(context, ref);
+  }
+
   Future<void> _saveQueueAsPlaylist(BuildContext context) async {
     final length = ref.read(playbackProvider).queueLength;
     if (length == 0) return;

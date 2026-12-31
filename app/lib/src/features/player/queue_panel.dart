@@ -23,6 +23,7 @@ import 'package:lekis/src/features/player/queue_filter.dart';
 import 'package:lekis/src/features/player/queue_history_list.dart';
 import 'package:lekis/src/features/player/queue_move_next.dart';
 import 'package:lekis/src/features/player/queue_removals.dart';
+import 'package:lekis/src/features/player/queue_stash_sheet.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
 import 'package:lekis/src/features/playlists/playlist_actions.dart';
 import 'package:lekis/src/features/playlists/playlist_providers.dart';
@@ -264,6 +265,9 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                 onSaveAsPlaylist: _tab == QueueTab.upNext && queueLength > 0
                     ? () => _saveQueueAsPlaylist(context)
                     : null,
+                onSaveQueueSession: _tab == QueueTab.upNext && queueLength > 0
+                    ? () => _saveQueueSession(context)
+                    : null,
                 onClear: _tab == QueueTab.upNext && queueLength > 0
                     ? () => _confirmClear(context)
                     : null,
@@ -293,6 +297,7 @@ class _QueuePanelState extends ConsumerState<QueuePanel>
                     : null,
                 onClose: widget.onClose,
               ),
+              const QueueStashBar(),
               QueueTabSwitcher(
                 selected: _tab,
                 onSelected: (next) => setState(() => _tab = next),

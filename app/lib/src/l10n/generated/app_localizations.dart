@@ -14988,6 +14988,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Already up to date (no new changes)'**
   String get syncReportUpToDate;
+
+  /// Home shelf title for saved queue sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Queues'**
+  String get queueStashSectionTitle;
+
+  /// Title of the queue session switcher and manager sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue Sessions'**
+  String get queueStashSheetTitle;
+
+  /// Button label on the Home saved queues shelf to open the manager sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage'**
+  String get queueStashManage;
+
+  /// Action label to save the current playback queue as a named session.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Queue Session'**
+  String get queueStashSaveCurrent;
+
+  /// Confirm button label when saving a queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get queueStashSaveAction;
+
+  /// Primary action label to update the currently active queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Update \"{name}\"'**
+  String queueStashUpdateActive(String name);
+
+  /// Action label to save the current queue as a new named session copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as New Copy'**
+  String get queueStashSaveAsNew;
+
+  /// Action label to start a fresh empty playback queue.
+  ///
+  /// In en, this message translates to:
+  /// **'New Empty Queue'**
+  String get queueStashNewEmptyQueue;
+
+  /// Confirmation message shown when starting a new empty queue while the current queue is unsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current queue is unsaved. Save it as a session first, or clear it to start fresh.'**
+  String get queueStashNewQueueConfirmBody;
+
+  /// Button label to save the current unsaved queue before starting a new empty queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Save & Start New'**
+  String get queueStashSaveAndStartNew;
+
+  /// Button label to discard the current unsaved queue and start an empty queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Empty'**
+  String get queueStashDiscardAndStartNew;
+
+  /// Queue bar label when the current queue is unsaved and one or more saved sessions exist.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved Queue · {count} saved'**
+  String queueStashUnsavedCount(int count);
+
+  /// Short label indicating the current playback queue is not bound to a saved session.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved Queue'**
+  String get queueStashUnsaved;
+
+  /// Badge shown on the saved queue session currently bound to playback.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get queueStashActiveBadge;
+
+  /// Action to switch to a saved queue session and start playing.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get queueStashResume;
+
+  /// Action to load a saved queue session without starting playback.
+  ///
+  /// In en, this message translates to:
+  /// **'Load Paused'**
+  String get queueStashLoadPaused;
+
+  /// Menu action to overwrite a saved queue session with the current playback queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite with Current'**
+  String get queueStashOverwriteWithCurrent;
+
+  /// Dialog title confirming overwriting an existing queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite Session?'**
+  String get queueStashOverwriteConfirmTitle;
+
+  /// Dialog body confirming overwriting an existing queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace \"{name}\" with your current queue and playback position?'**
+  String queueStashOverwriteConfirmBody(String name);
+
+  /// Action label to rename a saved queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get queueStashRename;
+
+  /// Dialog title for renaming a saved queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename Queue Session'**
+  String get queueStashRenameTitle;
+
+  /// Dialog title confirming deletion of a saved queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Queue Session?'**
+  String get queueStashDeleteConfirmTitle;
+
+  /// Dialog body confirming deletion of a saved queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove \"{name}\"? Your library tracks and current playback will not be affected.'**
+  String queueStashDeleteConfirmBody(String name);
+
+  /// Text field label for a queue session name.
+  ///
+  /// In en, this message translates to:
+  /// **'Session Name'**
+  String get queueStashNameLabel;
+
+  /// Validation error when a queue session name is blank.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a name'**
+  String get queueStashNameEmpty;
+
+  /// Empty state title inside the queue sessions sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved queue sessions yet'**
+  String get queueStashEmptyTitle;
+
+  /// Empty state explanation inside the queue sessions sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Save your current queue to bookmark its tracks, order, and playback position for 1-click resume.'**
+  String get queueStashEmptyDetail;
+
+  /// SnackBar message after switching to and resuming a saved queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched to \"{name}\"'**
+  String queueStashSwitched(String name);
+
+  /// SnackBar message after loading a saved queue session in paused state.
+  ///
+  /// In en, this message translates to:
+  /// **'Loaded \"{name}\" (paused)'**
+  String queueStashLoadedPaused(String name);
+
+  /// Suffix appended to switch SnackBar when some tracks in the saved session are no longer in the library.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unavailable tracks skipped'**
+  String queueStashDroppedMissing(int count);
+
+  /// SnackBar action label to stash the unsaved queue replaced by a session switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Save previous'**
+  String get queueStashSavePrevious;
+
+  /// Default name prefix when saving the previous replaced queue from the SnackBar.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous Queue'**
+  String get queueStashPreviousDefaultName;
+
+  /// Fallback name prefix when suggesting a timestamp-based queue session name.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get queueStashDefaultPrefix;
+
+  /// SnackBar confirmation after creating a new queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved queue session \"{name}\"'**
+  String queueStashSaved(String name);
+
+  /// SnackBar confirmation after updating or overwriting a queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated queue session \"{name}\"'**
+  String queueStashUpdated(String name);
+
+  /// SnackBar confirmation after saving the previously replaced unsaved queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved previous queue as \"{name}\"'**
+  String queueStashSavedPrevious(String name);
+
+  /// SnackBar confirmation after starting a new empty queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Started a new empty queue'**
+  String get queueStashStartedNew;
+
+  /// SnackBar confirmation after saving the current queue and starting a new empty queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved \"{name}\" and started a new queue'**
+  String queueStashSavedAndStartedNew(String name);
+
+  /// SnackBar confirmation after deleting a queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted queue session \"{name}\"'**
+  String queueStashDeleted(String name);
+
+  /// SnackBar confirmation after renaming a queue session.
+  ///
+  /// In en, this message translates to:
+  /// **'Renamed to \"{name}\"'**
+  String queueStashRenamed(String name);
+
+  /// SnackBar error message when a queue session operation fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue session action failed: {error}'**
+  String queueStashActionFailed(String error);
+
+  /// Tooltip on the queue session switcher bar inside the queue panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch or manage queue sessions'**
+  String get queueStashBarTooltip;
+
+  /// Tooltip on the quick bookmark button inside the queue session bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Save current queue session'**
+  String get queueStashQuickSaveTooltip;
+
+  /// Tooltip for the overflow menu button on a queue session item.
+  ///
+  /// In en, this message translates to:
+  /// **'Session actions'**
+  String get queueStashMoreActions;
+
+  /// Message shown when attempting to save an empty playback queue.
+  ///
+  /// In en, this message translates to:
+  /// **'Current queue is empty'**
+  String get queueStashCurrentQueueEmpty;
+
+  /// Message shown when the queue contains only ephemeral/non-persistable items.
+  ///
+  /// In en, this message translates to:
+  /// **'Temporary or external tracks cannot be saved as a queue session'**
+  String get queueStashUnsupportedTracks;
 }
 
 class _AppLocalizationsDelegate
