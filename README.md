@@ -242,7 +242,7 @@ Lekis implements Android's standard `MediaSession` + `MediaStyle` protocol, whic
 
 Lekis Music is shaped by everyone who tells us what broke, suggests what is missing, or contributes code. Thank you to our community contributors:
 
-[Andrew Gaydenko](https://github.com/gaydenko) · [hal-pixel](https://github.com/hal-pixel) · [daguodong2024](https://github.com/daguodong2024) · [rbphadke](https://github.com/rbphadke) · [mrlvj](https://github.com/mrlvj) · [kelebaba1024-lang](https://github.com/kelebaba1024-lang) · [choosejin](https://github.com/wjingshan) · [diaomin07](https://github.com/diaomin07) · [Sunray](https://github.com/sunraysun)
+[Andrew Gaydenko](https://github.com/gaydenko) · [hal-pixel](https://github.com/hal-pixel) · [daguodong2024](https://github.com/daguodong2024) · [rbphadke](https://github.com/rbphadke) · [mrlvj](https://github.com/mrlvj) · [kelebaba1024-lang](https://github.com/kelebaba1024-lang) · [choosejin](https://github.com/wjingshan) · [diaomin07](https://github.com/diaomin07) · [Sunray](https://github.com/sunraysun) · [leh-bee](https://github.com/leh-bee) · [DongQing](https://github.com/SysDQ)
 
 **How to become a contributor:**
 - **Open an [Issue](https://github.com/aoxzh/lekis-music/issues/new/choose)** — report a bug or suggest a feature; once accepted and shipped as a code change, you will be listed here.

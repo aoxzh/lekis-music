@@ -239,7 +239,7 @@ cd app && flutter build macos --release
 
 月兔音乐是由每一位反馈问题、提出建议或贡献代码的社区伙伴共同打磨出来的。感谢以下贡献者：
 
-[Andrew Gaydenko](https://github.com/gaydenko) · [hal-pixel](https://github.com/hal-pixel) · [daguodong2024](https://github.com/daguodong2024) · [rbphadke](https://github.com/rbphadke) · [mrlvj](https://github.com/mrlvj) · [kelebaba1024-lang](https://github.com/kelebaba1024-lang) · [choosejin](https://github.com/wjingshan) · [diaomin07](https://github.com/diaomin07) · [Sunray](https://github.com/sunraysun)
+[Andrew Gaydenko](https://github.com/gaydenko) · [hal-pixel](https://github.com/hal-pixel) · [daguodong2024](https://github.com/daguodong2024) · [rbphadke](https://github.com/rbphadke) · [mrlvj](https://github.com/mrlvj) · [kelebaba1024-lang](https://github.com/kelebaba1024-lang) · [choosejin](https://github.com/wjingshan) · [diaomin07](https://github.com/diaomin07) · [Sunray](https://github.com/sunraysun) · [leh-bee](https://github.com/leh-bee) · [DongQing](https://github.com/SysDQ)
 
 **如何成为贡献者：**
 - **提交 [Issue](https://github.com/aoxzh/lekis-music/issues/new/choose)** — 反馈 Bug 或提出功能建议，只要被采纳并落地为代码改动，就会加入上面的贡献者名单。
