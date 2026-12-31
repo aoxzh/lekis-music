@@ -70,32 +70,72 @@ pub fn init_app() {
             lekis_core::logs::init();
             let prev = std::panic::take_hook();
             std::panic::set_hook(Box::new(move |info| {
-                let location = info
-                    .location()
-                    .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
-                    .unwrap_or_else(|| "<unknown>".to_string());
-                let thread = std::thread::current();
-                let thread_name = thread.name().unwrap_or("<unnamed>");
-                let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
-                    (*s).to_string()
-                } else if let Some(s) = info.payload().downcast_ref::<String>() {
-                    s.clone()
-                } else {
-                    "<non-string panic payload>".to_string()
-                };
-                let backtrace = std::backtrace::Backtrace::capture();
-                tracing::error!(
-                    target: "lekis_bridge::panic",
-                    thread = thread_name,
-                    location = %location,
-                    backtrace = %backtrace,
-                    "RUST PANIC: {payload}"
-                );
-                eprintln!("RUST PANIC on thread '{thread_name}' at {location}: {payload}");
-                prev(info);
+                handle_desktop_panic(info, &*prev);
             }));
         });
     }
+}
+
+#[cfg(not(target_os = "android"))]
+std::thread_local! {
+    static IN_PANIC_HOOK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(not(target_os = "android"))]
+struct PanicHookGuard;
+
+#[cfg(not(target_os = "android"))]
+impl Drop for PanicHookGuard {
+    fn drop(&mut self) {
+        IN_PANIC_HOOK.with(|in_hook| in_hook.set(false));
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+fn with_panic_hook_guard<F: FnOnce()>(f: F) -> bool {
+    if IN_PANIC_HOOK.with(|in_hook| in_hook.replace(true)) {
+        return false;
+    }
+    let _guard = PanicHookGuard;
+    f();
+    true
+}
+
+#[cfg(not(target_os = "android"))]
+fn handle_desktop_panic(
+    info: &std::panic::PanicHookInfo<'_>,
+    prev: &(dyn Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync),
+) {
+    let _ = with_panic_hook_guard(|| {
+        let location = info
+            .location()
+            .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
+            .unwrap_or_else(|| "<unknown>".to_string());
+        let thread = std::thread::current();
+        let thread_name = thread.name().unwrap_or("<unnamed>");
+        let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            (*s).to_string()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "<non-string panic payload>".to_string()
+        };
+        let backtrace = std::backtrace::Backtrace::capture();
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            tracing::error!(
+                target: "lekis_bridge::panic",
+                thread = thread_name,
+                location = %location,
+                backtrace = %backtrace,
+                "RUST PANIC: {payload}"
+            );
+        }));
+        let _ = std::io::Write::write_fmt(
+            &mut std::io::stderr(),
+            format_args!("RUST PANIC on thread '{thread_name}' at {location}: {payload}\n"),
+        );
+        prev(info);
+    });
 }
 
 /// 创建核心（打开数据库、启动后台运行时）。重复调用直接返回。
@@ -180,11 +220,37 @@ pub fn set_launch_at_startup(enabled: bool) -> Result<(), CoreError> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
     use std::sync::Mutex;
 
     static LOCALE_LOCK: Mutex<()> = Mutex::new(());
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn desktop_panic_hook_guard_blocks_reentrancy_and_resets_on_unwind() {
+        let mut inner_ran = false;
+        let outer_ran = with_panic_hook_guard(|| {
+            let nested = with_panic_hook_guard(|| {
+                inner_ran = true;
+            });
+            assert!(!nested, "nested entry must be skipped");
+        });
+        assert!(outer_ran);
+        assert!(!inner_ran);
+
+        // Even if the guarded body unwinds, the RAII Drop guard resets IN_PANIC_HOOK.
+        let caught = std::panic::catch_unwind(|| {
+            with_panic_hook_guard(|| {
+                panic!("simulated nested failure inside guard");
+            });
+        });
+        assert!(caught.is_err());
+
+        let after_unwind = with_panic_hook_guard(|| {});
+        assert!(after_unwind, "guard must reset after unwind");
+    }
 
     #[test]
     fn core_version_and_four_locale_bridge_api() {

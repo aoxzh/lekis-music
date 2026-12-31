@@ -214,14 +214,12 @@ pub(crate) struct ArtistRef {
 pub(crate) struct SystemInfo {
     /// 服务器 ID（兼容整数或字符串）。
     #[serde(deserialize_with = "de_opt_id_string")]
-    #[allow(dead_code)]
     pub(crate) id: Option<String>,
     /// 服务器名。
     pub(crate) server_name: Option<String>,
     /// 版本号。
     pub(crate) version: Option<String>,
     /// 产品名（Emby / Jellyfin）。
-    #[allow(dead_code)]
     pub(crate) product_name: Option<String>,
 }
 
@@ -339,14 +337,30 @@ pub(crate) fn parse_items_for_offset(body: &str, offset: u32) -> Result<Vec<Remo
         .collect())
 }
 
-/// 解析 `/System/Info` 响应。
+/// 解析 `/System/Info` 响应，要求至少包含一个非空服务器标识字段，防止 HTTP 200 `{}` / 错误 JSON 误锁 `/emby`。
 pub(crate) fn parse_system_info(body: &str) -> Result<SystemInfo> {
-    serde_json::from_str(body).map_err(|e| {
+    let info: SystemInfo = serde_json::from_str(body).map_err(|e| {
         LekisError::new(
             ErrorCode::Internal,
             format!("jellyfin ping：响应不是合法的服务器信息：{e}"),
         )
-    })
+    })?;
+    let has_identity = [
+        info.id.as_deref(),
+        info.server_name.as_deref(),
+        info.version.as_deref(),
+        info.product_name.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|s| !s.trim().is_empty());
+    if !has_identity {
+        return Err(LekisError::new(
+            ErrorCode::Internal,
+            "jellyfin ping：响应缺少服务器标识字段",
+        ));
+    }
+    Ok(info)
 }
 
 /// 解析 `/Users/Me` 响应里的用户 ID。

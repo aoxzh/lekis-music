@@ -1,4 +1,4 @@
-//! Jellyfin / Emby（SRC-05）。两者核心协议同源，按 [`ServerFlavor`] 精准区分 Emby 4.8/4.9 协议细节。
+//! Jellyfin / Emby（SRC-05）。两者核心协议同源，按 `ServerFlavor` 精准区分 Emby 4.8/4.9 协议细节。
 //!
 //! 要点：
 //! - **Emby `/emby` 前缀自动探测与缓存**：对 `SourceKind::Emby`，若配置地址不以 `/emby` 结尾，
@@ -111,9 +111,7 @@ impl Jellyfin {
     pub fn new(kind: SourceKind, base_url: &str, api_key: String) -> Result<Self> {
         let flavor = ServerFlavor::from_kind(kind)?;
         let normalized = validate_base_url(base_url)?;
-        if api_key.trim().is_empty() {
-            return Err(LekisError::invalid("Jellyfin / Emby API key 不能为空"));
-        }
+        let api_key = validate_api_key(&api_key)?;
         let resolved_base_url = if flavor == ServerFlavor::Jellyfin || has_emby_prefix(&normalized)
         {
             tokio::sync::OnceCell::new_with(Some(normalized.clone()))
@@ -126,7 +124,7 @@ impl Jellyfin {
             base_url: normalized,
             resolved_base_url,
             api_key,
-            client: http::client().unwrap_or_default(),
+            client: http::client()?,
             device_id: uuid::Uuid::new_v4().simple().to_string(),
             configured_username: None,
             user_id: tokio::sync::OnceCell::new(),
@@ -178,7 +176,7 @@ impl Jellyfin {
         let user_id = if !auth_user_id.is_empty() {
             auth_user_id
         } else {
-            client.user_id().await.unwrap_or_default()
+            client.user_id().await.ok().flatten().unwrap_or_default()
         };
         let resolved_base_url = client.resolved_base_url().to_string();
         let server_name = client
@@ -263,7 +261,7 @@ impl Jellyfin {
         let (resolved_base, auth) = winner.ok_or_else(|| {
             last_error.unwrap_or_else(|| LekisError::internal("jellyfin login failed"))
         })?;
-        client.api_key = auth.access_token;
+        client.api_key = validate_api_key(&auth.access_token)?;
         client.resolved_base_url = tokio::sync::OnceCell::new_with(Some(resolved_base));
         let user_id = auth
             .user
@@ -398,48 +396,81 @@ impl Jellyfin {
     /// 1) 构造时通过 `with_user_id` 预置；
     /// 2) Jellyfin 先试 `GET /Users/Me`；
     /// 3) Emby（及 `/Users/Me` 不可用的管理员 API Key）走 `GET /Users` → 回退 `GET /Users/Query`。
-    pub(super) async fn user_id(&self) -> Option<String> {
-        self.user_id
-            .get_or_try_init(|| async { self.resolve_user_id().await.ok_or(()) })
+    ///
+    /// 传输与限流错误（`Network` / `Io` / `RateLimited`）直接向上传播，绝不静默吞掉。
+    pub(super) async fn user_id(&self) -> Result<Option<String>> {
+        enum ProbeFailure {
+            Unavailable,
+            Error(LekisError),
+        }
+
+        match self
+            .user_id
+            .get_or_try_init(|| async {
+                match self.resolve_user_id().await {
+                    Ok(Some(id)) => Ok(id),
+                    Ok(None) => Err(ProbeFailure::Unavailable),
+                    Err(err) => Err(ProbeFailure::Error(err)),
+                }
+            })
             .await
-            .ok()
-            .cloned()
+        {
+            Ok(id) => Ok(Some(id.clone())),
+            Err(ProbeFailure::Unavailable) => Ok(None),
+            Err(ProbeFailure::Error(err)) => Err(err),
+        }
     }
 
-    async fn resolve_user_id(&self) -> Option<String> {
-        let base = self.resolve_base_url().await.ok()?;
+    /// 解析必须存在的用户 ID；传输/限流等错误原样传播，仅在服务器正常应答但无可用用户时返回 `ErrorCode::Auth`。
+    pub(super) async fn require_user_id(&self) -> Result<String> {
+        self.user_id()
+            .await?
+            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))
+    }
+
+    async fn resolve_user_id(&self) -> Result<Option<String>> {
+        let base = self.resolve_base_url().await?;
 
         if self.flavor == ServerFlavor::Jellyfin {
-            if let Ok(url) = self.url_at(base, "/Users/Me", &[]) {
-                if let Ok(text) = self.get_text(url, "jellyfin /Users/Me").await {
+            let url = self.url_at(base, "/Users/Me", &[])?;
+            match self.get_text(url, "jellyfin /Users/Me").await {
+                Ok(text) => {
                     if let Ok(id) = parse_current_user(&text) {
-                        return Some(id);
+                        return Ok(Some(id));
                     }
                 }
+                Err(err) if is_transport_or_rate_limit(&err) => return Err(err),
+                Err(_) => {}
             }
         }
 
-        if let Ok(url) = self.url_at(base, "/Users", &[]) {
-            if let Ok(text) = self.get_text(url, "jellyfin /Users").await {
+        let url = self.url_at(base, "/Users", &[])?;
+        match self.get_text(url, "jellyfin /Users").await {
+            Ok(text) => {
                 if let Ok(users) = parse_users_response(&text) {
                     if let Some(id) = pick_best_user(&users, self.configured_username.as_deref()) {
-                        return Some(id);
+                        return Ok(Some(id));
                     }
                 }
             }
+            Err(err) if is_transport_or_rate_limit(&err) => return Err(err),
+            Err(_) => {}
         }
 
-        if let Ok(url) = self.url_at(base, "/Users/Query", &[]) {
-            if let Ok(text) = self.get_text(url, "jellyfin /Users/Query").await {
+        let url = self.url_at(base, "/Users/Query", &[])?;
+        match self.get_text(url, "jellyfin /Users/Query").await {
+            Ok(text) => {
                 if let Ok(users) = parse_users_response(&text) {
                     if let Some(id) = pick_best_user(&users, self.configured_username.as_deref()) {
-                        return Some(id);
+                        return Ok(Some(id));
                     }
                 }
             }
+            Err(err) if is_transport_or_rate_limit(&err) => return Err(err),
+            Err(_) => {}
         }
 
-        None
+        Ok(None)
     }
 }
 
@@ -525,7 +556,7 @@ impl MediaServer for Jellyfin {
         if let Some(since) = since_ms {
             query.push(("MinDateLastSaved", format_iso8601_ms(since)));
         }
-        if let Some(uid) = self.user_id().await {
+        if let Some(uid) = self.user_id().await? {
             let user_path = format!("/Users/{}/Items", encode_path_segment(&uid));
             let url = self.url_at(base, &user_path, &query)?;
             match self.get_text(url, "jellyfin /Users/{uid}/Items").await {
@@ -549,7 +580,7 @@ impl MediaServer for Jellyfin {
         let base = self.resolve_base_url().await?;
         let headers = self.auth_headers();
         let mut query: Vec<(&str, String)> = Vec::new();
-        if let Some(user_id) = self.user_id().await {
+        if let Some(user_id) = self.user_id().await? {
             query.push(("UserId", user_id));
         }
         match quality {
@@ -626,7 +657,7 @@ impl MediaServer for Jellyfin {
         let base = self.resolve_base_url().await?;
         // 优先走 `/Users/{uid}/PlayedItems/{id}`：空请求体 + 可选 `?DatePlayed=<utc-iso8601>`，
         // 避免 Emby 4.8/4.9 拒绝 `Content-Type: application/json` + `"true"` 请求体（HTTP 400）。
-        if let Some(user_id) = self.user_id().await {
+        if let Some(user_id) = self.user_id().await? {
             let mut query = Vec::new();
             if played_at_ms > 0 {
                 query.push(("DatePlayed", format_iso8601_ms(played_at_ms)));
@@ -679,10 +710,7 @@ impl MediaServer for Jellyfin {
             return Err(LekisError::invalid("empty item ID"));
         }
         let base = self.resolve_base_url().await?;
-        let user_id = self
-            .user_id()
-            .await
-            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let user_id = self.require_user_id().await?;
         let url = self.url_at(
             base,
             &format!(
@@ -744,6 +772,26 @@ fn log_system_info(info: &SystemInfo) {
         version = info.version.as_deref().unwrap_or("?"),
         "服务器连通"
     );
+}
+
+fn is_transport_or_rate_limit(err: &LekisError) -> bool {
+    matches!(
+        err.code,
+        ErrorCode::Network | ErrorCode::Io | ErrorCode::RateLimited
+    )
+}
+
+fn validate_api_key(raw: &str) -> Result<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(LekisError::invalid("Jellyfin / Emby API key 不能为空"));
+    }
+    if trimmed.contains(['\r', '\n']) || reqwest::header::HeaderValue::from_str(trimmed).is_err() {
+        return Err(LekisError::invalid(
+            "Jellyfin / Emby API key 包含非法字符或换行符",
+        ));
+    }
+    Ok(trimmed.to_string())
 }
 
 fn validate_base_url(raw: &str) -> Result<String> {

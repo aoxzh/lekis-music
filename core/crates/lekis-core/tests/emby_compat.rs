@@ -595,3 +595,101 @@ async fn emby_49_e2e_login_failover_multipage_scan_artwork_loved_and_playlists()
     drop(core);
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[tokio::test]
+async fn emby_prefilled_emby_primary_unreachable_fails_over_on_scan_and_set_loved() {
+    let (emby_url, state) = spawn_emby_49_server("emby-failover-key").await;
+    // Dropping TCP listener simulates an unreachable Primary without waiting on OS SYN timeout.
+    let dead_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead_addr = dead_listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = dead_listener.accept().await {
+            drop(stream);
+        }
+    });
+    let dead_emby = format!("http://{dead_addr}/emby");
+    let live_emby = format!("{emby_url}/emby");
+
+    let tmp = std::env::temp_dir().join(format!(
+        "lekis-emby-failover-{}-{}",
+        std::process::id(),
+        lekis_types::now_ms()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+
+    let creds = Arc::new(MemoryCredentialStore::default());
+    creds.set("cred:emby-fo", "emby-failover-key").unwrap();
+    let core = LekisCore::with_runtime(
+        CoreConfig::for_tests(&tmp),
+        PlatformServices { credentials: creds },
+        tokio::runtime::Handle::current(),
+    )
+    .unwrap();
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    core.add_listener(Arc::new(Listener(tx)));
+
+    let cfg = SourceConfig {
+        id: None,
+        kind: SourceKind::Emby,
+        name: "Prefilled Emby Failover".into(),
+        addresses: vec![dead_emby.clone(), live_emby.clone()],
+        root_path: String::new(),
+        credential_ref: Some("cred:emby-fo".into()),
+        options: BTreeMap::new(), // no user_id -> triggers /Users probe on first call
+        enabled: true,
+    };
+    let source_id = core.add_source(cfg.clone()).await.unwrap();
+
+    // 1. Fresh FailoverServer (step 0 = dead /emby) must fail over on list_tracks + list_playlists.
+    core.start_scan(source_id).await.unwrap();
+    loop {
+        match tokio::time::timeout(std::time::Duration::from_secs(15), rx.recv())
+            .await
+            .expect("scan timed out")
+            .unwrap()
+        {
+            CoreEvent::ScanFinished {
+                source_id: sid,
+                added,
+                ..
+            } if sid == source_id => {
+                assert_eq!(added, 510);
+                break;
+            }
+            CoreEvent::ScanFailed { detail, .. } => panic!("failover scan failed: {detail}"),
+            _ => {}
+        }
+    }
+    let playlists = core.list_playlists().await.unwrap();
+    assert!(
+        playlists.iter().any(|p| p.name == "Emby Favs"),
+        "list_playlists must fail over to working Fallback"
+    );
+
+    // 2. Recreate fresh unverified FailoverServer (via update_source) so `set_loved` is the VERY
+    //    FIRST call hitting dead Primary `/emby` without cached user_id. Must get Network -> fail over!
+    let mut updated = cfg;
+    updated.id = Some(source_id);
+    core.update_source(updated).await.unwrap();
+
+    let albums = core.list_albums(TrackSort::Title, 0, 10).await.unwrap();
+    let tracks = core.album_tracks(albums[0].id, 0, 10).await.unwrap();
+    core.set_loved(tracks[0].id, true).await.unwrap();
+
+    let mut observed = false;
+    for _ in 0..40 {
+        if !state.loved_calls.lock().unwrap().is_empty() {
+            observed = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(
+        observed,
+        "set_loved on fresh FailoverServer with dead /emby Primary must fail over to Fallback"
+    );
+
+    drop(core);
+    let _ = std::fs::remove_dir_all(&tmp);
+}

@@ -515,7 +515,7 @@ async fn emby_never_doubles_prefix_and_falls_back_to_users_query_and_delete_by_p
 
     let client = Jellyfin::new(SourceKind::Emby, &format!("{base}/emby"), "tok".into()).unwrap();
     client.ping().await.unwrap();
-    assert_eq!(client.user_id().await.as_deref(), Some("u-q"));
+    assert_eq!(client.user_id().await.unwrap().as_deref(), Some("u-q"));
     client.delete_playlist("pl-9").await.unwrap();
 
     let log = seen.lock().unwrap();
@@ -713,7 +713,7 @@ async fn scrobble_falls_back_to_sessions_stopped_with_authorization_and_user_id_
             ("POST", "/emby/Playlists/pl-1/Items?Ids=tr-9&UserId=u-alice") => {
                 ("204 No Content", String::new())
             }
-            ("GET", "/emby/Playlists/pl-1/Items?UserId=u-alice&Fields=PlaylistItemId") => (
+            ("GET", "/emby/Playlists/pl-1/Items?UserId=u-alice") => (
                 "200 OK",
                 r#"{"Items":[{"Id":"tr-9","PlaylistItemId":"entry-99"}]}"#.into(),
             ),
@@ -728,8 +728,8 @@ async fn scrobble_falls_back_to_sessions_stopped_with_authorization_and_user_id_
         .unwrap()
         .with_username(Some("ALICE".into()));
     client.ping().await.unwrap();
-    assert_eq!(client.user_id().await, None);
-    assert_eq!(client.user_id().await.as_deref(), Some("u-alice"));
+    assert_eq!(client.user_id().await.unwrap_err().code, ErrorCode::Network);
+    assert_eq!(client.user_id().await.unwrap().as_deref(), Some("u-alice"));
     assert_eq!(users_attempts.load(Ordering::Relaxed), 2);
     client.scrobble("tr-9", 0).await.unwrap();
     assert_eq!(stopped_called.load(Ordering::Relaxed), 1);
@@ -737,6 +737,8 @@ async fn scrobble_falls_back_to_sessions_stopped_with_authorization_and_user_id_
         .add_to_playlist("pl-1", &["tr-9".into()])
         .await
         .unwrap();
+    let got_pl = client.get_playlist("pl-1").await.unwrap();
+    assert_eq!(got_pl.track_external_ids, vec!["tr-9"]);
     client
         .remove_from_playlist("pl-1", "tr-9", Some(0))
         .await
@@ -784,4 +786,137 @@ async fn emby_login_falls_back_to_root_on_404_and_stops_on_401() {
     assert_eq!(auth.user_id, "u-root");
     assert_eq!(auth.server_name.as_deref(), Some("RootSrv"));
     assert_eq!(auth.resolved_base_url, base);
+}
+
+fn spawn_dropping_tcp() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        while let Ok((stream, _)) = listener.accept() {
+            drop(stream);
+        }
+    });
+    format!("http://{addr}")
+}
+
+#[tokio::test]
+async fn api_key_is_trimmed_and_rejects_embedded_newlines_or_invalid_header_bytes() {
+    for bad in ["tok\nen", "tok\r\nen", "tok\ren", "tok\x00en", "  \r\n "] {
+        assert_eq!(
+            Jellyfin::new(SourceKind::Emby, "https://x/emby", bad.into())
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidArgument,
+            "api key {bad:?} must be rejected"
+        );
+    }
+
+    let base = spawn_mock_http(|req| {
+        assert_eq!(
+            req.headers.get("x-emby-token").map(String::as_str),
+            Some("trimmed-key")
+        );
+        let auth = req
+            .headers
+            .get("x-emby-authorization")
+            .map(String::as_str)
+            .unwrap_or_default();
+        assert!(auth.contains("Token=\"trimmed-key\""), "bad auth: {auth}");
+        ("200 OK", r#"{"ServerName":"TrimmedOK"}"#.into())
+    });
+
+    let client = Jellyfin::new(
+        SourceKind::Emby,
+        &format!("{base}/emby"),
+        "  trimmed-key\r\n ".into(),
+    )
+    .unwrap();
+    client.ping().await.unwrap();
+}
+
+#[tokio::test]
+async fn parse_system_info_rejects_empty_json_and_does_not_lock_bogus_emby_prefix() {
+    for bogus in [
+        "{}",
+        r#"{"error":"not found"}"#,
+        r#"{"Id":"","ServerName":"   ","Version":null,"ProductName":""}"#,
+    ] {
+        assert_eq!(
+            parse_system_info(bogus).unwrap_err().code,
+            ErrorCode::Internal,
+            "bogus system info {bogus} must be rejected"
+        );
+    }
+
+    // Reverse proxy returning HTTP 200 `{}` on `/emby/System/Info` must fall back to root.
+    let base = spawn_mock_http(|req| match (req.method.as_str(), req.target.as_str()) {
+        ("GET", "/emby/System/Info") => ("200 OK", r#"{"error":"not found"}"#.into()),
+        ("GET", "/System/Info") => ("200 OK", r#"{"ServerName":"RealRoot"}"#.into()),
+        _ => ("404 Not Found", String::new()),
+    });
+    let client = Jellyfin::new(SourceKind::Emby, &base, "tok".into()).unwrap();
+    client.ping().await.unwrap();
+    assert_eq!(client.resolved_base_url(), base);
+}
+
+#[tokio::test]
+async fn unreachable_primary_with_prefilled_base_returns_network_not_auth() {
+    let dead = spawn_dropping_tcp();
+
+    for (kind, url) in [
+        (SourceKind::Emby, format!("{dead}/emby")),
+        (SourceKind::Jellyfin, dead.clone()),
+    ] {
+        let client = Jellyfin::new(kind, &url, "api-key".into()).unwrap();
+        assert_eq!(
+            client.set_loved("tr-1", true).await.unwrap_err().code,
+            ErrorCode::Network
+        );
+        assert_eq!(
+            client.list_playlists().await.unwrap_err().code,
+            ErrorCode::Network
+        );
+        assert_eq!(
+            client.get_playlist("pl-1").await.unwrap_err().code,
+            ErrorCode::Network
+        );
+        assert_eq!(
+            client
+                .stream("tr-1", StreamQuality::Original)
+                .await
+                .unwrap_err()
+                .code,
+            ErrorCode::Network
+        );
+        assert_eq!(
+            client.list_tracks(0, 50, None).await.unwrap_err().code,
+            ErrorCode::Network
+        );
+        assert_eq!(
+            client.scrobble("tr-1", 0).await.unwrap_err().code,
+            ErrorCode::Network
+        );
+    }
+
+    // Conversely, when the server responds cleanly with no usable users, require_user_id returns Auth.
+    let empty_users_base =
+        spawn_mock_http(|req| match (req.method.as_str(), req.target.as_str()) {
+            ("GET", "/emby/Users") => ("200 OK", "[]".into()),
+            ("GET", "/emby/Users/Query") => ("200 OK", r#"{"Items":[]}"#.into()),
+            _ => ("404 Not Found", String::new()),
+        });
+    let client = Jellyfin::new(
+        SourceKind::Emby,
+        &format!("{empty_users_base}/emby"),
+        "api-key".into(),
+    )
+    .unwrap();
+    assert_eq!(
+        client.set_loved("tr-1", true).await.unwrap_err().code,
+        ErrorCode::Auth
+    );
+    assert_eq!(
+        client.list_playlists().await.unwrap_err().code,
+        ErrorCode::Auth
+    );
 }

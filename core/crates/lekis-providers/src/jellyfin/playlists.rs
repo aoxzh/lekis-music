@@ -10,15 +10,12 @@ use super::parse::{parse_create_playlist_response, parse_items_response};
 use super::{encode_path_segment, Jellyfin, ServerFlavor};
 use crate::http;
 use crate::RemotePlaylist;
-use lekis_types::{ErrorCode, LekisError, Result};
+use lekis_types::{LekisError, Result};
 
 impl Jellyfin {
     pub(super) async fn list_playlists_impl(&self) -> Result<Vec<RemotePlaylist>> {
         let base = self.resolve_base_url().await?;
-        let user_id = self
-            .user_id()
-            .await
-            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let user_id = self.require_user_id().await?;
         let url = self.url_at(
             base,
             &format!("/Users/{}/Items", encode_path_segment(&user_id)),
@@ -49,17 +46,11 @@ impl Jellyfin {
             return Err(LekisError::invalid("empty playlist ID"));
         }
         let base = self.resolve_base_url().await?;
-        let user_id = self
-            .user_id()
-            .await
-            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let user_id = self.require_user_id().await?;
         let url = self.url_at(
             base,
             &format!("/Playlists/{}/Items", encode_path_segment(playlist_id)),
-            &[
-                ("UserId", user_id),
-                ("Fields", "PlaylistItemId".to_string()),
-            ],
+            &[("UserId", user_id)],
         )?;
         let body = self.get_text(url, "jellyfin get playlist").await?;
         let parsed = parse_items_response(&body, "jellyfin get playlist")?;
@@ -88,10 +79,7 @@ impl Jellyfin {
             return Err(LekisError::invalid("empty playlist name"));
         }
         let base = self.resolve_base_url().await?;
-        let user_id = self
-            .user_id()
-            .await
-            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let user_id = self.require_user_id().await?;
 
         let response = match self.flavor {
             ServerFlavor::Emby => {
@@ -146,10 +134,7 @@ impl Jellyfin {
             return Ok(());
         }
         let base = self.resolve_base_url().await?;
-        let user_id = self
-            .user_id()
-            .await
-            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let user_id = self.require_user_id().await?;
         let url = self.url_at(
             base,
             &format!("/Playlists/{}/Items", encode_path_segment(playlist_id)),
@@ -173,17 +158,11 @@ impl Jellyfin {
             return Err(LekisError::invalid("empty playlist ID"));
         }
         let base = self.resolve_base_url().await?;
-        let user_id = self
-            .user_id()
-            .await
-            .ok_or_else(|| LekisError::new(ErrorCode::Auth, "jellyfin user id unavailable"))?;
+        let user_id = self.require_user_id().await?;
         let list_url = self.url_at(
             base,
             &format!("/Playlists/{}/Items", encode_path_segment(playlist_id)),
-            &[
-                ("UserId", user_id),
-                ("Fields", "PlaylistItemId".to_string()),
-            ],
+            &[("UserId", user_id)],
         )?;
         let body = self.get_text(list_url, "jellyfin playlist entries").await?;
         let parsed = parse_items_response(&body, "jellyfin playlist entries")?;
