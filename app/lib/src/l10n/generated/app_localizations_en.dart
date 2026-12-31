@@ -8942,4 +8942,29 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get queueStashUnsupportedTracks =>
       'Temporary or external tracks cannot be saved as a queue session';
+
+  @override
+  String get queueStashErrNotFound => 'Queue session not found';
+
+  @override
+  String get queueStashErrNoPreviousQueue =>
+      'No previous unsaved queue is available to save';
+
+  @override
+  String get queueStashErrAllTracksRemoved =>
+      'All tracks in this queue session have been removed from the library';
+
+  @override
+  String get queueStashErrSpatialMemberActive =>
+      'Leave the spatial soundfield before switching queues';
+
+  @override
+  String queueStashErrLimitReached(int limit) {
+    return 'Reached the maximum of $limit saved queue sessions; delete an old one first';
+  }
+
+  @override
+  String queueStashErrNameTooLong(int max) {
+    return 'Session name cannot exceed $max characters';
+  }
 }

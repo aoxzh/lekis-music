@@ -84,6 +84,7 @@ class _QueueStashShelfState extends ConsumerState<QueueStashShelf> {
     if (stashes.isEmpty) return const SizedBox.shrink();
 
     final activeId = ref.watch(activeQueueStashIdProvider);
+    final switchingId = ref.watch(queueStashSwitchingIdProvider);
     final gutter = pageGutterOf(context);
     final safe = MediaQuery.paddingOf(context);
     final startPad = gutter + safe.left;
@@ -195,6 +196,8 @@ class _QueueStashShelfState extends ConsumerState<QueueStashShelf> {
                             ),
                             stash: stashes[i],
                             isActive: activeId == stashes[i].id,
+                            isSwitching: switchingId != null,
+                            isSwitchingThis: switchingId == stashes[i].id,
                             onTap: () => unawaited(
                               ref
                                   .read(queueStashActionsProvider)
@@ -245,6 +248,8 @@ class _QueueStashShelfCard extends StatefulWidget {
     super.key,
     required this.stash,
     required this.isActive,
+    required this.isSwitching,
+    this.isSwitchingThis = false,
     required this.onTap,
     required this.onLoadPaused,
     required this.onRename,
@@ -253,6 +258,8 @@ class _QueueStashShelfCard extends StatefulWidget {
 
   final QueueStashSummaryDto stash;
   final bool isActive;
+  final bool isSwitching;
+  final bool isSwitchingThis;
   final VoidCallback onTap;
   final VoidCallback onLoadPaused;
   final VoidCallback onRename;
@@ -272,11 +279,13 @@ class _QueueStashShelfCardState extends State<_QueueStashShelfCard> {
         _ShelfCardAction.resume,
         Icons.play_arrow_rounded,
         arb.queueStashResume,
+        enabled: !widget.isSwitching,
       ),
       LekisMenuAction(
         _ShelfCardAction.loadPaused,
         Icons.pause_circle_outline_rounded,
         arb.queueStashLoadPaused,
+        enabled: !widget.isSwitching,
       ),
       LekisMenuAction(
         _ShelfCardAction.rename,
@@ -385,7 +394,7 @@ class _QueueStashShelfCardState extends State<_QueueStashShelfCard> {
             onHover: (v) {
               if (_hovered != v) setState(() => _hovered = v);
             },
-            onTap: widget.onTap,
+            onTap: widget.isSwitching ? null : widget.onTap,
             onLongPress: () => unawaited(_openContextMenu(context, null)),
             onSecondaryTapUp: (e) =>
                 unawaited(_openContextMenu(context, e.globalPosition)),
@@ -472,13 +481,20 @@ class _QueueStashShelfCardState extends State<_QueueStashShelfCard> {
                       const SizedBox(width: LekisSpacing.xs),
                       Padding(
                         padding: const EdgeInsets.only(right: LekisSpacing.xxs),
-                        child: Icon(
-                          isActive
-                              ? Icons.graphic_eq_rounded
-                              : Icons.play_arrow_rounded,
-                          size: isActive ? 18 : 20,
-                          color: colors.accent,
-                        ),
+                        child: widget.isSwitchingThis
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Icon(
+                                isActive
+                                    ? Icons.graphic_eq_rounded
+                                    : Icons.play_arrow_rounded,
+                                size: isActive ? 18 : 20,
+                                color: colors.accent,
+                              ),
                       ),
                       LekisActionMenuButton<_ShelfCardAction>(
                         key: ValueKey('home.queue-stash.more-${stash.id}'),

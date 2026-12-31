@@ -2521,5 +2521,11 @@
   "queueStashQuickSaveTooltip": "暂存当前队列",
   "queueStashMoreActions": "暂存操作",
   "queueStashCurrentQueueEmpty": "当前队列为空",
-  "queueStashUnsupportedTracks": "临时文件或外部投屏曲目无法保存为队列暂存"
+  "queueStashUnsupportedTracks": "临时文件或外部投屏曲目无法保存为队列暂存",
+  "queueStashErrNotFound": "未找到该队列暂存",
+  "queueStashErrNoPreviousQueue": "没有可补存的上一个临时队列",
+  "queueStashErrAllTracksRemoved": "该队列暂存中的曲目已全部从资料库移除，无法恢复",
+  "queueStashErrSpatialMemberActive": "请先退出空间声场后再切换队列",
+  "queueStashErrLimitReached": "已达到队列暂存上限（最多 {limit} 条），请先清理旧暂存",
+  "queueStashErrNameTooLong": "队列暂存名称不能超过 {max} 个字符"
 }

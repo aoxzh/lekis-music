@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../bridge/core_api.dart' as core;
 import '../../../bridge/dto.dart';
 import '../../../l10n/app_l10n.dart';
 import '../../../rust/api/error.dart';
@@ -38,6 +37,84 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
   bool _testing = false;
   bool _deleting = false;
   bool _syncing = false;
+  ProviderSubscription<AsyncValue<List<SourceConfigDto>>>? _sourcesSub;
+  String? _cachedCredentialRef;
+  bool _credentialSaved = false;
+  bool _credentialChecked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncCredentialFromAsync(ref.read(sourcesProvider), notify: false);
+    _sourcesSub = ref.listenManual<AsyncValue<List<SourceConfigDto>>>(
+      sourcesProvider,
+      (_, next) => _syncCredentialFromAsync(next, force: !next.isLoading),
+    );
+  }
+
+  @override
+  void didUpdateWidget(SourceDetail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sourceId != widget.sourceId) {
+      _cachedCredentialRef = null;
+      _credentialSaved = false;
+      _credentialChecked = false;
+      _syncCredentialFromAsync(
+        ref.read(sourcesProvider),
+        notify: false,
+        force: true,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _sourcesSub?.close();
+    super.dispose();
+  }
+
+  void _syncCredentialFromAsync(
+    AsyncValue<List<SourceConfigDto>> sourcesAsync, {
+    bool notify = true,
+    bool force = false,
+  }) {
+    final source = sourcesAsync.value
+        ?.where((e) => e.id == widget.sourceId)
+        .firstOrNull;
+    if (source == null) {
+      if (_cachedCredentialRef != null ||
+          _credentialSaved ||
+          _credentialChecked) {
+        _cachedCredentialRef = null;
+        _credentialSaved = false;
+        _credentialChecked = false;
+        if (notify && mounted) setState(() {});
+      }
+      return;
+    }
+    final credentialRef = source.credentialRef?.trim() ?? '';
+    if (!force && _credentialChecked && _cachedCredentialRef == credentialRef) {
+      return;
+    }
+    final saved = _readHasCredential(credentialRef);
+    final changed =
+        !_credentialChecked ||
+        _cachedCredentialRef != credentialRef ||
+        _credentialSaved != saved;
+    _cachedCredentialRef = credentialRef;
+    _credentialSaved = saved;
+    _credentialChecked = true;
+    if (notify && changed && mounted) setState(() {});
+  }
+
+  bool _readHasCredential(String credentialRef) {
+    if (credentialRef.isEmpty) return false;
+    try {
+      return ref.read(sourceActionsProvider).hasCredential(credentialRef);
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +123,7 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
         ?.where((e) => e.id == widget.sourceId)
         .firstOrNull;
     if (source == null) {
-      if (sourcesAsync.isLoading && !sourcesAsync.hasValue) {
+      if (sourcesAsync.isLoading) {
         return const Center(child: CircularProgressIndicator());
       }
       if (sourcesAsync.hasError && !sourcesAsync.hasValue) {
@@ -112,10 +189,7 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
     final colors = context.lekisColors;
     final error = runtime.lastError;
     final username = (source.options['username'] ?? '').trim();
-    final credentialRef = source.credentialRef?.trim() ?? '';
-    final credentialSaved =
-        credentialRef.isNotEmpty &&
-        core.hasCredential(credentialRef: credentialRef);
+    final credentialSaved = _credentialSaved;
     final busy = _testing || _deleting || syncBusy;
     // 测试连接、凭据、备用地址只属于网络音源（NAS、媒体服务器）。
     final network = source.kind.isNetwork;
@@ -343,9 +417,12 @@ class _SourceDetailState extends ConsumerState<SourceDetail> {
   }
 
   Future<void> _edit(BuildContext context, SourceConfigDto source) async {
-    await Navigator.of(context).push<bool>(
+    final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(builder: (_) => EditSourcePage(source: source)),
     );
+    if (mounted && changed == true) {
+      _syncCredentialFromAsync(ref.read(sourcesProvider), force: true);
+    }
   }
 
   Future<void> _delete(BuildContext context, SourceConfigDto source) async {

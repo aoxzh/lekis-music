@@ -2521,5 +2521,11 @@
   "queueStashQuickSaveTooltip": "暫存目前佇列",
   "queueStashMoreActions": "暫存操作",
   "queueStashCurrentQueueEmpty": "目前佇列為空",
-  "queueStashUnsupportedTracks": "臨時檔案或外部投放曲目無法儲存為佇列暫存"
+  "queueStashUnsupportedTracks": "臨時檔案或外部投放曲目無法儲存為佇列暫存",
+  "queueStashErrNotFound": "找不到此佇列暫存",
+  "queueStashErrNoPreviousQueue": "沒有可補存的上一個臨時佇列",
+  "queueStashErrAllTracksRemoved": "此佇列暫存中的曲目已全部從媒體庫移除，無法還原",
+  "queueStashErrSpatialMemberActive": "請先退出空間聲場後再切換佇列",
+  "queueStashErrLimitReached": "已達到佇列暫存上限（最多 {limit} 筆），請先清理舊暫存",
+  "queueStashErrNameTooLong": "佇列暫存名稱不能超過 {max} 個字元"
 }

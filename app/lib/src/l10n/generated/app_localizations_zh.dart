@@ -8489,6 +8489,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get queueStashUnsupportedTracks => '临时文件或外部投屏曲目无法保存为队列暂存';
+
+  @override
+  String get queueStashErrNotFound => '未找到该队列暂存';
+
+  @override
+  String get queueStashErrNoPreviousQueue => '没有可补存的上一个临时队列';
+
+  @override
+  String get queueStashErrAllTracksRemoved => '该队列暂存中的曲目已全部从资料库移除，无法恢复';
+
+  @override
+  String get queueStashErrSpatialMemberActive => '请先退出空间声场后再切换队列';
+
+  @override
+  String queueStashErrLimitReached(int limit) {
+    return '已达到队列暂存上限（最多 $limit 条），请先清理旧暂存';
+  }
+
+  @override
+  String queueStashErrNameTooLong(int max) {
+    return '队列暂存名称不能超过 $max 个字符';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -16980,4 +17002,26 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get queueStashUnsupportedTracks => '臨時檔案或外部投放曲目無法儲存為佇列暫存';
+
+  @override
+  String get queueStashErrNotFound => '找不到此佇列暫存';
+
+  @override
+  String get queueStashErrNoPreviousQueue => '沒有可補存的上一個臨時佇列';
+
+  @override
+  String get queueStashErrAllTracksRemoved => '此佇列暫存中的曲目已全部從媒體庫移除，無法還原';
+
+  @override
+  String get queueStashErrSpatialMemberActive => '請先退出空間聲場後再切換佇列';
+
+  @override
+  String queueStashErrLimitReached(int limit) {
+    return '已達到佇列暫存上限（最多 $limit 筆），請先清理舊暫存';
+  }
+
+  @override
+  String queueStashErrNameTooLong(int max) {
+    return '佇列暫存名稱不能超過 $max 個字元';
+  }
 }

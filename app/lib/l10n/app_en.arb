@@ -6151,5 +6151,39 @@
   "queueStashUnsupportedTracks": "Temporary or external tracks cannot be saved as a queue session",
   "@queueStashUnsupportedTracks": {
     "description": "Message shown when the queue contains only ephemeral/non-persistable items."
+  },
+  "queueStashErrNotFound": "Queue session not found",
+  "@queueStashErrNotFound": {
+    "description": "Error shown when a referenced saved queue session no longer exists."
+  },
+  "queueStashErrNoPreviousQueue": "No previous unsaved queue is available to save",
+  "@queueStashErrNoPreviousQueue": {
+    "description": "Error shown when trying to save the previously replaced unsaved queue after it is no longer available."
+  },
+  "queueStashErrAllTracksRemoved": "All tracks in this queue session have been removed from the library",
+  "@queueStashErrAllTracksRemoved": {
+    "description": "Error shown when switching to a saved queue session whose tracks were all deleted from the library."
+  },
+  "queueStashErrSpatialMemberActive": "Leave the spatial soundfield before switching queues",
+  "@queueStashErrSpatialMemberActive": {
+    "description": "Error shown when attempting to switch queue sessions while participating as a member of a spatial soundfield."
+  },
+  "queueStashErrLimitReached": "Reached the maximum of {limit} saved queue sessions; delete an old one first",
+  "@queueStashErrLimitReached": {
+    "description": "Error shown when the saved queue session limit has been reached.",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "queueStashErrNameTooLong": "Session name cannot exceed {max} characters",
+  "@queueStashErrNameTooLong": {
+    "description": "Error shown when a queue session name exceeds the maximum character length.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
   }
 }

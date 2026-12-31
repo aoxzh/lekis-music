@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/core_events.dart';
@@ -9,6 +11,10 @@ import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_stash_providers.dart';
 import 'package:lekis/src/features/player/queue_stash_sheet.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/l10n/generated/app_localizations_en.dart';
+import 'package:lekis/src/l10n/generated/app_localizations_ja.dart';
+import 'package:lekis/src/l10n/generated/app_localizations_zh.dart';
+import 'package:lekis/src/rust/api/error.dart';
 import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,14 +64,24 @@ class _SpyPlaybackSessionCoreApi implements RustLibApi {
 }
 
 class _TestQueueStashGateway extends QueueStashGateway {
-  _TestQueueStashGateway({List<QueueStashSummaryDto>? stashes, this.activeId})
-    : stashes = List.of(stashes ?? const []);
+  _TestQueueStashGateway({
+    List<QueueStashSummaryDto>? stashes,
+    this.activeId,
+    this.onSwitch,
+  }) : stashes = List.of(stashes ?? const []);
 
   final List<QueueStashSummaryDto> stashes;
   int? activeId;
   bool throwOnActiveId = false;
   int listCalls = 0;
   final savedCalls = <(String name, int? overwriteId)>[];
+  final switchCalls = <(int id, bool autoPlay, String? stashCurrentAs)>[];
+  final Future<SwitchQueueStashResultDto> Function(
+    int id,
+    bool autoPlay,
+    String? stashCurrentAs,
+  )?
+  onSwitch;
 
   @override
   int? activeQueueStashId() {
@@ -91,6 +107,27 @@ class _TestQueueStashGateway extends QueueStashGateway {
     stashes.insert(0, created);
     activeId = created.id;
     return created;
+  }
+
+  @override
+  Future<SwitchQueueStashResultDto> switchQueueStash({
+    required int id,
+    required bool autoPlay,
+    String? stashCurrentAs,
+  }) async {
+    switchCalls.add((id, autoPlay, stashCurrentAs));
+    final handler = onSwitch;
+    if (handler != null) {
+      return handler(id, autoPlay, stashCurrentAs);
+    }
+    final target = stashes.firstWhere((s) => s.id == id);
+    final wasUnsaved = activeId == null;
+    activeId = id;
+    return SwitchQueueStashResultDto(
+      stash: target,
+      droppedMissingTracks: 0,
+      hasPreviousUnsaved: wasUnsaved,
+    );
   }
 }
 
@@ -536,5 +573,344 @@ void main() {
       expect(api.restoreCalls, 1);
       expect(container.read(queueStashesRevisionProvider), 0);
     });
+  });
+
+  group('Queue stash double-tap re-entrancy guard', () {
+    testWidgets(
+      'double-tapping a QueueStashShelf card ignores duplicate switch and preserves Save previous SnackBar',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final switchCompleter = Completer<SwitchQueueStashResultDto>();
+        final stashA = _stash(id: 1, name: 'Focus Jazz');
+        final stashB = _stash(id: 2, name: 'Morning Run');
+        final gateway = _TestQueueStashGateway(
+          stashes: [stashA, stashB],
+          activeId: null,
+          onSwitch: (id, autoPlay, stashCurrentAs) => switchCompleter.future,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+              playbackProvider.overrideWith(
+                () => _StaticPlayback(const PlaybackUiState(queueLength: 5)),
+              ),
+              trackArtworkProvider.overrideWith((_, _) async => null),
+              queueStashGatewayProvider.overrideWithValue(gateway),
+            ],
+            child: LekisLocale(
+              locale: const Locale('en'),
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                home: const Scaffold(body: QueueStashShelf()),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final card2 = find.byKey(const ValueKey('home.queue-stash.card-2'));
+        await tester.tap(card2);
+        await tester.pump();
+
+        // Second tap on card 2 (and tap on card 1) while switch is in flight must be ignored.
+        await tester.tap(card2, warnIfMissed: false);
+        await tester.tap(
+          find.byKey(const ValueKey('home.queue-stash.card-1')),
+          warnIfMissed: false,
+        );
+        await tester.pump();
+
+        expect(gateway.switchCalls, [(2, true, null)]);
+
+        gateway.activeId = 2;
+        switchCompleter.complete(
+          SwitchQueueStashResultDto(
+            stash: stashB,
+            droppedMissingTracks: 0,
+            hasPreviousUnsaved: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(gateway.switchCalls, [(2, true, null)]);
+        expect(find.text('Switched to "Morning Run"'), findsOneWidget);
+        expect(find.text('Save previous'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'double-tapping a QueueStashSheet item ignores duplicate switch and preserves Save previous SnackBar',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final switchCompleter = Completer<SwitchQueueStashResultDto>();
+        final stash = _stash(id: 5, name: 'Night Drive');
+        final gateway = _TestQueueStashGateway(
+          stashes: [stash],
+          activeId: null,
+          onSwitch: (id, autoPlay, stashCurrentAs) => switchCompleter.future,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+              playbackProvider.overrideWith(
+                () => _StaticPlayback(const PlaybackUiState(queueLength: 5)),
+              ),
+              trackArtworkProvider.overrideWith((_, _) async => null),
+              queueStashGatewayProvider.overrideWithValue(gateway),
+            ],
+            child: LekisLocale(
+              locale: const Locale('en'),
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                home: const Scaffold(body: QueueStashSheet()),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final playButton = find.byKey(
+          const ValueKey('queue-stash.sheet.play-5'),
+        );
+        await tester.tap(playButton);
+        await tester.pump();
+        await tester.tap(playButton, warnIfMissed: false);
+        await tester.tap(
+          find.byKey(const ValueKey('queue-stash.sheet.item-5')),
+          warnIfMissed: false,
+        );
+        await tester.pump();
+
+        expect(gateway.switchCalls, [(5, true, null)]);
+
+        gateway.activeId = 5;
+        switchCompleter.complete(
+          SwitchQueueStashResultDto(
+            stash: stash,
+            droppedMissingTracks: 0,
+            hasPreviousUnsaved: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(gateway.switchCalls, [(5, true, null)]);
+        expect(find.text('Switched to "Night Drive"'), findsOneWidget);
+        expect(find.text('Save previous'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('Queue stash dialog pre-selection', () {
+    testWidgets('save and rename dialogs initially select all suggested text', (
+      tester,
+    ) async {
+      final existing = _stash(id: 1, name: 'Road Trip');
+      final gateway = _TestQueueStashGateway(
+        stashes: [existing],
+        activeId: null,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+            playbackProvider.overrideWith(
+              () => _StaticPlayback(
+                const PlaybackUiState(
+                  state: PlaybackStateDto.playing,
+                  trackId: 10,
+                  queueLength: 5,
+                  queueIndex: 0,
+                ),
+              ),
+            ),
+            currentTrackProvider.overrideWith((_) async => _sampleTrack),
+            trackArtworkProvider.overrideWith((_, _) async => null),
+            queueStashGatewayProvider.overrideWithValue(gateway),
+          ],
+          child: LekisLocale(
+            locale: const Locale('en'),
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: const Scaffold(body: QueueStashSheet()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Save dialog selects all suggested album title text.
+      await tester.tap(
+        find.byKey(const ValueKey('queue-stash.sheet.save-current')),
+      );
+      await tester.pumpAndSettle();
+
+      final saveField = tester.widget<TextField>(find.byType(TextField));
+      expect(saveField.controller?.text, 'Midnight Echoes');
+      expect(
+        saveField.controller?.selection,
+        const TextSelection(
+          baseOffset: 0,
+          extentOffset: 'Midnight Echoes'.length,
+        ),
+      );
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      // 2. Rename dialog selects all existing stash name text.
+      await tester.tap(find.byKey(const ValueKey('queue-stash.sheet.more-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rename'));
+      await tester.pumpAndSettle();
+
+      final renameField = tester.widget<TextField>(find.byType(TextField));
+      expect(renameField.controller?.text, 'Road Trip');
+      expect(
+        renameField.controller?.selection,
+        const TextSelection(baseOffset: 0, extentOffset: 'Road Trip'.length),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Localized queue stash error formatting', () {
+    test(
+      'maps CoreError kinds and known queue stash details across all 4 locales',
+      () {
+        final locales = {
+          'en': AppLocalizationsEn(),
+          'ja': AppLocalizationsJa(),
+          'zh': AppLocalizationsZh(),
+          'zh_TW': AppLocalizationsZhTw(),
+        };
+
+        const allRemovedError = CoreError(
+          kind: ErrorKind.invalidArgument,
+          detail: '该队列暂存中的曲目已全部从资料库移除，无法恢复',
+        );
+        const spatialError = CoreError(
+          kind: ErrorKind.invalidArgument,
+          detail: 'spatial_member_active: leave the spatial soundfield before playing locally',
+        );
+        const notFoundError = CoreError(
+          kind: ErrorKind.notFound,
+          detail: 'queue stash 42 not found',
+        );
+        const noPrevError = CoreError(
+          kind: ErrorKind.notFound,
+          detail: '没有可补存的上一次临时队列',
+        );
+        const limitError = CoreError(
+          kind: ErrorKind.invalidArgument,
+          detail: '已达到队列暂存上限（最多 100 条），请先清理旧暂存',
+        );
+        const emptyQueueError = CoreError(
+          kind: ErrorKind.invalidArgument,
+          detail: '当前播放队列为空，无法暂存',
+        );
+        const nameTooLongError = CoreError(
+          kind: ErrorKind.invalidArgument,
+          detail: '队列暂存名称不能超过 120 个字符',
+        );
+        const unsupportedError = CoreError(
+          kind: ErrorKind.unsupported,
+          detail: '临时播放条目不支持暂存为队列会话',
+        );
+        const dbError = CoreError(
+          kind: ErrorKind.database,
+          detail: 'raw sqlite detail',
+        );
+        final unknownError = StateError('raw dart exception');
+
+        for (final entry in locales.entries) {
+          final code = entry.key;
+          final arb = entry.value;
+
+          expect(
+            formatQueueStashError(allRemovedError, arb),
+            arb.queueStashErrAllTracksRemoved,
+            reason: code,
+          );
+          expect(
+            formatQueueStashError(spatialError, arb),
+            arb.queueStashErrSpatialMemberActive,
+            reason: code,
+          );
+          expect(
+            formatQueueStashError(notFoundError, arb),
+            arb.queueStashErrNotFound,
+            reason: code,
+          );
+          expect(
+            formatQueueStashError(noPrevError, arb),
+            arb.queueStashErrNoPreviousQueue,
+            reason: code,
+          );
+          expect(
+            formatQueueStashError(limitError, arb),
+            arb.queueStashErrLimitReached(maxQueueStashes),
+            reason: code,
+          );
+          expect(
+            formatQueueStashError(emptyQueueError, arb),
+            arb.queueStashCurrentQueueEmpty,
+            reason: code,
+          );
+          expect(
+            formatQueueStashError(nameTooLongError, arb),
+            arb.queueStashErrNameTooLong(maxQueueStashNameChars),
+            reason: code,
+          );
+          expect(
+            formatQueueStashError(unsupportedError, arb),
+            arb.queueStashUnsupportedTracks,
+            reason: code,
+          );
+          expect(
+            formatQueueStashError(dbError, arb),
+            arb.queueStashActionFailed(arb.sourcesErrDatabase),
+            reason: code,
+          );
+          expect(
+            formatQueueStashError(unknownError, arb),
+            arb.queueStashActionFailed(arb.sourcesErrUnknown),
+            reason: code,
+          );
+
+          // Raw Rust/Dart diagnostic strings must never leak into user UI text.
+          for (final err in [
+            allRemovedError,
+            spatialError,
+            notFoundError,
+            noPrevError,
+            dbError,
+            unknownError,
+          ]) {
+            final formatted = formatQueueStashError(err, arb);
+            expect(formatted, isNot(contains('spatial_member_active')));
+            expect(formatted, isNot(contains('queue stash 42')));
+            expect(formatted, isNot(contains('raw sqlite detail')));
+            expect(formatted, isNot(contains('raw dart exception')));
+            if (code != 'zh') {
+              expect(formatted, isNot(contains('资料库')));
+              expect(formatted, isNot(contains('没有可补存')));
+            }
+          }
+        }
+      },
+    );
   });
 }

@@ -27,9 +27,46 @@ import 'package:lekis/src/rust/frb_generated.dart';
 import 'package:lekis/src/shell/nav_bar_position.dart';
 import 'package:lekis/src/shell/navigation_state.dart';
 
+/// Installs process-wide Dart / Flutter unhandled error logging without
+/// swallowing fatal debug assertions or disrupting test error collectors.
+@visibleForTesting
+void installUnhandledErrorLogging({
+  void Function(String message)? log,
+  bool isDebugMode = kDebugMode,
+}) {
+  final emit = log ?? debugPrint;
+  final previousFlutterOnError = FlutterError.onError;
+  FlutterError.onError = (FlutterErrorDetails details) {
+    if (previousFlutterOnError != null) {
+      previousFlutterOnError(details);
+    } else {
+      FlutterError.presentError(details);
+    }
+    if (!isDebugMode) {
+      final stack = details.stack;
+      emit(
+        '[Lekis][FlutterError] ${details.exceptionAsString()}'
+        '${stack != null ? '\n$stack' : ''}',
+      );
+    }
+  };
+
+  final previousPlatformOnError = PlatformDispatcher.instance.onError;
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    emit('[Lekis][UnhandledError] $error\n$stack');
+    if (previousPlatformOnError != null) {
+      return previousPlatformOnError(error, stack);
+    }
+    // Let fatal assertions surface loudly in debug mode; in release/profile
+    // builds, keep stray uncaught async errors logged instead of dying silently.
+    return !isDebugMode;
+  };
+}
+
 Future<void> main(List<String> args) async {
   captureLaunchArguments(args);
   WidgetsFlutterBinding.ensureInitialized();
+  installUnhandledErrorLogging();
   // Desktop album walls reuse quantized thumbnail buckets (128–1024 px);
   // 80 MB / 350 entries holds ~250–300 decoded grid covers smoothly without
   // letting uncompressed RGBA textures bloat Windows RAM past 400–500 MB.

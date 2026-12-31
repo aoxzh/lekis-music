@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lekis/src/bridge/core_events.dart';
 import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/features/sources/source_gateway.dart';
 import 'package:lekis/src/features/sources/sources_providers.dart';
+import 'package:lekis/src/features/sources/strings.dart';
 import 'package:lekis/src/features/sources/widgets/source_detail.dart';
 import 'package:lekis/src/features/sync/sync_providers.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
@@ -38,6 +40,64 @@ class _FakeSources extends SourcesNotifier {
 
   @override
   Future<List<SourceConfigDto>> build() async => items;
+}
+
+class _DynamicSources extends SourcesNotifier {
+  _DynamicSources(this.loader);
+  final Future<List<SourceConfigDto>> Function() loader;
+
+  @override
+  Future<List<SourceConfigDto>> build() => loader();
+}
+
+class _SpyCredentialGateway implements SourceGateway {
+  _SpyCredentialGateway({Set<String>? saved})
+    : savedRefs = Set.of(saved ?? const {});
+
+  final Set<String> savedRefs;
+  int hasCredentialCalls = 0;
+
+  @override
+  Future<int> addSource(SourceConfigDto source) async => 1;
+
+  @override
+  Future<void> updateSource(SourceConfigDto source) async {}
+
+  @override
+  Future<void> removeSource(int sourceId) async {}
+
+  @override
+  Future<void> testSource(SourceConfigDto source) async {}
+
+  @override
+  Future<List<ShareDto>> listShares(SourceConfigDto source) async => const [];
+
+  @override
+  Future<SourceListingDto> browseSource(
+    SourceConfigDto source,
+    String path,
+  ) async => const SourceListingDto(
+    folders: [],
+    audioFiles: 0,
+    files: [],
+    importedFolders: [],
+  );
+
+  @override
+  Future<void> setCredential(String credentialRef, String secret) async {
+    savedRefs.add(credentialRef);
+  }
+
+  @override
+  Future<void> deleteCredential(String credentialRef) async {
+    savedRefs.remove(credentialRef);
+  }
+
+  @override
+  bool hasCredential(String credentialRef) {
+    hasCredentialCalls++;
+    return savedRefs.contains(credentialRef);
+  }
 }
 
 class _SpySyncGateway implements SyncGateway {
@@ -239,6 +299,160 @@ void main() {
       expect(api.cancelCalls, [12]);
       expect(container.read(sourceRuntimeProvider)[12]?.scanning, isFalse);
       expect(find.byKey(const ValueKey('source-cancel-scan')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'SourceDetail shows loading spinner instead of sourcesNotFound while sourcesProvider reloads',
+    (tester) async {
+      const existing = SourceConfigDto(
+        id: 1,
+        kind: SourceKindDto.emby,
+        name: 'Existing Emby',
+        addresses: ['http://192.168.1.10:8096/emby'],
+        rootPath: '',
+        options: {},
+        enabled: true,
+      );
+      const newlyAdded = SourceConfigDto(
+        id: 2,
+        kind: SourceKindDto.emby,
+        name: 'New Emby',
+        addresses: ['http://192.168.1.20:8096/emby'],
+        rootPath: '',
+        options: {},
+        enabled: true,
+      );
+
+      var attempt = 0;
+      final reloadCompleter = Completer<List<SourceConfigDto>>();
+      final container = ProviderContainer(
+        overrides: [
+          coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+          sourceScanHistoryProvider.overrideWith((_) async => const {}),
+          sourcesProvider.overrideWith(
+            () => _DynamicSources(() {
+              attempt++;
+              if (attempt == 1) return Future.value(const [existing]);
+              return reloadCompleter.future;
+            }),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Prime sourcesProvider with the old list so hasValue == true.
+      await container.read(sourcesProvider.future);
+      // Trigger a reload (simulating SourceActions.add invalidating sourcesProvider).
+      container.invalidate(sourcesProvider);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: LekisLocale(
+            locale: const Locale('en'),
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: const Scaffold(body: SourceDetail(sourceId: 2)),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // While reloading, sourcesAsync.isLoading && sourcesAsync.hasValue is true:
+      // must render CircularProgressIndicator, NEVER sourcesNotFound.
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('source-detail.not-found')),
+        findsNothing,
+      );
+
+      // Complete reload with the new source -> renders details cleanly.
+      reloadCompleter.complete(const [existing, newlyAdded]);
+      await tester.pumpAndSettle();
+
+      expect(find.text('New Emby'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('source-detail.not-found')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'SourceDetail caches hasCredential across ScanProgress ticks and refreshes on sourcesProvider reload',
+    (tester) async {
+      final api = _FakeSourcesApi();
+      RustLib.initMock(api: api);
+      addTearDown(RustLib.dispose);
+
+      final events = StreamController<CoreEventDto>.broadcast();
+      addTearDown(events.close);
+      final credGateway = _SpyCredentialGateway(saved: {'ref-emby-9'});
+
+      const source = SourceConfigDto(
+        id: 9,
+        kind: SourceKindDto.emby,
+        name: 'Media Emby',
+        addresses: ['http://192.168.1.9:8096/emby'],
+        rootPath: '',
+        credentialRef: 'ref-emby-9',
+        options: {},
+        enabled: true,
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          coreEventSourceProvider.overrideWithValue(events.stream),
+          sourcesProvider.overrideWith(() => _FakeSources(const [source])),
+          sourceScanHistoryProvider.overrideWith((_) async => const {}),
+          sourceActionsProvider.overrideWith(
+            (ref) => SourceActions(ref, gateway: credGateway),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: LekisLocale(
+            locale: const Locale('en'),
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: const Scaffold(body: SourceDetail(sourceId: 9)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(credGateway.hasCredentialCalls, 1);
+      expect(find.text(SourcesStrings.credentialSaved), findsOneWidget);
+
+      // Emit multiple ScanProgress ticks -> triggers repeated rebuilds,
+      // but must NEVER re-invoke synchronous FFI hasCredential inside build().
+      for (var i = 1; i <= 10; i++) {
+        events.add(
+          CoreEventDto.scanProgress(
+            sourceId: 9,
+            phase: ScanPhaseDto.readingTags,
+            done: BigInt.from(i * 10),
+            total: BigInt.from(500),
+          ),
+        );
+        await tester.pump();
+      }
+      expect(credGateway.hasCredentialCalls, 1);
+
+      // Removing the credential and reloading sourcesProvider refreshes the cache once.
+      credGateway.savedRefs.remove('ref-emby-9');
+      container.invalidate(sourcesProvider);
+      await tester.pumpAndSettle();
+
+      expect(credGateway.hasCredentialCalls, 2);
+      expect(find.text(SourcesStrings.credentialNotSet), findsOneWidget);
     },
   );
 }

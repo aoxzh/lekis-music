@@ -62,6 +62,23 @@ final queueStashGatewayProvider = Provider<QueueStashGateway>(
   (_) => const QueueStashGateway(),
 );
 
+/// Matches `MAX_QUEUE_STASHES` in `lekis-library`.
+const int maxQueueStashes = 100;
+
+/// Matches `MAX_QUEUE_STASH_NAME_CHARS` in `lekis-library`.
+const int maxQueueStashNameChars = 120;
+
+/// ID of the queue stash currently being switched to, or `null` when idle.
+class QueueStashSwitchingId extends Notifier<int?> {
+  @override
+  int? build() => null;
+
+  void set(int? id) => state = id;
+}
+
+final queueStashSwitchingIdProvider =
+    NotifierProvider<QueueStashSwitchingId, int?>(QueueStashSwitchingId.new);
+
 /// Monotonic revision bumped whenever queue stashes are created, switched,
 /// updated, renamed, deleted, or explicitly refreshed.
 class QueueStashesRevision extends Notifier<int> {
@@ -174,15 +191,71 @@ IconData? queueStashRepeatIcon(RepeatModeDto mode) => switch (mode) {
   RepeatModeDto.one => Icons.repeat_one_rounded,
 };
 
-/// Maps a queue stash error into a localized user-facing message.
+/// Maps a queue stash error into a localized user-facing message without
+/// exposing raw backend error strings across locales.
 String formatQueueStashError(Object error, AppLocalizations arb) {
   if (error is CoreError) {
-    if (error.kind == ErrorKind.unsupported) {
-      return arb.queueStashUnsupportedTracks;
+    final detail = error.detail;
+    final lower = detail.toLowerCase();
+    switch (error.kind) {
+      case ErrorKind.unsupported:
+        return arb.queueStashUnsupportedTracks;
+      case ErrorKind.notFound:
+        if (detail.contains('上一次') ||
+            lower.contains('last_replaced') ||
+            lower.contains('previous')) {
+          return arb.queueStashErrNoPreviousQueue;
+        }
+        return arb.queueStashErrNotFound;
+      case ErrorKind.invalidArgument:
+        if (lower.contains('spatial_member_active')) {
+          return arb.queueStashErrSpatialMemberActive;
+        }
+        if (detail.contains('全部从资料库移除') ||
+            detail.contains('无法恢复') ||
+            lower.contains('removed from the library')) {
+          return arb.queueStashErrAllTracksRemoved;
+        }
+        if (detail.contains('上限') ||
+            detail.contains('MAX_QUEUE_STASHES') ||
+            lower.contains('maximum')) {
+          return arb.queueStashErrLimitReached(maxQueueStashes);
+        }
+        if (detail.contains('队列为空') || lower.contains('queue is empty')) {
+          return arb.queueStashCurrentQueueEmpty;
+        }
+        if (detail.contains('不能为空') || lower.contains('name cannot be empty')) {
+          return arb.queueStashNameEmpty;
+        }
+        if (detail.contains('不能超过') || lower.contains('too long')) {
+          return arb.queueStashErrNameTooLong(maxQueueStashNameChars);
+        }
+        return arb.queueStashActionFailed(arb.sourcesErrInvalidArgument);
+      case ErrorKind.notImplemented:
+        return arb.queueStashActionFailed(arb.sourcesErrNotImplemented);
+      case ErrorKind.io:
+        return arb.queueStashActionFailed(arb.sourcesErrIo);
+      case ErrorKind.network:
+        return arb.queueStashActionFailed(arb.sourcesErrNetwork);
+      case ErrorKind.auth:
+        return arb.queueStashActionFailed(arb.sourcesErrAuth);
+      case ErrorKind.database:
+        return arb.queueStashActionFailed(arb.sourcesErrDatabase);
+      case ErrorKind.decode:
+        return arb.queueStashActionFailed(arb.sourcesErrDecode);
+      case ErrorKind.plugin:
+        return arb.queueStashActionFailed(arb.sourcesErrPlugin);
+      case ErrorKind.permissionDenied:
+        return arb.queueStashActionFailed(arb.sourcesErrPermissionDenied);
+      case ErrorKind.cancelled:
+        return arb.queueStashActionFailed(arb.sourcesErrCancelled);
+      case ErrorKind.rateLimited:
+        return arb.queueStashActionFailed(arb.sourcesErrRateLimited);
+      case ErrorKind.internal:
+        return arb.queueStashActionFailed(arb.sourcesErrInternal);
     }
-    return arb.queueStashActionFailed(error.detail);
   }
-  return arb.queueStashActionFailed('$error');
+  return arb.queueStashActionFailed(arb.sourcesErrUnknown);
 }
 
 /// High-level commands for saving, switching, renaming, and deleting queue
@@ -191,6 +264,10 @@ class QueueStashActions {
   QueueStashActions(this._ref);
 
   final Ref _ref;
+  bool _switching = false;
+
+  /// Whether a `switchTo` operation is currently in flight.
+  bool get isSwitching => _switching;
 
   QueueStashGateway get _gateway => _ref.read(queueStashGatewayProvider);
 
@@ -266,12 +343,19 @@ class QueueStashActions {
   /// Switches playback to [stash], preserving the outgoing active stash or
   /// offering a 1-tap `[Save previous]` SnackBar action if the outgoing queue
   /// was unsaved.
+  ///
+  /// Ignores re-entrant calls while a switch is already in flight so rapid
+  /// double-taps cannot fire a second idempotent switch that wipes the
+  /// `[Save previous]` undo SnackBar.
   Future<SwitchQueueStashResultDto?> switchTo(
     BuildContext context,
     QueueStashSummaryDto stash, {
     required bool autoPlay,
     String? stashCurrentAs,
   }) async {
+    if (_switching) return null;
+    _switching = true;
+    _ref.read(queueStashSwitchingIdProvider.notifier).set(stash.id);
     final messenger = ScaffoldMessenger.maybeOf(context);
     final arb = context.l10n.arb;
     try {
@@ -317,6 +401,11 @@ class QueueStashActions {
       debugPrint('switchQueueStash failed: $e');
       _showSnack(messenger, formatQueueStashError(e, arb));
       return null;
+    } finally {
+      _switching = false;
+      if (_ref.mounted) {
+        _ref.read(queueStashSwitchingIdProvider.notifier).set(null);
+      }
     }
   }
 

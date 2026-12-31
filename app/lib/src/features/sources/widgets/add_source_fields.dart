@@ -130,10 +130,12 @@ extension _SourceFormFieldBuilders on _SourceFormState {
         tilePadding: EdgeInsets.zero,
         childrenPadding: const EdgeInsets.only(bottom: LekisSpacing.sm),
         initiallyExpanded: _alternates.text.trim().isNotEmpty,
+        maintainState: true,
         title: Text(SourcesStrings.moreOptions),
         subtitle: Text(SourcesStrings.moreOptionsHint),
         children: [
           TextFormField(
+            key: const ValueKey('source-form-alternates'),
             controller: _alternates,
             enabled: !_busy && !_testing,
             keyboardType: TextInputType.multiline,
@@ -141,6 +143,7 @@ extension _SourceFormFieldBuilders on _SourceFormState {
             maxLines: 5,
             autocorrect: false,
             enableSuggestions: false,
+            validator: (v) => SourceValidators.alternateAddresses(_kind, v),
             decoration: InputDecoration(
               labelText: SourcesStrings.fieldAlternates,
               hintText: hostBased
@@ -728,7 +731,7 @@ extension _SourceFormFieldBuilders on _SourceFormState {
     keyboardType: keyboard,
     autocorrect: false,
     enableSuggestions: false,
-    autofillHints: autofill,
+    autofillHints: _useAutofill ? autofill : null,
     textInputAction: action,
     validator: validator,
     onFieldSubmitted: action == TextInputAction.done ? (_) => _submit() : null,
@@ -749,7 +752,7 @@ extension _SourceFormFieldBuilders on _SourceFormState {
     obscureText: _obscure,
     autocorrect: false,
     enableSuggestions: false,
-    autofillHints: const [AutofillHints.password],
+    autofillHints: _useAutofill ? const [AutofillHints.password] : null,
     keyboardType: TextInputType.visiblePassword,
     textInputAction: TextInputAction.next,
     validator: validator,

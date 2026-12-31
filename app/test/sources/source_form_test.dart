@@ -1,12 +1,104 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lekis/src/bridge/core_events.dart';
+import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/features/sources/discovery_providers.dart';
 import 'package:lekis/src/features/sources/source_draft.dart';
+import 'package:lekis/src/features/sources/source_gateway.dart';
 import 'package:lekis/src/features/sources/source_kind_info.dart';
+import 'package:lekis/src/features/sources/sources_page.dart';
+import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/features/sources/strings.dart';
 import 'package:lekis/src/features/sources/widgets/add_source.dart';
-import 'package:lekis/src/bridge/dto.dart';
+import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _StubSourceGateway implements SourceGateway {
+  final savedCredentials = <String, String>{};
+  int hasCredentialCalls = 0;
+
+  @override
+  Future<int> addSource(SourceConfigDto source) async => 1;
+
+  @override
+  Future<void> updateSource(SourceConfigDto source) async {}
+
+  @override
+  Future<void> removeSource(int sourceId) async {}
+
+  @override
+  Future<void> testSource(SourceConfigDto source) async {}
+
+  @override
+  Future<List<ShareDto>> listShares(SourceConfigDto source) async => const [];
+
+  @override
+  Future<SourceListingDto> browseSource(
+    SourceConfigDto source,
+    String path,
+  ) async => const SourceListingDto(
+    folders: [],
+    audioFiles: 0,
+    files: [],
+    importedFolders: [],
+  );
+
+  @override
+  Future<void> setCredential(String credentialRef, String secret) async {
+    savedCredentials[credentialRef] = secret;
+  }
+
+  @override
+  Future<void> deleteCredential(String credentialRef) async {
+    savedCredentials.remove(credentialRef);
+  }
+
+  @override
+  bool hasCredential(String credentialRef) {
+    hasCredentialCalls++;
+    return savedCredentials.containsKey(credentialRef);
+  }
+}
+
+class _DeferredSourceActions extends SourceActions {
+  _DeferredSourceActions(
+    super.ref, {
+    required super.gateway,
+    this.onAdd,
+    this.onUpdate,
+  });
+
+  final Future<AddSourceResult> Function(SourceDraft draft)? onAdd;
+  final Future<void> Function(SourceConfigDto existing, SourceDraft draft)?
+  onUpdate;
+
+  @override
+  Future<AddSourceResult> add(SourceDraft draft) {
+    final handler = onAdd;
+    if (handler != null) return handler(draft);
+    return super.add(draft);
+  }
+
+  @override
+  Future<void> update(SourceConfigDto existing, SourceDraft draft) {
+    final handler = onUpdate;
+    if (handler != null) return handler(existing, draft);
+    return super.update(existing, draft);
+  }
+}
+
+class _ControllableSourcesNotifier extends SourcesNotifier {
+  _ControllableSourcesNotifier(this.loader);
+
+  final Future<List<SourceConfigDto>> Function() loader;
+
+  @override
+  Future<List<SourceConfigDto>> build() => loader();
+}
 
 Widget _form(SourceKindDto kind) => ProviderScope(
   child: MaterialApp(
@@ -230,4 +322,424 @@ void main() {
     expect(restored.alternateAddresses, ['https://emby.example.com/emby']);
     expect(restored.secret, isEmpty);
   });
+
+  test('alternateAddresses validates each non-empty line by source kind', () {
+    // Blank or whitespace-only input is optional and valid.
+    expect(SourceValidators.alternateAddresses(SourceKindDto.emby, ''), isNull);
+    expect(
+      SourceValidators.alternateAddresses(SourceKindDto.emby, '  \n\n  '),
+      isNull,
+    );
+
+    // HTTP / media server kinds accept HTTP, HTTPS, subpaths, and host:port.
+    expect(
+      SourceValidators.alternateAddresses(
+        SourceKindDto.emby,
+        'http://192.168.1.10:8096\n\nhttps://emby.example.com/emby\n100.64.0.2:8096/emby',
+      ),
+      isNull,
+    );
+    for (final kind in const [
+      SourceKindDto.emby,
+      SourceKindDto.jellyfin,
+      SourceKindDto.openSubsonic,
+      SourceKindDto.plex,
+      SourceKindDto.webDav,
+      SourceKindDto.dlna,
+    ]) {
+      expect(
+        SourceValidators.alternateAddresses(kind, 'ftp://nas.local/music'),
+        SourcesStrings.errUrlInvalid,
+        reason: kind.name,
+      );
+      expect(
+        SourceValidators.alternateAddresses(kind, 'http://bad host/emby'),
+        SourcesStrings.errUrlInvalid,
+        reason: kind.name,
+      );
+      expect(
+        SourceValidators.alternateAddresses(kind, 'http://'),
+        SourcesStrings.errUrlInvalid,
+        reason: kind.name,
+      );
+      expect(
+        SourceValidators.alternateAddresses(
+          kind,
+          'https://ok.example.com\nhttp://192.168.1.10:99999',
+        ),
+        SourcesStrings.errPortInvalid,
+        reason: kind.name,
+      );
+    }
+
+    // SMB requires host + share and rejects wrong scheme or traversal.
+    expect(
+      SourceValidators.alternateAddresses(
+        SourceKindDto.smb,
+        '100.64.0.2/music\nsmb://192.168.1.10:445/music/lossless',
+      ),
+      isNull,
+    );
+    expect(
+      SourceValidators.alternateAddresses(SourceKindDto.smb, '100.64.0.2'),
+      SourcesStrings.errShareRequired,
+    );
+    expect(
+      SourceValidators.alternateAddresses(
+        SourceKindDto.smb,
+        'http://100.64.0.2/music',
+      ),
+      SourcesStrings.errHostInvalid,
+    );
+    expect(
+      SourceValidators.alternateAddresses(
+        SourceKindDto.smb,
+        'smb://100.64.0.2/music/../secret',
+      ),
+      SourcesStrings.errPathInvalid,
+    );
+
+    // NFS requires host + export path and rejects traversal in path or subdir.
+    expect(
+      SourceValidators.alternateAddresses(
+        SourceKindDto.nfs,
+        'nfs://100.64.0.2/volume1/music\n192.168.1.10/export/audio?subdir=flac',
+      ),
+      isNull,
+    );
+    expect(
+      SourceValidators.alternateAddresses(
+        SourceKindDto.nfs,
+        'nfs://100.64.0.2/',
+      ),
+      SourcesStrings.errExportRequired,
+    );
+    expect(
+      SourceValidators.alternateAddresses(
+        SourceKindDto.nfs,
+        'nfs://100.64.0.2/volume1/music?subdir=../private',
+      ),
+      SourcesStrings.errPathInvalid,
+    );
+
+    // SFTP accepts host with optional port/path, rejects bad port or scheme.
+    expect(
+      SourceValidators.alternateAddresses(
+        SourceKindDto.sftp,
+        'sftp://100.64.0.2:22/volume1/music\n192.168.1.10',
+      ),
+      isNull,
+    );
+    expect(
+      SourceValidators.alternateAddresses(
+        SourceKindDto.sftp,
+        'sftp://100.64.0.2:70000/music',
+      ),
+      SourcesStrings.errPortInvalid,
+    );
+    expect(
+      SourceValidators.alternateAddresses(
+        SourceKindDto.sftp,
+        'http://100.64.0.2/music',
+      ),
+      SourcesStrings.errHostInvalid,
+    );
+  });
+
+  testWidgets(
+    'Emby form validates fallback URLs, rejecting malformed lines and accepting valid ones',
+    (tester) async {
+      tester.view.physicalSize = const Size(500, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      var addCalls = 0;
+      int? doneId;
+      final gateway = _StubSourceGateway();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sourceActionsProvider.overrideWith(
+              (ref) => _DeferredSourceActions(
+                ref,
+                gateway: gateway,
+                onAdd: (_) async {
+                  addCalls++;
+                  return const AddSourceResult(1, scanStarted: false);
+                },
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: lekisDarkTheme(),
+            home: Scaffold(
+              body: SourceForm(
+                kind: SourceKindDto.emby,
+                onBack: () {},
+                onDone: (id) => doneId = id,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'http://192.168.1.10:8096/emby');
+      await tester.enterText(fields.at(1), 'emby-api-key');
+
+      await tester.tap(find.text(SourcesStrings.moreOptions));
+      await tester.pumpAndSettle();
+
+      final alternatesField = find.byKey(
+        const ValueKey('source-form-alternates'),
+      );
+      await tester.enterText(
+        alternatesField,
+        'https://emby.example.com/emby\nftp://invalid.example.com',
+      );
+      await tester.tap(find.text(SourcesStrings.testAndSave));
+      await tester.pump();
+
+      expect(find.text(SourcesStrings.errUrlInvalid), findsOneWidget);
+      expect(addCalls, 0);
+
+      await tester.enterText(
+        alternatesField,
+        'https://emby.example.com/emby\nhttp://100.64.0.2:8096/emby',
+      );
+      await tester.tap(find.text(SourcesStrings.testAndSave));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text(SourcesStrings.errUrlInvalid), findsNothing);
+      expect(addCalls, 1);
+      expect(doneId, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('SourceForm avoids AutofillGroup on desktop platforms', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_form(SourceKindDto.emby));
+    final isMobile = Platform.isAndroid || Platform.isIOS;
+    expect(
+      find.byType(AutofillGroup),
+      isMobile ? findsOneWidget : findsNothing,
+    );
+  });
+
+  testWidgets(
+    'disposing SourceForm while add() or update() is pending does not throw on disposed controllers',
+    (tester) async {
+      tester.view.physicalSize = const Size(500, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final addCompleter = Completer<AddSourceResult>();
+      final updateCompleter = Completer<void>();
+      final gateway = _StubSourceGateway();
+
+      // 1. Add branch disposed mid-flight.
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sourceActionsProvider.overrideWith(
+              (ref) => _DeferredSourceActions(
+                ref,
+                gateway: gateway,
+                onAdd: (_) => addCompleter.future,
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: lekisDarkTheme(),
+            home: Scaffold(
+              body: SourceForm(
+                kind: SourceKindDto.emby,
+                onBack: () {},
+                onDone: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final addFields = find.byType(TextFormField);
+      await tester.enterText(addFields.at(0), 'http://192.168.1.10:8096/emby');
+      await tester.enterText(addFields.at(1), 'secret-api-key');
+      await tester.tap(find.text(SourcesStrings.testAndSave));
+      await tester.pump();
+
+      // Unmount SourceForm while add() is still pending.
+      await tester.pumpWidget(const SizedBox.shrink());
+      addCompleter.complete(const AddSourceResult(42, scanStarted: false));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // 2. Edit branch disposed mid-flight.
+      const existing = SourceConfigDto(
+        id: 42,
+        kind: SourceKindDto.emby,
+        name: 'Home Emby',
+        addresses: ['http://192.168.1.10:8096/emby'],
+        rootPath: '',
+        credentialRef: 'ref-emby-42',
+        options: {},
+        enabled: true,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sourceActionsProvider.overrideWith(
+              (ref) => _DeferredSourceActions(
+                ref,
+                gateway: gateway,
+                onUpdate: (_, _) => updateCompleter.future,
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: lekisDarkTheme(),
+            home: Scaffold(
+              body: SourceForm(
+                kind: SourceKindDto.emby,
+                existing: existing,
+                onBack: () {},
+                onDone: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final editFields = find.byType(TextFormField);
+      await tester.enterText(editFields.at(1), 'new-secret-api-key');
+      await tester.tap(find.text(SourcesStrings.saveChanges));
+      await tester.pump();
+
+      // Unmount SourceForm while update() is still pending.
+      await tester.pumpWidget(const SizedBox.shrink());
+      updateCompleter.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'wide two-pane Emby add with fallback URL and focused password submits cleanly without sourcesNotFound flash',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final gateway = _StubSourceGateway();
+      var loadCount = 0;
+      final reloadCompleter = Completer<List<SourceConfigDto>>();
+      const addedSource = SourceConfigDto(
+        id: 77,
+        kind: SourceKindDto.emby,
+        name: 'Home Emby',
+        addresses: [
+          'http://192.168.1.10:8096/emby',
+          'https://emby.example.com/emby',
+        ],
+        rootPath: '',
+        credentialRef: 'ref-emby-77',
+        options: {},
+        enabled: true,
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          coreEventSourceProvider.overrideWithValue(const Stream.empty()),
+          lanScannerProvider.overrideWithValue(() async => const []),
+          sourceScanHistoryProvider.overrideWith((_) async => const {}),
+          sourcesProvider.overrideWith(
+            () => _ControllableSourcesNotifier(() {
+              loadCount++;
+              if (loadCount == 1) return Future.value(const []);
+              return reloadCompleter.future;
+            }),
+          ),
+          sourceActionsProvider.overrideWith(
+            (ref) => _DeferredSourceActions(
+              ref,
+              gateway: gateway,
+              onAdd: (draft) async {
+                gateway.savedCredentials['ref-emby-77'] = draft.secret;
+                ref.invalidate(sourcesProvider);
+                return const AddSourceResult(77, scanStarted: false);
+              },
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: LekisLocale(
+            locale: const Locale('en'),
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: const SourcesPage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open AddSourcePane in the wide two-pane layout and pick Emby.
+      await tester.tap(find.text(SourcesStrings.addSource).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(SourcesStrings.kindEmby));
+      await tester.pumpAndSettle();
+
+      // Fill URL, fallback URL, and keep focus on the password/API key field.
+      final formFields = find.byType(TextFormField);
+      await tester.enterText(formFields.at(0), 'http://192.168.1.10:8096/emby');
+      await tester.tap(find.text(SourcesStrings.moreOptions));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('source-form-alternates')),
+        'https://emby.example.com/emby',
+      );
+      await tester.tap(formFields.at(1));
+      await tester.enterText(formFields.at(1), 'emby-secret-token');
+      await tester.pump();
+
+      // Submit while password field is focused -> swaps AddSourcePane to SourceDetail.
+      await tester.tap(find.text(SourcesStrings.testAndSave));
+      await tester.pump();
+      await tester.pump();
+
+      // While sourcesProvider reloads (isLoading == true, previous value = []),
+      // SourceDetail must show a loading spinner and NEVER flash sourcesNotFound.
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey('source-detail.not-found')),
+        findsNothing,
+      );
+      expect(find.byType(CircularProgressIndicator), findsWidgets);
+
+      // Finish reload -> SourceDetail opens cleanly with saved credential cached.
+      reloadCompleter.complete(const [addedSource]);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey('source-detail.not-found')),
+        findsNothing,
+      );
+      expect(find.text('Home Emby'), findsWidgets);
+      expect(find.text('https://emby.example.com/emby'), findsOneWidget);
+      expect(gateway.hasCredentialCalls, 1);
+    },
+  );
 }

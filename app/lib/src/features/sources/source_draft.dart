@@ -610,12 +610,108 @@ abstract final class SourceValidators {
   static String? httpUrl(String? v) {
     final value = v?.trim() ?? '';
     if (value.isEmpty) return SourcesStrings.errUrlRequired;
+    if (value.contains(RegExp(r'\s'))) return SourcesStrings.errUrlInvalid;
     final normalized = normalizeHttpUrl(value);
     final uri = Uri.tryParse(normalized);
     if (uri == null ||
         !(uri.scheme == 'http' || uri.scheme == 'https') ||
         uri.host.isEmpty) {
       return SourcesStrings.errUrlInvalid;
+    }
+    if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) {
+      return SourcesStrings.errPortInvalid;
+    }
+    return null;
+  }
+
+  /// Validates a multi-line alternate/fallback addresses field for [kind].
+  /// Blank lines are ignored; returns the first invalid line's error or `null`.
+  static String? alternateAddresses(SourceKindDto kind, String? v) {
+    final raw = v ?? '';
+    if (raw.trim().isEmpty) return null;
+    for (final line in raw.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      final error = alternateAddress(kind, trimmed);
+      if (error != null) return error;
+    }
+    return null;
+  }
+
+  /// Validates a single non-empty alternate/fallback address line for [kind].
+  static String? alternateAddress(SourceKindDto kind, String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return null;
+    return switch (kind) {
+      SourceKindDto.webDav ||
+      SourceKindDto.openSubsonic ||
+      SourceKindDto.jellyfin ||
+      SourceKindDto.emby ||
+      SourceKindDto.plex ||
+      SourceKindDto.dlna => httpUrl(value),
+      SourceKindDto.smb => _hostUriAlternate(
+        value,
+        scheme: 'smb',
+        requirePath: true,
+        missingPathError: SourcesStrings.errShareRequired,
+      ),
+      SourceKindDto.nfs => _hostUriAlternate(
+        value,
+        scheme: 'nfs',
+        requirePath: true,
+        missingPathError: SourcesStrings.errExportRequired,
+      ),
+      SourceKindDto.sftp => _hostUriAlternate(
+        value,
+        scheme: 'sftp',
+        requirePath: false,
+      ),
+      _ => null,
+    };
+  }
+
+  static String? _hostUriAlternate(
+    String value, {
+    required String scheme,
+    required bool requirePath,
+    String? missingPathError,
+  }) {
+    if (value.contains(RegExp(r'[\r\n]'))) return SourcesStrings.errHostInvalid;
+    final candidate = value.contains('://') ? value : '$scheme://$value';
+    final uri = Uri.tryParse(candidate);
+    if (uri == null ||
+        uri.scheme != scheme ||
+        uri.host.isEmpty ||
+        uri.host.contains(RegExp(r'\s'))) {
+      return SourcesStrings.errHostInvalid;
+    }
+    if (uri.hasPort && (uri.port < 1 || uri.port > 65535)) {
+      return SourcesStrings.errPortInvalid;
+    }
+    final afterScheme = candidate.substring(candidate.indexOf('://') + 3);
+    final withoutQuery = afterScheme.split(RegExp(r'[?#]')).first;
+    final slashIdx = withoutQuery.indexOf('/');
+    if (slashIdx != -1) {
+      final rawPath = withoutQuery.substring(slashIdx + 1);
+      final rawPathErr = subPath(rawPath);
+      if (rawPathErr != null) return rawPathErr;
+      try {
+        final decodedErr = subPath(Uri.decodeFull(rawPath));
+        if (decodedErr != null) return decodedErr;
+      } on ArgumentError {
+        return SourcesStrings.errPathInvalid;
+      }
+    }
+    final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (requirePath && segments.isEmpty) {
+      return missingPathError ?? SourcesStrings.errHostInvalid;
+    }
+    final pathErr = subPath(uri.path);
+    if (pathErr != null) return pathErr;
+    final subdir = uri.queryParameters['subdir'];
+    if (subdir != null) {
+      final subdirErr = subPath(subdir);
+      if (subdirErr != null) return subdirErr;
     }
     return null;
   }

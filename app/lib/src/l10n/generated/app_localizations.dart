@@ -15264,6 +15264,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Temporary or external tracks cannot be saved as a queue session'**
   String get queueStashUnsupportedTracks;
+
+  /// Error shown when a referenced saved queue session no longer exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue session not found'**
+  String get queueStashErrNotFound;
+
+  /// Error shown when trying to save the previously replaced unsaved queue after it is no longer available.
+  ///
+  /// In en, this message translates to:
+  /// **'No previous unsaved queue is available to save'**
+  String get queueStashErrNoPreviousQueue;
+
+  /// Error shown when switching to a saved queue session whose tracks were all deleted from the library.
+  ///
+  /// In en, this message translates to:
+  /// **'All tracks in this queue session have been removed from the library'**
+  String get queueStashErrAllTracksRemoved;
+
+  /// Error shown when attempting to switch queue sessions while participating as a member of a spatial soundfield.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the spatial soundfield before switching queues'**
+  String get queueStashErrSpatialMemberActive;
+
+  /// Error shown when the saved queue session limit has been reached.
+  ///
+  /// In en, this message translates to:
+  /// **'Reached the maximum of {limit} saved queue sessions; delete an old one first'**
+  String queueStashErrLimitReached(int limit);
+
+  /// Error shown when a queue session name exceeds the maximum character length.
+  ///
+  /// In en, this message translates to:
+  /// **'Session name cannot exceed {max} characters'**
+  String queueStashErrNameTooLong(int max);
 }
 
 class _AppLocalizationsDelegate

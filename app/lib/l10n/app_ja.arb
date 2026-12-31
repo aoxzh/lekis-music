@@ -2521,5 +2521,11 @@
   "queueStashQuickSaveTooltip": "現在のキューを保存",
   "queueStashMoreActions": "セッション操作",
   "queueStashCurrentQueueEmpty": "現在のキューは空です",
-  "queueStashUnsupportedTracks": "一時ファイルや外部キャストの曲はキューセッションとして保存できません"
+  "queueStashUnsupportedTracks": "一時ファイルや外部キャストの曲はキューセッションとして保存できません",
+  "queueStashErrNotFound": "キューセッションが見つかりません",
+  "queueStashErrNoPreviousQueue": "保存できる前の未保存キューがありません",
+  "queueStashErrAllTracksRemoved": "このキューセッションの曲はすべてライブラリから削除されたため復元できません",
+  "queueStashErrSpatialMemberActive": "キューを切り替える前に空間オーディオグループから退出してください",
+  "queueStashErrLimitReached": "保存済みキューセッションの上限（{limit} 件）に達しました。古いセッションを削除してください",
+  "queueStashErrNameTooLong": "セッション名は {max} 文字以内で入力してください"
 }

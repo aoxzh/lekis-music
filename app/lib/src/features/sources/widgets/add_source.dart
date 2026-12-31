@@ -1,5 +1,8 @@
 // “添加音源”流程：先选类型，再填一个尽量短的表单，连接并保存后立即开始扫描。
 
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -344,8 +347,6 @@ class _SourceFormState extends ConsumerState<SourceForm> {
 
   @override
   void dispose() {
-    _secret.clear();
-    _passphrase.clear();
     for (final c in [
       _port,
       _passphrase,
@@ -361,6 +362,18 @@ class _SourceFormState extends ConsumerState<SourceForm> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// OS password autofill is only supported on mobile; wrapping focused
+  /// password fields in [AutofillGroup] on desktop can crash native
+  /// `FlutterTextInputPlugin` when the form pane is swapped out via `setState`.
+  bool get _useAutofill => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  void _handleBack() {
+    FocusScope.of(context).unfocus();
+    _secret.clear();
+    _passphrase.clear();
+    widget.onBack();
   }
 
   Future<void> _pickFolder() async {
@@ -445,26 +458,31 @@ class _SourceFormState extends ConsumerState<SourceForm> {
   Future<void> _submit() async {
     if (!_canSubmit) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    FocusScope.of(context).unfocus();
     final draft = _draft();
     setState(() {
       _busy = true;
       _error = null;
     });
+    var completed = false;
     try {
       if (_isEdit) {
         final existing = _existing!;
         await ref.read(sourceActionsProvider).update(existing, draft);
+        if (!mounted) return;
         _secret.clear();
         _passphrase.clear();
-        if (!mounted) return;
+        FocusScope.of(context).unfocus();
         showFeatureSnack(context, SourcesStrings.savedChanges);
+        completed = true;
         widget.onDone(existing.id?.toInt() ?? 0);
         return;
       }
       final result = await ref.read(sourceActionsProvider).add(draft);
+      if (!mounted) return;
       _secret.clear();
       _passphrase.clear();
-      if (!mounted) return;
+      FocusScope.of(context).unfocus();
       final scanError = result.scanError;
       showFeatureSnack(
         context,
@@ -474,11 +492,12 @@ class _SourceFormState extends ConsumerState<SourceForm> {
             ? SourcesStrings.saved
             : SourcesStrings.savedNoScan,
       );
+      completed = true;
       widget.onDone(result.sourceId);
     } catch (e) {
       if (mounted) setState(() => _error = describeCoreError(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (!completed && mounted) setState(() => _busy = false);
     }
   }
 
@@ -672,6 +691,114 @@ class _SourceFormState extends ConsumerState<SourceForm> {
     final colors = context.lekisColors;
     final error = _error;
 
+    final Widget list = ListView(
+      padding: featureScrollPadding(context),
+      children: [
+        if (widget.showHeader) ...[
+          Row(
+            children: [
+              IconButton(
+                tooltip: SourcesStrings.back,
+                onPressed: _busy || _testing ? null : _handleBack,
+                icon: const Icon(Icons.arrow_back),
+              ),
+              const SizedBox(width: LekisSpacing.sm),
+              SourceKindBadge(icon: _kind.icon),
+              const SizedBox(width: LekisSpacing.md),
+              Expanded(
+                child: Text(_kind.label, style: theme.textTheme.headlineSmall),
+              ),
+            ],
+          ),
+          const SizedBox(height: LekisSpacing.xl),
+        ],
+        ..._fields(context),
+        _gap,
+        _text(
+          controller: _name,
+          label: SourcesStrings.fieldName,
+          hint: SourcesStrings.fieldNameHint,
+          action: TextInputAction.done,
+        ),
+        if (_isRemoteFilesystem) ...[_gap, _scanScopeSection(context)],
+        if (_isNetwork) ...[_gap, _moreOptions(context)],
+        if (_usesSecret && _useTypedSecret) ...[
+          const SizedBox(height: LekisSpacing.md),
+          Row(
+            children: [
+              Icon(
+                Icons.lock_outline,
+                size: LekisSpacing.lg,
+                color: colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: LekisSpacing.sm),
+              Expanded(
+                child: Text(
+                  SourcesStrings.credentialNotice,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (error != null) ...[
+          const SizedBox(height: LekisSpacing.lg),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: theme.textTheme.bodyMedium?.copyWith(color: colors.danger),
+            ),
+          ),
+        ],
+        const SizedBox(height: LekisSpacing.xl),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: LekisSpacing.sm,
+          runSpacing: LekisSpacing.sm,
+          children: [
+            TextButton(
+              onPressed: _busy || _testing ? null : _handleBack,
+              child: Text(SourcesStrings.cancel),
+            ),
+            // 本地文件夹没有“连接”可测，选好文件夹直接添加即可。
+            if (_isNetwork)
+              OutlinedButton.icon(
+                key: const ValueKey('source-form-test'),
+                onPressed: _canSubmit ? _test : null,
+                icon: _testing
+                    ? const SizedBox.square(
+                        dimension: LekisSpacing.lg,
+                        child: CircularProgressIndicator(
+                          strokeWidth: LekisSpacing.xxs,
+                        ),
+                      )
+                    : const Icon(Icons.wifi_tethering),
+                label: Text(
+                  _testing
+                      ? SourcesStrings.testing
+                      : SourcesStrings.testConnection,
+                ),
+              ),
+            FilledButton.icon(
+              onPressed: _canSubmit ? _submit : null,
+              icon: _busy
+                  ? const SizedBox.square(
+                      dimension: LekisSpacing.lg,
+                      child: CircularProgressIndicator(
+                        strokeWidth: LekisSpacing.xxs,
+                      ),
+                    )
+                  : const Icon(Icons.check),
+              label: Text(_submitLabel),
+            ),
+          ],
+        ),
+      ],
+    );
+
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -679,120 +806,7 @@ class _SourceFormState extends ConsumerState<SourceForm> {
         child: Form(
           key: _formKey,
           autovalidateMode: AutovalidateMode.onUserInteraction,
-          child: AutofillGroup(
-            child: ListView(
-              padding: featureScrollPadding(context),
-              children: [
-                if (widget.showHeader) ...[
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: SourcesStrings.back,
-                        onPressed: _busy || _testing ? null : widget.onBack,
-                        icon: const Icon(Icons.arrow_back),
-                      ),
-                      const SizedBox(width: LekisSpacing.sm),
-                      SourceKindBadge(icon: _kind.icon),
-                      const SizedBox(width: LekisSpacing.md),
-                      Expanded(
-                        child: Text(
-                          _kind.label,
-                          style: theme.textTheme.headlineSmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: LekisSpacing.xl),
-                ],
-                ..._fields(context),
-                _gap,
-                _text(
-                  controller: _name,
-                  label: SourcesStrings.fieldName,
-                  hint: SourcesStrings.fieldNameHint,
-                  action: TextInputAction.done,
-                ),
-                if (_isRemoteFilesystem) ...[_gap, _scanScopeSection(context)],
-                if (_isNetwork) ...[_gap, _moreOptions(context)],
-                if (_usesSecret && _useTypedSecret) ...[
-                  const SizedBox(height: LekisSpacing.md),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.lock_outline,
-                        size: LekisSpacing.lg,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: LekisSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          SourcesStrings.credentialNotice,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                if (error != null) ...[
-                  const SizedBox(height: LekisSpacing.lg),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.danger,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: LekisSpacing.xl),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: LekisSpacing.sm,
-                  runSpacing: LekisSpacing.sm,
-                  children: [
-                    TextButton(
-                      onPressed: _busy || _testing ? null : widget.onBack,
-                      child: Text(SourcesStrings.cancel),
-                    ),
-                    // 本地文件夹没有“连接”可测，选好文件夹直接添加即可。
-                    if (_isNetwork)
-                      OutlinedButton.icon(
-                        key: const ValueKey('source-form-test'),
-                        onPressed: _canSubmit ? _test : null,
-                        icon: _testing
-                            ? const SizedBox.square(
-                                dimension: LekisSpacing.lg,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: LekisSpacing.xxs,
-                                ),
-                              )
-                            : const Icon(Icons.wifi_tethering),
-                        label: Text(
-                          _testing
-                              ? SourcesStrings.testing
-                              : SourcesStrings.testConnection,
-                        ),
-                      ),
-                    FilledButton.icon(
-                      onPressed: _canSubmit ? _submit : null,
-                      icon: _busy
-                          ? const SizedBox.square(
-                              dimension: LekisSpacing.lg,
-                              child: CircularProgressIndicator(
-                                strokeWidth: LekisSpacing.xxs,
-                              ),
-                            )
-                          : const Icon(Icons.check),
-                      label: Text(_submitLabel),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+          child: _useAutofill ? AutofillGroup(child: list) : list,
         ),
       ),
     );

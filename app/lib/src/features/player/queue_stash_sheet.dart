@@ -15,6 +15,9 @@ import 'package:lekis/src/widgets/action_menu.dart';
 import 'package:lekis/src/widgets/adaptive_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
+export 'package:lekis/src/features/player/queue_stash_providers.dart'
+    show maxQueueStashNameChars;
+
 part 'queue_stash_sheet_widgets.dart';
 
 /// Opens the canonical Queue Sessions / Queue Stash sheet (centered dialog on
@@ -28,9 +31,6 @@ Future<void> showQueueStashSheet(BuildContext context) {
   );
 }
 
-/// Matches `MAX_QUEUE_STASH_NAME_CHARS` in `lekis-library`.
-const int maxQueueStashNameChars = 120;
-
 /// Prompts the user for a queue session name; returns `null` when cancelled.
 Future<String?> askQueueStashName(
   BuildContext context, {
@@ -43,6 +43,12 @@ Future<String?> askQueueStashName(
       ? String.fromCharCodes(initial.runes.take(maxQueueStashNameChars))
       : initial;
   final controller = TextEditingController(text: initialText);
+  if (initialText.isNotEmpty) {
+    controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: initialText.length,
+    );
+  }
   final fieldKey = GlobalKey<FormFieldState<String>>();
   final result = await showLekisPanel<String>(
     context,
@@ -262,6 +268,7 @@ class QueueStashSheet extends ConsumerWidget {
     final stashes = stashesAsync.value ?? const [];
     final activeId = ref.watch(activeQueueStashIdProvider);
     final activeStash = ref.watch(activeQueueStashProvider);
+    final switchingId = ref.watch(queueStashSwitchingIdProvider);
     final queueLength = ref.watch(
       playbackProvider.select((s) => s.queueLength),
     );
@@ -353,6 +360,8 @@ class QueueStashSheet extends ConsumerWidget {
                     key: ValueKey('queue-stash.sheet.item-${stashes[i].id}'),
                     stash: stashes[i],
                     isActive: activeId == stashes[i].id,
+                    isSwitching: switchingId != null,
+                    isSwitchingThis: switchingId == stashes[i].id,
                     canOverwrite: queueLength > 0,
                     onSwitch: (autoPlay) async {
                       final res = await ref

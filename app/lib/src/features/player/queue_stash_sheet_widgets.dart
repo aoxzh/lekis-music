@@ -157,6 +157,8 @@ class _QueueStashListItem extends StatelessWidget {
     super.key,
     required this.stash,
     required this.isActive,
+    required this.isSwitching,
+    this.isSwitchingThis = false,
     required this.canOverwrite,
     required this.onSwitch,
     required this.onOverwrite,
@@ -166,6 +168,8 @@ class _QueueStashListItem extends StatelessWidget {
 
   final QueueStashSummaryDto stash;
   final bool isActive;
+  final bool isSwitching;
+  final bool isSwitchingThis;
   final bool canOverwrite;
   final Future<void> Function(bool autoPlay) onSwitch;
   final VoidCallback onOverwrite;
@@ -179,11 +183,13 @@ class _QueueStashListItem extends StatelessWidget {
         _StashItemAction.resume,
         Icons.play_arrow_rounded,
         arb.queueStashResume,
+        enabled: !isSwitching,
       ),
       LekisMenuAction(
         _StashItemAction.loadPaused,
         Icons.pause_circle_outline_rounded,
         arb.queueStashLoadPaused,
+        enabled: !isSwitching,
       ),
       LekisMenuAction(
         _StashItemAction.overwrite,
@@ -281,7 +287,7 @@ class _QueueStashListItem extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             borderRadius: radius,
-            onTap: () => unawaited(onSwitch(true)),
+            onTap: isSwitching ? null : () => unawaited(onSwitch(true)),
             onLongPress: () => unawaited(_openContextMenu(context, null)),
             onSecondaryTapUp: (e) =>
                 unawaited(_openContextMenu(context, e.globalPosition)),
@@ -377,12 +383,19 @@ class _QueueStashListItem extends StatelessWidget {
                     tooltip: arb.queueStashResume,
                     style: LekisButtonStyles.compactIcon(context),
                     color: colors.accent,
-                    onPressed: () => unawaited(onSwitch(true)),
-                    icon: Icon(
-                      isActive
-                          ? Icons.graphic_eq_rounded
-                          : Icons.play_arrow_rounded,
-                    ),
+                    onPressed: isSwitching
+                        ? null
+                        : () => unawaited(onSwitch(true)),
+                    icon: isSwitchingThis
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            isActive
+                                ? Icons.graphic_eq_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
                   ),
                   LekisActionMenuButton<_StashItemAction>(
                     key: ValueKey('queue-stash.sheet.more-${stash.id}'),

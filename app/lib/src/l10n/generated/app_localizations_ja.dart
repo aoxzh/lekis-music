@@ -8586,4 +8586,28 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get queueStashUnsupportedTracks =>
       '一時ファイルや外部キャストの曲はキューセッションとして保存できません';
+
+  @override
+  String get queueStashErrNotFound => 'キューセッションが見つかりません';
+
+  @override
+  String get queueStashErrNoPreviousQueue => '保存できる前の未保存キューがありません';
+
+  @override
+  String get queueStashErrAllTracksRemoved =>
+      'このキューセッションの曲はすべてライブラリから削除されたため復元できません';
+
+  @override
+  String get queueStashErrSpatialMemberActive =>
+      'キューを切り替える前に空間オーディオグループから退出してください';
+
+  @override
+  String queueStashErrLimitReached(int limit) {
+    return '保存済みキューセッションの上限（$limit 件）に達しました。古いセッションを削除してください';
+  }
+
+  @override
+  String queueStashErrNameTooLong(int max) {
+    return 'セッション名は $max 文字以内で入力してください';
+  }
 }
