@@ -8511,6 +8511,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String queueStashErrNameTooLong(int max) {
     return '队列暂存名称不能超过 $max 个字符';
   }
+
+  @override
+  String get sourcesAuthApiKey => 'API 密钥';
+
+  @override
+  String get sourcesAuthUsernamePassword => '用户名与密码';
+
+  @override
+  String get sourcesPasswordLoginNotice => '仅登录一次换取访问令牌，应用不会保存你的密码。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -17024,4 +17033,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String queueStashErrNameTooLong(int max) {
     return '佇列暫存名稱不能超過 $max 個字元';
   }
+
+  @override
+  String get sourcesAuthApiKey => 'API 金鑰';
+
+  @override
+  String get sourcesAuthUsernamePassword => '使用者名稱與密碼';
+
+  @override
+  String get sourcesPasswordLoginNotice => '僅登入一次以換取存取權杖，應用程式不會儲存你的密碼。';
 }

@@ -18,12 +18,31 @@ class SourceCredentialService {
   final String Function() _newRef;
 
   /// 新音源：有密码时先生成引用并写凭据，再保存配置。保存失败会清掉刚写的凭据。
+  ///
+  /// Jellyfin / Emby 用户名密码模式下，先调用 `loginMediaServer` 在 Rust 侧换取
+  /// AccessToken 并直接加密写入 `ref`（密码永不落盘），登录失败则直接抛出且不留孤儿音源。
   Future<int> add(SourceDraft draft) async {
     final secret = draft.credentialSecret;
     final usesSecret = draft.usesCredential && secret.isNotEmpty;
     final ref = usesSecret ? _newRef() : null;
     if (ref != null) {
-      await _gateway.setCredential(ref, secret);
+      if (draft.usesMediaServerPasswordAuth) {
+        try {
+          final login = await _gateway.loginMediaServer(
+            kind: draft.kind,
+            baseUrl: normalizeHttpUrl(draft.url),
+            username: draft.username.trim(),
+            password: secret,
+            credentialRef: ref,
+          );
+          _applyLoginResult(draft, login, fillName: true);
+        } catch (_) {
+          draft.forgetSecret();
+          rethrow;
+        }
+      } else {
+        await _gateway.setCredential(ref, secret);
+      }
     }
     try {
       return await _gateway.addSource(draft.toConfig(credentialRef: ref));
@@ -57,7 +76,23 @@ class SourceCredentialService {
 
     final createdRef = ref != null && ref != oldRef;
     if (secretToWrite != null) {
-      await _gateway.setCredential(ref!, secretToWrite);
+      if (draft.usesMediaServerPasswordAuth) {
+        try {
+          final login = await _gateway.loginMediaServer(
+            kind: draft.kind,
+            baseUrl: normalizeHttpUrl(draft.url),
+            username: draft.username.trim(),
+            password: secretToWrite,
+            credentialRef: ref!,
+          );
+          _applyLoginResult(draft, login, fillName: false);
+        } catch (_) {
+          draft.forgetSecret();
+          rethrow;
+        }
+      } else {
+        await _gateway.setCredential(ref!, secretToWrite);
+      }
     }
     try {
       await _gateway.updateSource(
@@ -145,13 +180,68 @@ class SourceCredentialService {
         ? _newRef()
         : null;
     final ref = tempRef ?? (draft.usesCredential ? existingRef : null);
+    var effectiveUrl = draft.url;
+    var effectiveUserId = draft.userId;
     if (tempRef != null) {
-      await _gateway.setCredential(tempRef, secret);
+      if (draft.usesMediaServerPasswordAuth) {
+        final login = await _gateway.loginMediaServer(
+          kind: draft.kind,
+          baseUrl: normalizeHttpUrl(draft.url),
+          username: draft.username.trim(),
+          password: secret,
+          credentialRef: tempRef,
+        );
+        if (login.userId.trim().isNotEmpty) {
+          effectiveUserId = login.userId.trim();
+        }
+        if (login.resolvedBaseUrl.trim().isNotEmpty) {
+          effectiveUrl = login.resolvedBaseUrl.trim();
+        }
+      } else {
+        await _gateway.setCredential(tempRef, secret);
+      }
     }
     try {
-      return await action(draft.toConfig(credentialRef: ref));
+      final effectiveDraft =
+          effectiveUrl == draft.url && effectiveUserId == draft.userId
+          ? draft
+          : SourceDraft(
+              kind: draft.kind,
+              name: draft.name,
+              host: draft.host,
+              share: draft.share,
+              path: draft.path,
+              url: effectiveUrl,
+              username: draft.username,
+              guest: draft.guest,
+              port: draft.port,
+              useKey: draft.useKey,
+              usePasswordAuth: draft.usePasswordAuth,
+              userId: effectiveUserId,
+              alternateAddresses: draft.alternateAddresses,
+              scanMode: draft.scanMode,
+              includeFolders: draft.includeFolders,
+              includeFiles: draft.includeFiles,
+              fastScan: draft.fastScan,
+            );
+      return await action(effectiveDraft.toConfig(credentialRef: ref));
     } finally {
       if (tempRef != null) await _deleteQuietly(tempRef);
+    }
+  }
+
+  void _applyLoginResult(
+    SourceDraft draft,
+    MediaServerLoginDto login, {
+    required bool fillName,
+  }) {
+    final userId = login.userId.trim();
+    if (userId.isNotEmpty) draft.userId = userId;
+    final resolvedUrl = login.resolvedBaseUrl.trim();
+    if (resolvedUrl.isNotEmpty) draft.url = resolvedUrl;
+    if (fillName && draft.name.trim().isEmpty) {
+      final serverName = login.serverName?.trim() ?? '';
+      if (serverName.isNotEmpty) draft.name = serverName;
     }
   }
 

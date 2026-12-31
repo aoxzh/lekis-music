@@ -216,6 +216,133 @@ void main() {
       expect(gateway.credentials['ref-existing'], 'old-secret');
     },
   );
+
+  test('Emby password auth calls loginMediaServer before addSource and never stores password in options', () async {
+    gateway.nextLogin = const MediaServerLoginDto(
+      userId: 'emby-uid-42',
+      serverName: 'Living Room Emby',
+      resolvedBaseUrl: 'http://192.168.1.10:8096/emby',
+    );
+    final draft = SourceDraft(
+      kind: SourceKindDto.emby,
+      url: 'http://192.168.1.10:8096',
+      username: 'alice',
+      secret: 'top-secret-pw',
+      usePasswordAuth: true,
+    );
+
+    final id = await service.add(draft);
+
+    expect(id, gateway.nextId);
+    expect(gateway.calls, ['login:ref-1', 'add']);
+    expect(draft.secret, isEmpty);
+    final saved = gateway.lastAdded!;
+    expect(saved.credentialRef, 'ref-1');
+    expect(saved.name, 'Living Room Emby');
+    expect(saved.addresses, ['http://192.168.1.10:8096/emby']);
+    expect(saved.options['username'], 'alice');
+    expect(saved.options['user_id'], 'emby-uid-42');
+    expect(saved.options.values.contains('top-secret-pw'), isFalse);
+    expect(gateway.credentials['ref-1'], isNot('top-secret-pw'));
+  });
+
+  test('Emby password auth login failure leaves no orphan source and clears secret', () async {
+    gateway.loginError = StateError('invalid credentials');
+    final draft = SourceDraft(
+      kind: SourceKindDto.emby,
+      url: 'http://192.168.1.10:8096',
+      username: 'alice',
+      secret: 'wrong-pw',
+      usePasswordAuth: true,
+    );
+
+    await expectLater(service.add(draft), throwsStateError);
+
+    expect(gateway.calls, ['login:ref-1']);
+    expect(gateway.lastAdded, isNull);
+    expect(gateway.credentials, isEmpty);
+    expect(draft.secret, isEmpty);
+  });
+
+  test(
+    'Emby password auth addSource failure deletes newly stored access token',
+    () async {
+      gateway.addError = StateError('db error');
+      final draft = SourceDraft(
+        kind: SourceKindDto.emby,
+        url: 'http://192.168.1.10:8096',
+        username: 'alice',
+        secret: 'good-pw',
+        usePasswordAuth: true,
+      );
+
+      await expectLater(service.add(draft), throwsStateError);
+
+      expect(gateway.calls, ['login:ref-1', 'add', 'delete:ref-1']);
+      expect(gateway.credentials, isEmpty);
+      expect(draft.secret, isEmpty);
+    },
+  );
+
+  test('editing password-auth Jellyfin without password preserves token and user_id; switching to API key clears them', () async {
+    const existing = SourceConfigDto(
+      id: 9,
+      kind: SourceKindDto.jellyfin,
+      name: 'My Jellyfin',
+      addresses: ['http://jf.local:8096'],
+      rootPath: '',
+      credentialRef: 'ref-jf',
+      options: {'username': 'bob', 'user_id': 'jf-user-9'},
+      enabled: true,
+    );
+    gateway.credentials['ref-jf'] = 'stored-token';
+
+    final metaDraft = SourceDraft.fromConfig(existing)..name = 'Renamed JF';
+    expect(metaDraft.usePasswordAuth, isTrue);
+    expect(metaDraft.userId, 'jf-user-9');
+
+    await service.update(existing, metaDraft);
+    expect(gateway.calls, ['update']);
+    expect(gateway.lastUpdated!.name, 'Renamed JF');
+    expect(gateway.lastUpdated!.credentialRef, 'ref-jf');
+    expect(gateway.lastUpdated!.options['username'], 'bob');
+    expect(gateway.lastUpdated!.options['user_id'], 'jf-user-9');
+
+    // Switch to API key mode -> writes API key and clears username/user_id.
+    gateway.calls.clear();
+    final apiKeyDraft = SourceDraft.fromConfig(existing)
+      ..usePasswordAuth = false
+      ..secret = 'fresh-api-key';
+    await service.update(existing, apiKeyDraft);
+    expect(gateway.calls, ['set:ref-jf', 'update']);
+    expect(gateway.credentials['ref-jf'], 'fresh-api-key');
+    expect(gateway.lastUpdated!.options.containsKey('username'), isFalse);
+    expect(gateway.lastUpdated!.options.containsKey('user_id'), isFalse);
+  });
+
+  test('testDraft in Emby password mode logs into a temporary ref and deletes it afterwards', () async {
+    gateway.nextLogin = const MediaServerLoginDto(
+      userId: 'emby-u1',
+      serverName: 'Test Emby',
+      resolvedBaseUrl: 'http://192.168.1.10:8096/emby',
+    );
+    final draft = SourceDraft(
+      kind: SourceKindDto.emby,
+      url: 'http://192.168.1.10:8096',
+      username: 'alice',
+      secret: 'pw-123',
+      usePasswordAuth: true,
+    );
+
+    await service.testDraft(draft);
+
+    expect(gateway.calls, ['login:ref-1', 'test', 'delete:ref-1']);
+    expect(gateway.lastTested!.addresses, ['http://192.168.1.10:8096/emby']);
+    expect(gateway.lastTested!.options['user_id'], 'emby-u1');
+    expect(gateway.lastTested!.options['username'], 'alice');
+    expect(gateway.lastTested!.options.values.contains('pw-123'), isFalse);
+    expect(gateway.credentials, isEmpty);
+  });
 }
 
 class _FakeGateway implements SourceGateway {
@@ -228,6 +355,8 @@ class _FakeGateway implements SourceGateway {
   Object? addError;
   Object? removeError;
   Object? testError;
+  Object? loginError;
+  MediaServerLoginDto? nextLogin;
   bool failDeleteCredential = false;
 
   @override
@@ -293,4 +422,23 @@ class _FakeGateway implements SourceGateway {
   @override
   bool hasCredential(String credentialRef) =>
       credentials.containsKey(credentialRef);
+
+  @override
+  Future<MediaServerLoginDto> loginMediaServer({
+    required SourceKindDto kind,
+    required String baseUrl,
+    required String username,
+    required String password,
+    required String credentialRef,
+  }) async {
+    calls.add('login:$credentialRef');
+    if (loginError != null) throw loginError!;
+    credentials[credentialRef] = 'access-token-for-$username';
+    return nextLogin ??
+        MediaServerLoginDto(
+          userId: 'uid-$username',
+          serverName: null,
+          resolvedBaseUrl: baseUrl,
+        );
+  }
 }

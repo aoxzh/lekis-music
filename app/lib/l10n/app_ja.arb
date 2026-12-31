@@ -2527,5 +2527,8 @@
   "queueStashErrAllTracksRemoved": "このキューセッションの曲はすべてライブラリから削除されたため復元できません",
   "queueStashErrSpatialMemberActive": "キューを切り替える前に空間オーディオグループから退出してください",
   "queueStashErrLimitReached": "保存済みキューセッションの上限（{limit} 件）に達しました。古いセッションを削除してください",
-  "queueStashErrNameTooLong": "セッション名は {max} 文字以内で入力してください"
+  "queueStashErrNameTooLong": "セッション名は {max} 文字以内で入力してください",
+  "sourcesAuthApiKey": "API キー",
+  "sourcesAuthUsernamePassword": "ユーザー名とパスワード",
+  "sourcesPasswordLoginNotice": "一度だけサインインしてアクセストークンを取得します。パスワードは保存されません。"
 }

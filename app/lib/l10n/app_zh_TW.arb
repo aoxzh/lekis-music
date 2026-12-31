@@ -2527,5 +2527,8 @@
   "queueStashErrAllTracksRemoved": "此佇列暫存中的曲目已全部從媒體庫移除，無法還原",
   "queueStashErrSpatialMemberActive": "請先退出空間聲場後再切換佇列",
   "queueStashErrLimitReached": "已達到佇列暫存上限（最多 {limit} 筆），請先清理舊暫存",
-  "queueStashErrNameTooLong": "佇列暫存名稱不能超過 {max} 個字元"
+  "queueStashErrNameTooLong": "佇列暫存名稱不能超過 {max} 個字元",
+  "sourcesAuthApiKey": "API 金鑰",
+  "sourcesAuthUsernamePassword": "使用者名稱與密碼",
+  "sourcesPasswordLoginNotice": "僅登入一次以換取存取權杖，應用程式不會儲存你的密碼。"
 }

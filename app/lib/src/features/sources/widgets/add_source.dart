@@ -26,6 +26,7 @@ import 'plex_pin_dialog.dart';
 import 'remote_folder_picker.dart';
 import 'source_status.dart';
 
+part 'add_source_chooser.dart';
 part 'add_source_fields.dart';
 
 const _gap = SizedBox(height: LekisSpacing.md);
@@ -162,86 +163,6 @@ class EditSourcePage extends StatelessWidget {
   );
 }
 
-class SourceKindChooser extends StatelessWidget {
-  const SourceKindChooser({
-    super.key,
-    required this.onChoose,
-    required this.onDiscovered,
-    this.onCancel,
-  });
-
-  final ValueChanged<SourceKindDto> onChoose;
-
-  /// 点了一条局域网发现结果：直接带着地址进入对应表单。
-  final ValueChanged<DiscoveredServiceDto> onDiscovered;
-  final VoidCallback? onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget group(String title, List<SourceKindDto> kinds) => SettingsSection(
-      title: title,
-      children: [
-        for (final kind in kinds)
-          SettingsTile(
-            icon: kind.icon,
-            title: kind.label,
-            subtitle: kind.hint == null ? null : Text(kind.hint!),
-            onTap: () => onChoose(kind),
-            chevron: true,
-          ),
-      ],
-    );
-
-    return SettingsListView(
-      children: [
-        SettingsSection(
-          title: SourcesStrings.chooseKind,
-          trailing: onCancel == null
-              ? null
-              : IconButton(
-                  tooltip: SourcesStrings.cancel,
-                  onPressed: onCancel,
-                  icon: const Icon(Icons.close_rounded),
-                ),
-          children: [
-            SettingsTile(
-              key: const ValueKey('add-source-local'),
-              icon: SourceKindDto.local.icon,
-              title: SourcesStrings.kindLocal,
-              subtitle: Text(SourcesStrings.kindLocalFeaturedHint),
-              annotation: SourcesStrings.recommended,
-              chevron: true,
-              onTap: () => onChoose(SourceKindDto.local),
-            ),
-            SettingsTile(
-              icon: Icons.extension_outlined,
-              title: PluginStrings.importSource,
-              chevron: true,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const PluginsPage()),
-              ),
-            ),
-          ],
-        ),
-        LanDiscoverySection(onPick: onDiscovered),
-        group(SourcesStrings.groupNetworkShare, const [
-          SourceKindDto.smb,
-          SourceKindDto.webDav,
-          SourceKindDto.nfs,
-          SourceKindDto.sftp,
-        ]),
-        group(SourcesStrings.groupMediaServer, const [
-          SourceKindDto.openSubsonic,
-          SourceKindDto.jellyfin,
-          SourceKindDto.emby,
-          SourceKindDto.plex,
-          SourceKindDto.dlna,
-        ]),
-      ],
-    );
-  }
-}
-
 /// 某一种音源的表单。
 class SourceForm extends ConsumerStatefulWidget {
   const SourceForm({
@@ -290,6 +211,15 @@ class _SourceFormState extends ConsumerState<SourceForm> {
   /// 编辑时已保存的 SFTP 认证方式；切换方式后必须重新输入凭据。
   bool _savedUseKey = false;
 
+  /// Jellyfin / Emby 用用户名与密码换取 AccessToken（默认 API Key）。
+  bool _usePasswordAuth = false;
+
+  /// 编辑时已保存的 Jellyfin / Emby 认证方式与用户名。
+  bool _savedUsePasswordAuth = false;
+  String _savedUsername = '';
+  bool _lastUsernameChanged = false;
+  String _userId = '';
+
   /// 「列出共享 / 导出」的结果；`null` 表示还没列过。
   List<ShareDto>? _shares;
   bool _loadingShares = false;
@@ -311,6 +241,8 @@ class _SourceFormState extends ConsumerState<SourceForm> {
   SourceConfigDto? get _existing => widget.existing;
   bool get _isEdit => _existing != null;
   bool get _isRemoteFilesystem => _kind.isNetwork && _kind.isFilesystem;
+  bool get _isMediaServerPasswordKind =>
+      _kind == SourceKindDto.emby || _kind == SourceKindDto.jellyfin;
 
   @override
   void initState() {
@@ -335,6 +267,10 @@ class _SourceFormState extends ConsumerState<SourceForm> {
     _port.text = initial.port;
     _useKey = initial.useKey;
     _savedUseKey = initial.useKey;
+    _usePasswordAuth = initial.usePasswordAuth;
+    _savedUsePasswordAuth = initial.usePasswordAuth;
+    _savedUsername = initial.username.trim();
+    _userId = initial.userId;
     _alternates.text = initial.alternateAddresses.join('\n');
     _localPath = initial.kind == SourceKindDto.local && initial.path.isNotEmpty
         ? initial.path
@@ -402,12 +338,25 @@ class _SourceFormState extends ConsumerState<SourceForm> {
       (_kind != SourceKindDto.local || _localPath != null);
 
   /// 编辑时密码已经保存在核心：没点“替换密码”就不带任何 secret。
-  /// SFTP 换了认证方式（密码 ↔ 私钥）时旧凭据没法用，必须重新输入。
+  /// 切换认证方式（SFTP 密码 ↔ 私钥、Emby/Jellyfin API Key ↔ 用户名密码）或修改登录用户名时
+  /// 旧凭据没法用，必须重新输入。
   bool get _useTypedSecret =>
-      !_guest && (!_credentialSaved || _replaceSecret || _authModeChanged);
+      !_guest && (!_credentialSaved || _replaceSecret || _needsReauth);
 
   bool get _authModeChanged =>
-      _isEdit && _kind == SourceKindDto.sftp && _useKey != _savedUseKey;
+      _isEdit &&
+      ((_kind == SourceKindDto.sftp && _useKey != _savedUseKey) ||
+          (_isMediaServerPasswordKind &&
+              _usePasswordAuth != _savedUsePasswordAuth));
+
+  bool get _usernameChanged =>
+      _isEdit &&
+      _isMediaServerPasswordKind &&
+      _savedUsePasswordAuth &&
+      _usePasswordAuth &&
+      _username.text.trim() != _savedUsername;
+
+  bool get _needsReauth => _authModeChanged || _usernameChanged;
 
   bool get _usesSecret => switch (_kind) {
     SourceKindDto.local || SourceKindDto.nfs => false,
@@ -432,12 +381,16 @@ class _SourceFormState extends ConsumerState<SourceForm> {
     share: _share.text,
     path: _kind == SourceKindDto.local ? (_localPath ?? '') : _path.text,
     url: _url.text,
-    username: _guest ? '' : _username.text,
+    username: _guest || (_isMediaServerPasswordKind && !_usePasswordAuth)
+        ? ''
+        : _username.text,
     secret: _useTypedSecret ? _secret.text : '',
     guest: _guest,
     port: _port.text,
     useKey: _kind == SourceKindDto.sftp && _useKey,
     keyPassphrase: _useTypedSecret && _useKey ? _passphrase.text : '',
+    usePasswordAuth: _isMediaServerPasswordKind && _usePasswordAuth,
+    userId: _isMediaServerPasswordKind && _usePasswordAuth ? _userId : '',
     // 备用地址只对网络音源有意义；本地文件夹永远只有一个路径。
     alternateAddresses: _isNetwork
         ? _alternates.text
@@ -734,7 +687,9 @@ class _SourceFormState extends ConsumerState<SourceForm> {
               const SizedBox(width: LekisSpacing.sm),
               Expanded(
                 child: Text(
-                  SourcesStrings.credentialNotice,
+                  _isMediaServerPasswordKind && _usePasswordAuth
+                      ? SourcesStrings.passwordLoginNotice
+                      : SourcesStrings.credentialNotice,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),

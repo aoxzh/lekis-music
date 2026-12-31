@@ -2527,5 +2527,8 @@
   "queueStashErrAllTracksRemoved": "该队列暂存中的曲目已全部从资料库移除，无法恢复",
   "queueStashErrSpatialMemberActive": "请先退出空间声场后再切换队列",
   "queueStashErrLimitReached": "已达到队列暂存上限（最多 {limit} 条），请先清理旧暂存",
-  "queueStashErrNameTooLong": "队列暂存名称不能超过 {max} 个字符"
+  "queueStashErrNameTooLong": "队列暂存名称不能超过 {max} 个字符",
+  "sourcesAuthApiKey": "API 密钥",
+  "sourcesAuthUsernamePassword": "用户名与密码",
+  "sourcesPasswordLoginNotice": "仅登录一次换取访问令牌，应用不会保存你的密码。"
 }

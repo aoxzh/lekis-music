@@ -85,6 +85,8 @@ class SourceDraft {
     this.port = '',
     this.useKey = false,
     this.keyPassphrase = '',
+    this.usePasswordAuth = false,
+    this.userId = '',
     this.alternateAddresses = const [],
     this.scanMode = SourceScanMode.all,
     this.includeFolders = const [],
@@ -176,11 +178,18 @@ class SourceDraft {
           SourceKindDto.dlna:
         final uri = Uri.tryParse(address);
         final user = optionUser.isNotEmpty ? optionUser : _userFromUri(uri);
+        final userId = (config.options['user_id'] ?? '').trim();
+        final usePasswordAuth =
+            (config.kind == SourceKindDto.emby ||
+                config.kind == SourceKindDto.jellyfin) &&
+            user.isNotEmpty;
         return SourceDraft(
           kind: config.kind,
           name: config.name,
           url: displayAddress(address),
           username: user,
+          usePasswordAuth: usePasswordAuth,
+          userId: userId,
           alternateAddresses: config.addresses.skip(1).toList(growable: false),
           scanMode: scanMode,
           includeFolders: includeFolders,
@@ -272,6 +281,18 @@ class SourceDraft {
   /// SFTP 私钥的 passphrase（可选）。和私钥一起存进凭据库，同样不进配置。
   String keyPassphrase;
 
+  /// Jellyfin / Emby: sign in once with username + password to obtain an
+  /// access token stored in Rust `CredentialStore` (password is never saved).
+  bool usePasswordAuth;
+
+  /// Jellyfin / Emby: resolved server user ID persisted in `options["user_id"]`.
+  String userId;
+
+  /// Whether this draft uses Jellyfin/Emby username+password sign-in flow.
+  bool get usesMediaServerPasswordAuth =>
+      (kind == SourceKindDto.emby || kind == SourceKindDto.jellyfin) &&
+      usePasswordAuth;
+
   /// 备用地址（家里 NAS / Tailscale / 外网）。按顺序尝试，失败自动切下一个。
   final List<String> alternateAddresses;
 
@@ -352,10 +373,17 @@ class SourceDraft {
         if (username.trim().isNotEmpty) {
           options['username'] = username.trim();
         }
-      case SourceKindDto.jellyfin ||
-          SourceKindDto.emby ||
-          SourceKindDto.plex ||
-          SourceKindDto.dlna:
+      case SourceKindDto.jellyfin || SourceKindDto.emby:
+        address = normalizeHttpUrl(url);
+        if (usePasswordAuth) {
+          if (username.trim().isNotEmpty) {
+            options['username'] = username.trim();
+          }
+          if (userId.trim().isNotEmpty) {
+            options['user_id'] = userId.trim();
+          }
+        }
+      case SourceKindDto.plex || SourceKindDto.dlna:
         address = normalizeHttpUrl(url);
       case SourceKindDto.nfs:
         address = _nfsUrl();

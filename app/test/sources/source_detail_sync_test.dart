@@ -98,6 +98,22 @@ class _SpyCredentialGateway implements SourceGateway {
     hasCredentialCalls++;
     return savedRefs.contains(credentialRef);
   }
+
+  @override
+  Future<MediaServerLoginDto> loginMediaServer({
+    required SourceKindDto kind,
+    required String baseUrl,
+    required String username,
+    required String password,
+    required String credentialRef,
+  }) async {
+    savedRefs.add(credentialRef);
+    return MediaServerLoginDto(
+      userId: 'user-1',
+      serverName: 'Test Server',
+      resolvedBaseUrl: baseUrl,
+    );
+  }
 }
 
 class _SpySyncGateway implements SyncGateway {

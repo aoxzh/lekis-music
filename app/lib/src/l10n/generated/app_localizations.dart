@@ -15300,6 +15300,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Session name cannot exceed {max} characters'**
   String queueStashErrNameTooLong(int max);
+
+  /// Auth mode segment label for connecting to Emby or Jellyfin with an API key.
+  ///
+  /// In en, this message translates to:
+  /// **'API Key'**
+  String get sourcesAuthApiKey;
+
+  /// Auth mode segment label for connecting to Emby or Jellyfin with a username and password.
+  ///
+  /// In en, this message translates to:
+  /// **'Username & Password'**
+  String get sourcesAuthUsernamePassword;
+
+  /// Privacy notice explaining that Emby/Jellyfin password sign-in only stores the returned access token and never stores the password.
+  ///
+  /// In en, this message translates to:
+  /// **'Signs in once to obtain an access token. Your password is never saved.'**
+  String get sourcesPasswordLoginNotice;
 }
 
 class _AppLocalizationsDelegate

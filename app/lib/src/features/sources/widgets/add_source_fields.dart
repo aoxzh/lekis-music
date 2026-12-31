@@ -211,25 +211,7 @@ extension _SourceFormFieldBuilders on _SourceFormState {
         validator: SourceValidators.password,
       ),
     ],
-    SourceKindDto.jellyfin || SourceKindDto.emby => [
-      _text(
-        controller: _url,
-        label: SourcesStrings.fieldUrl,
-        hint: _kind == SourceKindDto.emby
-            ? SourcesStrings.fieldEmbyUrlHint
-            : SourcesStrings.fieldServerUrlHint,
-        keyboard: TextInputType.url,
-        validator: SourceValidators.httpUrl,
-        autofocus: true,
-      ),
-      ..._credentialFields(
-        label: SourcesStrings.fieldApiKey,
-        validator: SourceValidators.apiKey,
-        hint: _kind == SourceKindDto.emby
-            ? SourcesStrings.fieldEmbyApiKeyHint
-            : SourcesStrings.fieldApiKeyHint,
-      ),
-    ],
+    SourceKindDto.jellyfin || SourceKindDto.emby => _embyJellyfinFields(),
     SourceKindDto.plex => [
       Align(
         alignment: Alignment.centerLeft,
@@ -281,6 +263,81 @@ extension _SourceFormFieldBuilders on _SourceFormState {
     _ => const [],
   };
 
+  List<Widget> _embyJellyfinFields() {
+    final isEmby = _kind == SourceKindDto.emby;
+    final disabled = _busy || _testing;
+    final allowBlankPassword =
+        _isEdit && _credentialSaved && !_needsReauth && _usePasswordAuth;
+    return [
+      _text(
+        controller: _url,
+        label: SourcesStrings.fieldUrl,
+        hint: isEmby
+            ? SourcesStrings.fieldEmbyUrlHint
+            : SourcesStrings.fieldServerUrlHint,
+        keyboard: TextInputType.url,
+        validator: SourceValidators.httpUrl,
+        autofocus: true,
+      ),
+      _gap,
+      Align(
+        alignment: Alignment.centerLeft,
+        child: LekisSegmentedControl<bool>(
+          key: const ValueKey('media-server-auth-mode'),
+          segments: [
+            LekisSegmentItem(
+              value: false,
+              icon: Icons.vpn_key_outlined,
+              label: SourcesStrings.authApiKey,
+              enabled: !disabled,
+            ),
+            LekisSegmentItem(
+              value: true,
+              icon: Icons.person_outline,
+              label: SourcesStrings.authUsernamePassword,
+              enabled: !disabled,
+            ),
+          ],
+          selected: _usePasswordAuth,
+          onSelected: (usePassword) {
+            if (usePassword == _usePasswordAuth) return;
+            _updateState(() {
+              _usePasswordAuth = usePassword;
+              _secret.clear();
+              _error = null;
+            });
+          },
+        ),
+      ),
+      if (_usePasswordAuth) ...[
+        _gap,
+        _text(
+          controller: _username,
+          label: SourcesStrings.fieldUsername,
+          validator: SourceValidators.username,
+          autofill: const [AutofillHints.username],
+          onChanged: (_) {
+            final differs = _usernameChanged;
+            if (differs != _lastUsernameChanged) {
+              _updateState(() => _lastUsernameChanged = differs);
+            }
+          },
+        ),
+        ..._credentialFields(
+          label: SourcesStrings.fieldPassword,
+          validator: allowBlankPassword ? null : SourceValidators.password,
+        ),
+      ] else
+        ..._credentialFields(
+          label: SourcesStrings.fieldApiKey,
+          validator: SourceValidators.apiKey,
+          hint: isEmby
+              ? SourcesStrings.fieldEmbyApiKeyHint
+              : SourcesStrings.fieldApiKeyHint,
+        ),
+    ];
+  }
+
   /// 凭据字段：已保存且没点“替换密码”时只显示状态，不显示输入框，
   /// 因此编辑音源不需要重新输入密码。
   List<Widget> _credentialFields({
@@ -289,17 +346,17 @@ extension _SourceFormFieldBuilders on _SourceFormState {
     String? hint,
   }) {
     if (!_usesSecret) return const [];
-    if (_credentialSaved && !_replaceSecret) {
+    if (_credentialSaved && !_replaceSecret && !_needsReauth) {
       return [_gap, _savedCredentialTile()];
     }
     return [
       _gap,
       _secretField(
-        _credentialSaved ? SourcesStrings.newPassword : label,
+        _credentialSaved && !_needsReauth ? SourcesStrings.newPassword : label,
         _secretRequired ? validator : null,
         hint: hint,
       ),
-      if (_credentialSaved) ...[
+      if (_credentialSaved && !_needsReauth) ...[
         const SizedBox(height: LekisSpacing.xs),
         Align(
           alignment: Alignment.centerLeft,
@@ -724,6 +781,7 @@ extension _SourceFormFieldBuilders on _SourceFormState {
     TextInputAction action = TextInputAction.next,
     bool autofocus = false,
     Widget? suffix,
+    ValueChanged<String>? onChanged,
   }) => TextFormField(
     controller: controller,
     enabled: !_busy && !_testing,
@@ -734,6 +792,7 @@ extension _SourceFormFieldBuilders on _SourceFormState {
     autofillHints: _useAutofill ? autofill : null,
     textInputAction: action,
     validator: validator,
+    onChanged: onChanged,
     onFieldSubmitted: action == TextInputAction.done ? (_) => _submit() : null,
     decoration: InputDecoration(
       labelText: label,

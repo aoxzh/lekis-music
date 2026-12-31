@@ -8967,4 +8967,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String queueStashErrNameTooLong(int max) {
     return 'Session name cannot exceed $max characters';
   }
+
+  @override
+  String get sourcesAuthApiKey => 'API Key';
+
+  @override
+  String get sourcesAuthUsernamePassword => 'Username & Password';
+
+  @override
+  String get sourcesPasswordLoginNotice =>
+      'Signs in once to obtain an access token. Your password is never saved.';
 }

@@ -14,6 +14,13 @@ abstract interface class SourceGateway {
   Future<void> setCredential(String credentialRef, String secret);
   Future<void> deleteCredential(String credentialRef);
   bool hasCredential(String credentialRef);
+  Future<MediaServerLoginDto> loginMediaServer({
+    required SourceKindDto kind,
+    required String baseUrl,
+    required String username,
+    required String password,
+    required String credentialRef,
+  });
 }
 
 /// 真正调用 Rust 核心的实现。
@@ -55,4 +62,19 @@ class CoreSourceGateway implements SourceGateway {
   @override
   bool hasCredential(String credentialRef) =>
       core.hasCredential(credentialRef: credentialRef);
+
+  @override
+  Future<MediaServerLoginDto> loginMediaServer({
+    required SourceKindDto kind,
+    required String baseUrl,
+    required String username,
+    required String password,
+    required String credentialRef,
+  }) => core.loginMediaServer(
+    kind: kind,
+    baseUrl: baseUrl,
+    username: username,
+    password: password,
+    credentialRef: credentialRef,
+  );
 }

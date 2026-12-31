@@ -179,6 +179,10 @@ abstract final class SourcesStrings {
   static String get fieldSftpPathHint => L10n.arb.sourcesFieldSftpPathHint;
   static String get authPassword => L10n.arb.sourcesAuthPassword;
   static String get authKey => L10n.arb.sourcesAuthKey;
+  static String get authApiKey => L10n.arb.sourcesAuthApiKey;
+  static String get authUsernamePassword =>
+      L10n.arb.sourcesAuthUsernamePassword;
+  static String get passwordLoginNotice => L10n.arb.sourcesPasswordLoginNotice;
   static String get fieldPrivateKey => L10n.arb.sourcesFieldPrivateKey;
   static String get fieldPrivateKeyHint => L10n.arb.sourcesFieldPrivateKeyHint;
   static String get fieldKeyPassphrase => L10n.arb.sourcesFieldKeyPassphrase;

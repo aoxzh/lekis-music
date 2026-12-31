@@ -8610,4 +8610,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String queueStashErrNameTooLong(int max) {
     return 'セッション名は $max 文字以内で入力してください';
   }
+
+  @override
+  String get sourcesAuthApiKey => 'API キー';
+
+  @override
+  String get sourcesAuthUsernamePassword => 'ユーザー名とパスワード';
+
+  @override
+  String get sourcesPasswordLoginNotice =>
+      '一度だけサインインしてアクセストークンを取得します。パスワードは保存されません。';
 }

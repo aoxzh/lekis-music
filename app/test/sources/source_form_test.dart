@@ -14,18 +14,40 @@ import 'package:lekis/src/features/sources/sources_providers.dart';
 import 'package:lekis/src/features/sources/strings.dart';
 import 'package:lekis/src/features/sources/widgets/add_source.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
+import 'package:lekis/src/rust/api/error.dart';
 import 'package:lekis/src/theme/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _StubSourceGateway implements SourceGateway {
   final savedCredentials = <String, String>{};
+  final addedSources = <SourceConfigDto>[];
+  final updatedSources = <SourceConfigDto>[];
+  final setCredentialCalls = <(String ref, String secret)>[];
+  final loginCalls =
+      <
+        ({
+          SourceKindDto kind,
+          String baseUrl,
+          String username,
+          String password,
+          String credentialRef,
+        })
+      >[];
   int hasCredentialCalls = 0;
+  Object? loginError;
+  MediaServerLoginDto? nextLogin;
+  int nextSourceId = 1;
 
   @override
-  Future<int> addSource(SourceConfigDto source) async => 1;
+  Future<int> addSource(SourceConfigDto source) async {
+    addedSources.add(source);
+    return nextSourceId++;
+  }
 
   @override
-  Future<void> updateSource(SourceConfigDto source) async {}
+  Future<void> updateSource(SourceConfigDto source) async {
+    updatedSources.add(source);
+  }
 
   @override
   Future<void> removeSource(int sourceId) async {}
@@ -49,6 +71,7 @@ class _StubSourceGateway implements SourceGateway {
 
   @override
   Future<void> setCredential(String credentialRef, String secret) async {
+    setCredentialCalls.add((credentialRef, secret));
     savedCredentials[credentialRef] = secret;
   }
 
@@ -62,6 +85,41 @@ class _StubSourceGateway implements SourceGateway {
     hasCredentialCalls++;
     return savedCredentials.containsKey(credentialRef);
   }
+
+  @override
+  Future<MediaServerLoginDto> loginMediaServer({
+    required SourceKindDto kind,
+    required String baseUrl,
+    required String username,
+    required String password,
+    required String credentialRef,
+  }) async {
+    loginCalls.add((
+      kind: kind,
+      baseUrl: baseUrl,
+      username: username,
+      password: password,
+      credentialRef: credentialRef,
+    ));
+    if (loginError != null) throw loginError!;
+    savedCredentials[credentialRef] = 'token-$username';
+    return nextLogin ??
+        MediaServerLoginDto(
+          userId: 'uid-$username',
+          serverName: '${kind.name} Server',
+          resolvedBaseUrl:
+              kind == SourceKindDto.emby && !baseUrl.endsWith('/emby')
+              ? '$baseUrl/emby'
+              : baseUrl,
+        );
+  }
+}
+
+class _NoScanSourceActions extends SourceActions {
+  _NoScanSourceActions(super.ref, {required super.gateway});
+
+  @override
+  Future<void> rescan(int id) async {}
 }
 
 class _DeferredSourceActions extends SourceActions {
@@ -742,4 +800,300 @@ void main() {
       expect(gateway.hasCredentialCalls, 1);
     },
   );
+
+  group('Emby & Jellyfin API Key | Username & Password auth toggle', () {
+    for (final kind in const [SourceKindDto.emby, SourceKindDto.jellyfin]) {
+      testWidgets(
+        '${kind.name} validates Username & Password mode and submits via loginMediaServer without storing password in options',
+        (tester) async {
+          tester.view.physicalSize = const Size(520, 1400);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+
+          final gateway = _StubSourceGateway()
+            ..nextLogin = MediaServerLoginDto(
+              userId: 'srv-user-99',
+              serverName: 'Studio ${kind.name}',
+              resolvedBaseUrl: kind == SourceKindDto.emby
+                  ? 'http://192.168.1.10:8096/emby'
+                  : 'http://192.168.1.10:8096',
+            );
+          int? doneId;
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                sourceActionsProvider.overrideWith(
+                  (ref) => _NoScanSourceActions(ref, gateway: gateway),
+                ),
+              ],
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                home: Scaffold(
+                  body: SourceForm(
+                    kind: kind,
+                    onBack: () {},
+                    onDone: (id) => doneId = id,
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          final authToggle = find.byKey(
+            const ValueKey('media-server-auth-mode'),
+          );
+          expect(authToggle, findsOneWidget);
+          expect(
+            find.descendant(
+              of: authToggle,
+              matching: find.text(SourcesStrings.authApiKey),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: authToggle,
+              matching: find.text(SourcesStrings.authUsernamePassword),
+            ),
+            findsOneWidget,
+          );
+
+          // Switch to Username & Password mode.
+          await tester.tap(find.text(SourcesStrings.authUsernamePassword));
+          await tester.pump();
+
+          expect(find.text(SourcesStrings.fieldUsername), findsOneWidget);
+          expect(find.text(SourcesStrings.fieldPassword), findsOneWidget);
+          expect(find.text(SourcesStrings.passwordLoginNotice), findsOneWidget);
+
+          // Submitting empty form triggers URL, Username, and Password validators.
+          await tester.tap(find.text(SourcesStrings.testAndSave));
+          await tester.pump();
+          expect(find.text(SourcesStrings.errUrlRequired), findsOneWidget);
+          expect(find.text(SourcesStrings.errUsernameRequired), findsOneWidget);
+          expect(find.text(SourcesStrings.errPasswordRequired), findsOneWidget);
+          expect(gateway.loginCalls, isEmpty);
+          expect(gateway.addedSources, isEmpty);
+
+          // Fill URL, username, and password, then submit.
+          final fields = find.byType(TextFormField);
+          await tester.enterText(fields.at(0), 'http://192.168.1.10:8096');
+          await tester.enterText(fields.at(1), 'alice');
+          await tester.enterText(fields.at(2), 'super-secret-pw');
+
+          final pwTextField = tester.widget<TextField>(
+            find.descendant(of: fields.at(2), matching: find.byType(TextField)),
+          );
+          expect(pwTextField.obscureText, isTrue);
+
+          await tester.tap(find.text(SourcesStrings.testAndSave));
+          await tester.pump();
+          await tester.pump();
+
+          expect(doneId, 1);
+          expect(gateway.loginCalls.length, 1);
+          expect(gateway.loginCalls.single.kind, kind);
+          expect(gateway.loginCalls.single.username, 'alice');
+          expect(gateway.loginCalls.single.password, 'super-secret-pw');
+          expect(gateway.setCredentialCalls, isEmpty);
+
+          expect(gateway.addedSources.length, 1);
+          final saved = gateway.addedSources.single;
+          expect(saved.credentialRef, gateway.loginCalls.single.credentialRef);
+          expect(saved.options['username'], 'alice');
+          expect(saved.options['user_id'], 'srv-user-99');
+          expect(saved.options.values.contains('super-secret-pw'), isFalse);
+          expect(
+            saved.addresses.any((a) => a.contains('super-secret-pw')),
+            isFalse,
+          );
+          // Password controller must be cleared while mounted before onDone.
+          expect(pwTextField.controller?.text, isEmpty);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'Emby password login failure leaves no orphan source and surfaces error',
+      (tester) async {
+        tester.view.physicalSize = const Size(520, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final gateway = _StubSourceGateway()
+          ..loginError = const CoreError(
+            kind: ErrorKind.auth,
+            detail: 'invalid username or password',
+          );
+        var doneCount = 0;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sourceActionsProvider.overrideWith(
+                (ref) => _NoScanSourceActions(ref, gateway: gateway),
+              ),
+            ],
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: Scaffold(
+                body: SourceForm(
+                  kind: SourceKindDto.emby,
+                  onBack: () {},
+                  onDone: (_) => doneCount++,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text(SourcesStrings.authUsernamePassword));
+        await tester.pump();
+
+        final fields = find.byType(TextFormField);
+        await tester.enterText(fields.at(0), 'http://192.168.1.10:8096');
+        await tester.enterText(fields.at(1), 'alice');
+        await tester.enterText(fields.at(2), 'wrong-password');
+
+        await tester.tap(find.text(SourcesStrings.testAndSave));
+        await tester.pumpAndSettle();
+
+        expect(gateway.loginCalls.length, 1);
+        expect(gateway.addedSources, isEmpty);
+        expect(doneCount, 0);
+        expect(find.text(SourcesStrings.errAuth), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'editing password-auth Emby restores Username & Password mode and saves metadata without re-entering password',
+      (tester) async {
+        tester.view.physicalSize = const Size(520, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final gateway = _StubSourceGateway()
+          ..savedCredentials['ref-emby-pw'] = 'saved-access-token';
+        const existing = SourceConfigDto(
+          id: 18,
+          kind: SourceKindDto.emby,
+          name: 'Home Emby',
+          addresses: ['http://192.168.1.10:8096/emby'],
+          rootPath: '',
+          credentialRef: 'ref-emby-pw',
+          options: {'username': 'alice', 'user_id': 'emby-uid-18'},
+          enabled: true,
+        );
+        int? doneId;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sourceActionsProvider.overrideWith(
+                (ref) => _NoScanSourceActions(ref, gateway: gateway),
+              ),
+            ],
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: Scaffold(
+                body: SourceForm(
+                  kind: SourceKindDto.emby,
+                  existing: existing,
+                  onBack: () {},
+                  onDone: (id) => doneId = id,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Restored into Username & Password mode with username prefilled & saved credential tile.
+        expect(find.text(SourcesStrings.fieldUsername), findsOneWidget);
+        expect(find.text('alice'), findsOneWidget);
+        expect(find.text(SourcesStrings.credentialSavedNotice), findsOneWidget);
+
+        // Update name only and save without re-entering password.
+        final nameField = find.widgetWithText(TextFormField, 'Home Emby');
+        await tester.enterText(nameField, 'Studio Emby');
+        await tester.tap(find.text(SourcesStrings.saveChanges));
+        await tester.pump();
+        await tester.pump();
+
+        expect(doneId, 18);
+        expect(gateway.loginCalls, isEmpty);
+        expect(gateway.setCredentialCalls, isEmpty);
+        expect(gateway.updatedSources.length, 1);
+        final updated = gateway.updatedSources.single;
+        expect(updated.name, 'Studio Emby');
+        expect(updated.credentialRef, 'ref-emby-pw');
+        expect(updated.options['username'], 'alice');
+        expect(updated.options['user_id'], 'emby-uid-18');
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'editing API-key Emby restores API Key mode and requires credentials when switching to Username & Password',
+      (tester) async {
+        tester.view.physicalSize = const Size(520, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        final gateway = _StubSourceGateway()
+          ..savedCredentials['ref-emby-key'] = 'existing-api-key';
+        const existing = SourceConfigDto(
+          id: 21,
+          kind: SourceKindDto.emby,
+          name: 'API Key Emby',
+          addresses: ['http://192.168.1.10:8096/emby'],
+          rootPath: '',
+          credentialRef: 'ref-emby-key',
+          options: {},
+          enabled: true,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sourceActionsProvider.overrideWith(
+                (ref) => _NoScanSourceActions(ref, gateway: gateway),
+              ),
+            ],
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: Scaffold(
+                body: SourceForm(
+                  kind: SourceKindDto.emby,
+                  existing: existing,
+                  onBack: () {},
+                  onDone: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Restored into API Key mode (no username field, saved credential tile visible).
+        expect(find.text(SourcesStrings.fieldUsername), findsNothing);
+        expect(find.text(SourcesStrings.credentialSavedNotice), findsOneWidget);
+
+        // Switching auth mode hides the saved tile and requires username + password.
+        await tester.tap(find.text(SourcesStrings.authUsernamePassword));
+        await tester.pump();
+
+        expect(find.text(SourcesStrings.fieldUsername), findsOneWidget);
+        expect(find.text(SourcesStrings.fieldPassword), findsOneWidget);
+        expect(find.text(SourcesStrings.credentialSavedNotice), findsNothing);
+
+        await tester.tap(find.text(SourcesStrings.saveChanges));
+        await tester.pump();
+        expect(find.text(SourcesStrings.errUsernameRequired), findsOneWidget);
+        expect(find.text(SourcesStrings.errPasswordRequired), findsOneWidget);
+        expect(gateway.updatedSources, isEmpty);
+      },
+    );
+  });
 }

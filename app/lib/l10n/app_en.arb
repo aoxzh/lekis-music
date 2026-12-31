@@ -6185,5 +6185,17 @@
         "type": "int"
       }
     }
+  },
+  "sourcesAuthApiKey": "API Key",
+  "@sourcesAuthApiKey": {
+    "description": "Auth mode segment label for connecting to Emby or Jellyfin with an API key."
+  },
+  "sourcesAuthUsernamePassword": "Username & Password",
+  "@sourcesAuthUsernamePassword": {
+    "description": "Auth mode segment label for connecting to Emby or Jellyfin with a username and password."
+  },
+  "sourcesPasswordLoginNotice": "Signs in once to obtain an access token. Your password is never saved.",
+  "@sourcesPasswordLoginNotice": {
+    "description": "Privacy notice explaining that Emby/Jellyfin password sign-in only stores the returned access token and never stores the password."
   }
 }
