@@ -17,6 +17,7 @@ impl PlaybackService {
     /// 队列为空时清除旧记录。这是给 App 在暂停、跳转、队列变化和退到后台时调用的；
     /// 播放中由 App 节流调用，不要每个进度 tick 都写库。
     pub async fn save_playback_state(&self) -> Result<()> {
+        let _op_guard = self.services.stash_op_lock.lock().await;
         self.services.drain_pending_stash_flushes().await;
         let snap = self.services.engine.snapshot();
         // SRC-12：正在播的是播客单集时顺带记住进度（失败不影响会话保存）。
@@ -25,14 +26,14 @@ impl PlaybackService {
         }
         let s = self.services.clone();
         if snap.queue.is_empty() {
+            if !self.services.detach_active_stash_on_empty_save(&snap) {
+                return Ok(());
+            }
             return self
                 .run(async move { s.library.clear_playback_state().await })
                 .await;
         }
-        let active_stash_id = self
-            .services
-            .active_stash_id()
-            .filter(|_| self.services.snapshot_matches_active_stash(&snap));
+        let active_stash_id = self.services.matching_active_stash_id(&snap);
         let state = PlaybackStateRow {
             queue: snap.queue.to_vec(),
             current_index: snap.queue_index.unwrap_or(0),
@@ -56,6 +57,8 @@ impl PlaybackService {
 
     /// 清除保存的播放会话。
     pub async fn clear_playback_state(&self) -> Result<()> {
+        let _op_guard = self.services.stash_op_lock.lock().await;
+        self.services.drain_pending_stash_flushes().await;
         self.services.set_active_stash(None, 0);
         let s = self.services.clone();
         self.run(async move { s.library.clear_playback_state().await })
@@ -69,11 +72,18 @@ impl PlaybackService {
     /// 返回是否恢复出了队列。曲目已被删除时由资料库过滤并修正游标；
     /// 队列全部失效时返回 `false`，不会自动开始播放。
     pub async fn restore_playback_state(&self) -> Result<bool> {
-        let s = self.services.clone();
         // 先确保启动期核心播放设置（ReplayGain / DoP / Gapless / Crossfade / EQ）已应用完毕，再恢复队列。
+        let s_ready = self.services.clone();
+        self.run(async move {
+            s_ready.wait_playback_settings_ready().await;
+            Ok(())
+        })
+        .await?;
+        let _op_guard = self.services.stash_op_lock.lock().await;
+        self.services.drain_pending_stash_flushes().await;
+        let s = self.services.clone();
         let (state, auto_play) = self
             .run(async move {
-                s.wait_playback_settings_ready().await;
                 let state = s.library.load_playback_state().await?;
                 let auto_play = s
                     .library
@@ -93,8 +103,19 @@ impl PlaybackService {
         };
         let engine = &self.services.engine;
         let prev_version = engine.snapshot().queue_version;
-        self.services
-            .set_active_stash(state.active_stash_id, prev_version.saturating_add(1));
+        let provisional_min_version = prev_version.saturating_add(1);
+        let normalized_stash_id = state.active_stash_id.filter(|&v| v > 0);
+        let provisional = crate::runtime::ActiveStashBinding {
+            id: normalized_stash_id,
+            min_queue_version: if normalized_stash_id.is_some() {
+                provisional_min_version
+            } else {
+                0
+            },
+        };
+        let prev_binding = self
+            .services
+            .set_active_stash(normalized_stash_id, provisional_min_version);
         let gen = self
             .services
             .smart_shuffle_gen
@@ -108,8 +129,12 @@ impl PlaybackService {
         // 先还原目标音量，再以 `start_paused` / `initial_position_ms` 原子恢复队列：
         // 解码器会在输出流启动前完成预定位，且 `auto_play == false` 时在推入任何样本前暂停输出流，
         // 彻底杜绝 0:00 满音量漏声（含独占比特完美模式）。
-        engine.send(EngineCommand::SetVolume(state.volume))?;
-        engine.send(EngineCommand::RestoreQueue {
+        if let Err(err) = engine.send(EngineCommand::SetVolume(state.volume)) {
+            self.services
+                .compare_exchange_active_stash(provisional, prev_binding);
+            return Err(err);
+        }
+        if let Err(err) = engine.send(EngineCommand::RestoreQueue {
             tracks: state.queue,
             start: state.current_index as usize,
             shuffle: Some(state.shuffle),
@@ -117,7 +142,11 @@ impl PlaybackService {
             start_paused: !auto_play,
             initial_position_ms: (state.position_ms > 0).then_some(state.position_ms),
             preserve_current_if_same: false,
-        })?;
+        }) {
+            self.services
+                .compare_exchange_active_stash(provisional, prev_binding);
+            return Err(err);
+        }
         if let Some(ids) = smart_ids {
             // 仅缓存智能随机提示供后续切歌/重新洗牌使用，绝不重排刚恢复的队列顺序与游标。
             let (ver_tx, ver_rx) = tokio::sync::oneshot::channel();

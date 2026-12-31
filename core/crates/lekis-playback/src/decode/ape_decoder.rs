@@ -46,6 +46,32 @@ impl<R: Read> Read for FullReadSeek<R> {
         }
         Ok(total)
     }
+
+    fn read_exact(&mut self, buf: &mut [u8]) -> std::io::Result<()> {
+        let mut remaining = buf;
+        while !remaining.is_empty() {
+            match self.inner.read(remaining) {
+                Ok(0) => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "failed to fill whole buffer",
+                    ));
+                }
+                Ok(n) => remaining = &mut remaining[n..],
+                // 仅重试带 `raw_os_error()` 的真系统 `EINTR`；`io_bridge` 构造的合成
+                // `ErrorKind::Interrupted` 表示协作取消，禁止沿用 stdlib 默认 `read_exact`
+                // 无限重试 `Interrupted`，确保文件头解析阶段也能立刻响应取消。
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::Interrupted
+                        && e.raw_os_error().is_some() =>
+                {
+                    continue;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
 }
 
 impl<R: Seek> Seek for FullReadSeek<R> {

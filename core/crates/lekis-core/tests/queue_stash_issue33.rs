@@ -11,14 +11,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use lekis_core::{CoreConfig, LekisCore, PlatformServices};
-use lekis_library::{PlaybackStateRow, ScannedFile, ScannedTags};
+use lekis_core::{CoreConfig, EventListener, LekisCore, PlatformServices};
+use lekis_library::{PlaybackStateRow, ScannedFile, ScannedTags, TrackContext};
 use lekis_types::{
-    now_ms, ErrorCode, PlaybackState, RepeatMode, Result, ShuffleMode, SourceConfig, SourceKind,
-    TrackId, TrackQuery, TrackSort,
+    now_ms, CoreEvent, ErrorCode, PlaybackState, RepeatMode, Result, ShuffleMode, SourceConfig,
+    SourceKind, TrackId, TrackQuery, TrackSort,
 };
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 static TEST_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -524,6 +525,334 @@ async fn ephemeral_only_rejected_and_all_deleted_stash_leaves_active_queue_intac
     assert_eq!(err.code, ErrorCode::InvalidArgument);
     assert_eq!(core.active_queue_stash_id(), Some(healthy.summary.id));
     assert_eq!(&*core.playback_snapshot().queue, &[tracks[0]]);
+
+    drop(core);
+    let _ = std::fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[tokio::test]
+async fn switch_queue_stash_never_clobbers_previous_stash_under_event_driven_save() -> Result<()> {
+    let root = test_root("switch-event-save-race");
+    let music_dir = root.join("music");
+    let core = Arc::new(LekisCore::new(
+        CoreConfig::for_tests(&root),
+        PlatformServices::in_memory(),
+    )?);
+    let tracks = seed_local_tracks(
+        &core,
+        &music_dir,
+        &[
+            ("01.wav", "A - Stash A1", "Artist A"),
+            ("02.wav", "B - Stash A2", "Artist A"),
+            ("03.wav", "C - Stash B1", "Artist B"),
+            ("04.wav", "D - Stash B2", "Artist B"),
+            ("05.wav", "E - Adhoc", "Artist C"),
+        ],
+    )
+    .await?;
+
+    let lib = core.library_handle();
+    // Seed Stash A (`[T0, T1]`, index 1, 14_000 ms, Random, All).
+    lib.save_playback_state(PlaybackStateRow {
+        queue: vec![tracks[0], tracks[1]],
+        current_index: 1,
+        position_ms: 14_000,
+        shuffle: ShuffleMode::Random,
+        repeat: RepeatMode::All,
+        volume: 0.75,
+        updated_at: now_ms(),
+        active_stash_id: None,
+    })
+    .await?;
+    assert!(core.restore_playback_state().await?);
+    wait_snapshot(&core, |s| {
+        *s.queue == [tracks[0], tracks[1]] && s.queue_index == Some(1) && s.position_ms == 14_000
+    })
+    .await;
+    let stash_a = core.stash_current_queue("Stash A".into(), None).await?;
+
+    // Seed Stash B (`[T2, T3]`, index 0, 6_000 ms, Off, One).
+    core.start_new_queue(None).await?;
+    lib.save_playback_state(PlaybackStateRow {
+        queue: vec![tracks[2], tracks[3]],
+        current_index: 0,
+        position_ms: 6_000,
+        shuffle: ShuffleMode::Off,
+        repeat: RepeatMode::One,
+        volume: 0.75,
+        updated_at: now_ms(),
+        active_stash_id: None,
+    })
+    .await?;
+    assert!(core.restore_playback_state().await?);
+    wait_snapshot(&core, |s| {
+        *s.queue == [tracks[2], tracks[3]] && s.queue_index == Some(0) && s.position_ms == 6_000
+    })
+    .await;
+    let stash_b = core.stash_current_queue("Stash B".into(), None).await?;
+
+    // Start from Stash A active.
+    core.switch_queue_stash(stash_a.summary.id, false, None)
+        .await?;
+    wait_snapshot(&core, |s| *s.queue == [tracks[0], tracks[1]]).await;
+
+    // Register an aggressive event-driven saver (mirrors Flutter's CoreEvent listener calling
+    // `save_playback_state()` immediately when `QueueChanged` / `PlaybackChanged` arrives) AND
+    // assert that whenever B's tracks are visible in the snapshot, `active_stash_id` is never A
+    // (and vice versa).
+    struct EventDrivenSaver {
+        core: Arc<LekisCore>,
+        handle: tokio::runtime::Handle,
+        stash_a_id: i64,
+        stash_b_id: i64,
+        tracks_a: [TrackId; 2],
+        tracks_b: [TrackId; 2],
+        saves: Arc<Mutex<Vec<tokio::task::JoinHandle<Result<()>>>>>,
+        violations: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl EventListener for EventDrivenSaver {
+        fn on_event(&self, event: CoreEvent) {
+            if !matches!(
+                event,
+                CoreEvent::QueueChanged { .. } | CoreEvent::PlaybackChanged { .. }
+            ) {
+                return;
+            }
+            let snap = self.core.playback_snapshot();
+            let active = self.core.active_queue_stash_id();
+            if *snap.queue == self.tracks_b && active == Some(self.stash_a_id) {
+                self.violations.lock().unwrap().push(format!(
+                    "observed Stash B queue while active_stash_id was still Stash A (ver={})",
+                    snap.queue_version
+                ));
+            }
+            if *snap.queue == self.tracks_a && active == Some(self.stash_b_id) {
+                self.violations.lock().unwrap().push(format!(
+                    "observed Stash A queue while active_stash_id was still Stash B (ver={})",
+                    snap.queue_version
+                ));
+            }
+            let core = self.core.clone();
+            let task = self
+                .handle
+                .spawn(async move { core.save_playback_state().await });
+            self.saves.lock().unwrap().push(task);
+        }
+    }
+
+    let saves = Arc::new(Mutex::new(Vec::new()));
+    let violations = Arc::new(Mutex::new(Vec::new()));
+    core.add_listener(Arc::new(EventDrivenSaver {
+        core: core.clone(),
+        handle: tokio::runtime::Handle::current(),
+        stash_a_id: stash_a.summary.id,
+        stash_b_id: stash_b.summary.id,
+        tracks_a: [tracks[0], tracks[1]],
+        tracks_b: [tracks[2], tracks[3]],
+        saves: saves.clone(),
+        violations: violations.clone(),
+    }));
+
+    // Rapidly switch A <-> B while racing with both event-driven and explicit `save_playback_state`.
+    for round in 0..4 {
+        let target_id = if round % 2 == 0 {
+            stash_b.summary.id
+        } else {
+            stash_a.summary.id
+        };
+        let (switch_res, save_res) = tokio::join!(
+            core.switch_queue_stash(target_id, false, None),
+            core.save_playback_state(),
+        );
+        switch_res?;
+        save_res?;
+        core.save_playback_state().await?;
+    }
+
+    // Drain every event-spawned save task and verify zero binding violations.
+    let pending: Vec<_> = std::mem::take(&mut *saves.lock().unwrap());
+    for task in pending {
+        task.await.unwrap()?;
+    }
+    assert!(
+        violations.lock().unwrap().is_empty(),
+        "stash binding violated during switch: {:?}",
+        violations.lock().unwrap()
+    );
+
+    let persisted_a = lib
+        .get_queue_stash(stash_a.summary.id)
+        .await?
+        .expect("Stash A exists");
+    let persisted_b = lib
+        .get_queue_stash(stash_b.summary.id)
+        .await?
+        .expect("Stash B exists");
+    assert_eq!(persisted_a.queue, vec![tracks[0], tracks[1]]);
+    assert_eq!(persisted_a.current_index, 1);
+    assert_eq!(persisted_a.position_ms, 14_000);
+    assert_eq!(persisted_a.shuffle, ShuffleMode::Random);
+    assert_eq!(persisted_a.repeat, RepeatMode::All);
+    assert_eq!(persisted_b.queue, vec![tracks[2], tracks[3]]);
+    assert_eq!(persisted_b.current_index, 0);
+    assert_eq!(persisted_b.position_ms, 6_000);
+    assert_eq!(persisted_b.shuffle, ShuffleMode::Off);
+    assert_eq!(persisted_b.repeat, RepeatMode::One);
+
+    // Concurrent `switch_queue_stash(B)` + `play_tracks([T4])` must never cross-clobber A or B.
+    let core_for_play = core.clone();
+    let adhoc_track = tracks[4];
+    let switch_fut = core.switch_queue_stash(stash_b.summary.id, false, None);
+    let play_fut = async move {
+        tokio::task::yield_now().await;
+        core_for_play.play_tracks(vec![adhoc_track], 0)
+    };
+    let (sw_res, pl_res) = tokio::join!(switch_fut, play_fut);
+    sw_res?;
+    pl_res?;
+    let _ = core.pause();
+    core.save_playback_state().await?;
+
+    let pending: Vec<_> = std::mem::take(&mut *saves.lock().unwrap());
+    for task in pending {
+        task.await.unwrap()?;
+    }
+
+    let final_a = lib
+        .get_queue_stash(stash_a.summary.id)
+        .await?
+        .expect("Stash A still intact");
+    let final_b = lib
+        .get_queue_stash(stash_b.summary.id)
+        .await?
+        .expect("Stash B still intact");
+    assert_eq!(final_a.queue, vec![tracks[0], tracks[1]]);
+    assert_eq!(final_b.queue, vec![tracks[2], tracks[3]]);
+
+    drop(core);
+    let _ = std::fs::remove_dir_all(&root);
+    Ok(())
+}
+
+#[tokio::test]
+async fn emptying_active_stash_detaches_on_save_and_on_add_to_queue_or_play_next() -> Result<()> {
+    let root = test_root("empty-queue-detach");
+    let music_dir = root.join("music");
+    let core = LekisCore::new(CoreConfig::for_tests(&root), PlatformServices::in_memory())?;
+    let tracks = seed_local_tracks(
+        &core,
+        &music_dir,
+        &[
+            ("01.wav", "A - Stash Track 1", "Artist"),
+            ("02.wav", "B - Stash Track 2", "Artist"),
+            ("03.wav", "C - Unrelated 1", "Other"),
+            ("04.wav", "D - Unrelated 2", "Other"),
+        ],
+    )
+    .await?;
+
+    let lib = core.library_handle();
+    lib.save_playback_state(PlaybackStateRow {
+        queue: vec![tracks[0], tracks[1]],
+        current_index: 0,
+        position_ms: 9_500,
+        shuffle: ShuffleMode::Off,
+        repeat: RepeatMode::Off,
+        volume: 0.8,
+        updated_at: now_ms(),
+        active_stash_id: None,
+    })
+    .await?;
+    assert!(core.restore_playback_state().await?);
+    wait_snapshot(&core, |s| {
+        *s.queue == [tracks[0], tracks[1]] && s.position_ms == 9_500
+    })
+    .await;
+    let stash_a = core.stash_current_queue("Saved A".into(), None).await?;
+    assert_eq!(core.active_queue_stash_id(), Some(stash_a.summary.id));
+
+    // 1. Empty Stash A via `queue_remove`, then `add_to_queue` WITHOUT prior `save_playback_state`:
+    //    must detach active stash and preserve Stash A's original tracks.
+    core.queue_remove(0)?;
+    wait_snapshot(&core, |s| s.queue_len == 1).await;
+    core.queue_remove(0)?;
+    wait_snapshot(&core, |s| s.queue.is_empty()).await;
+    core.add_to_queue(vec![tracks[2]])?;
+    assert_eq!(core.active_queue_stash_id(), None);
+    wait_snapshot(&core, |s| *s.queue == [tracks[2]]).await;
+    core.pause()?;
+    core.save_playback_state().await?;
+
+    let preserved = lib
+        .get_queue_stash(stash_a.summary.id)
+        .await?
+        .expect("Stash A preserved");
+    assert_eq!(preserved.queue, vec![tracks[0], tracks[1]]);
+    assert_eq!(preserved.position_ms, 9_500);
+
+    // 2. Empty Stash A via `queue_remove_indices`, then `play_next` WITHOUT prior `save_playback_state`.
+    core.switch_queue_stash(stash_a.summary.id, false, None)
+        .await?;
+    wait_snapshot(&core, |s| *s.queue == [tracks[0], tracks[1]]).await;
+    core.queue_remove_indices(vec![0, 1])?;
+    wait_snapshot(&core, |s| s.queue.is_empty()).await;
+    core.play_next(vec![tracks[3]])?;
+    assert_eq!(core.active_queue_stash_id(), None);
+    wait_snapshot(&core, |s| *s.queue == [tracks[3]]).await;
+    core.pause()?;
+    core.save_playback_state().await?;
+
+    let preserved = lib
+        .get_queue_stash(stash_a.summary.id)
+        .await?
+        .expect("Stash A preserved after play_next");
+    assert_eq!(preserved.queue, vec![tracks[0], tracks[1]]);
+
+    // 3. Empty Stash A via `queue_remove_indices`, then `save_playback_state` on the empty queue:
+    //    must detach `active_stash_id` and clear `playback_state` while preserving Stash A.
+    core.switch_queue_stash(stash_a.summary.id, false, None)
+        .await?;
+    wait_snapshot(&core, |s| *s.queue == [tracks[0], tracks[1]]).await;
+    core.queue_remove_indices(vec![0, 1])?;
+    wait_snapshot(&core, |s| s.queue.is_empty()).await;
+    core.save_playback_state().await?;
+    assert_eq!(core.active_queue_stash_id(), None);
+    assert!(core.playback_state().await?.is_none());
+
+    let preserved = lib
+        .get_queue_stash(stash_a.summary.id)
+        .await?
+        .expect("Stash A preserved after empty save");
+    assert_eq!(preserved.queue, vec![tracks[0], tracks[1]]);
+
+    // 4. Empty Stash A then `add_context_to_queue` / `play_context_next` WITHOUT prior save:
+    //    must detach and preserve Stash A's original tracks.
+    for use_play_next in [false, true] {
+        core.switch_queue_stash(stash_a.summary.id, false, None)
+            .await?;
+        wait_snapshot(&core, |s| *s.queue == [tracks[0], tracks[1]]).await;
+        core.queue_remove_indices(vec![0, 1])?;
+        wait_snapshot(&core, |s| s.queue.is_empty()).await;
+        let ctx = TrackContext::Library(TrackSort::Title);
+        let added = if use_play_next {
+            core.play_context_next(ctx).await?
+        } else {
+            core.add_context_to_queue(ctx).await?
+        };
+        assert_eq!(added, 4);
+        assert_eq!(core.active_queue_stash_id(), None);
+        wait_snapshot(&core, |s| s.queue_len == 4).await;
+        core.pause()?;
+        core.save_playback_state().await?;
+
+        let preserved = lib
+            .get_queue_stash(stash_a.summary.id)
+            .await?
+            .expect("Stash A preserved after context enqueue");
+        assert_eq!(preserved.queue, vec![tracks[0], tracks[1]]);
+    }
 
     drop(core);
     let _ = std::fs::remove_dir_all(&root);

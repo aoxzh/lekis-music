@@ -37,13 +37,14 @@ fn has_persistable_playable(queue: &[TrackId]) -> bool {
 }
 
 impl PlaybackService {
-    /// 查询当前播放队列绑定的命名暂存 ID（O(1) 无锁读取；未绑定返回 `None`）。
+    /// 查询当前播放队列绑定的命名暂存 ID（O(1) 内存读取；未绑定返回 `None`）。
     pub fn active_queue_stash_id(&self) -> Option<i64> {
         self.services.active_stash_id()
     }
 
     /// 列出全部命名队列暂存（按最近使用 / 更新时间倒序）。
     pub async fn list_queue_stashes(&self) -> Result<Vec<QueueStashItem>> {
+        let _op_guard = self.services.stash_op_lock.lock().await;
         self.services.drain_pending_stash_flushes().await;
         let active_id = self.services.active_stash_id();
         let s = self.services.clone();
@@ -65,6 +66,7 @@ impl PlaybackService {
         name: String,
         overwrite_id: Option<i64>,
     ) -> Result<QueueStashItem> {
+        let _op_guard = self.services.stash_op_lock.lock().await;
         self.services.drain_pending_stash_flushes().await;
         let snap = self.services.engine.snapshot();
         let ts = now_ms();
@@ -86,27 +88,30 @@ impl PlaybackService {
             })
             .await?;
 
-        self.services
-            .set_active_stash(Some(summary.id), snap.queue_version);
-        if let Ok(mut slot) = self.services.last_unsaved_queue.lock() {
-            *slot = None;
+        let still_same_queue = self.services.engine.snapshot().queue_version == snap.queue_version;
+        if still_same_queue {
+            self.services
+                .set_active_stash(Some(summary.id), snap.queue_version);
+            if let Ok(mut slot) = self.services.last_unsaved_queue.lock() {
+                *slot = None;
+            }
+            let state = PlaybackStateRow {
+                queue: snap.queue.to_vec(),
+                current_index: snap.queue_index.unwrap_or(0),
+                position_ms: snap.position_ms,
+                shuffle: snap.shuffle,
+                repeat: snap.repeat,
+                volume: snap.volume,
+                updated_at: ts,
+                active_stash_id: Some(summary.id),
+            };
+            let s = self.services.clone();
+            self.run(async move { s.library.save_playback_state(state).await })
+                .await?;
         }
-        let state = PlaybackStateRow {
-            queue: snap.queue.to_vec(),
-            current_index: snap.queue_index.unwrap_or(0),
-            position_ms: snap.position_ms,
-            shuffle: snap.shuffle,
-            repeat: snap.repeat,
-            volume: snap.volume,
-            updated_at: ts,
-            active_stash_id: Some(summary.id),
-        };
-        let s = self.services.clone();
-        self.run(async move { s.library.save_playback_state(state).await })
-            .await?;
         Ok(QueueStashItem {
             summary,
-            is_active: true,
+            is_active: still_same_queue,
         })
     }
 
@@ -122,6 +127,7 @@ impl PlaybackService {
         stash_current_as: Option<String>,
     ) -> Result<SwitchQueueStashResult> {
         self.ensure_not_spatial_member()?;
+        let _op_guard = self.services.stash_op_lock.lock().await;
         self.services.drain_pending_stash_flushes().await;
 
         let s = self.services.clone();
@@ -136,8 +142,9 @@ impl PlaybackService {
         }
 
         let snap = self.services.engine.snapshot();
-        let prev_active_id = self.services.active_stash_id();
-        let snap_matches_prev = self.services.snapshot_matches_active_stash(&snap);
+        let prev_binding = self.services.active_stash_binding();
+        let prev_active_id = prev_binding.id;
+        let snap_matches_prev = prev_binding.matches(&snap);
 
         // 幂等快路径：目标已是当前活跃暂存且队列非空，同步书签并按需续播。
         if prev_active_id == Some(id) && snap_matches_prev && !snap.queue.is_empty() {
@@ -255,7 +262,17 @@ impl PlaybackService {
         let engine = &self.services.engine;
         let mut snap_rx = engine.subscribe();
         let prev_version = snap_rx.borrow().queue_version;
-        engine.send(EngineCommand::RestoreQueue {
+        let provisional_min_version = prev_version.saturating_add(1);
+        let provisional = crate::runtime::ActiveStashBinding {
+            id: Some(id),
+            min_queue_version: provisional_min_version,
+        };
+        // 必须在发送 `RestoreQueue` 前将绑定切到目标暂存及最低版本号，防止引擎先发布目标快照并触发
+        // 并发 `play_tracks` 或事件回调时误用旧暂存 ID 将目标队列覆盖回旧暂存。
+        let binding_before_send = self
+            .services
+            .set_active_stash(Some(id), provisional_min_version);
+        if let Err(err) = engine.send(EngineCommand::RestoreQueue {
             tracks: target.queue.clone(),
             start: target.current_index as usize,
             shuffle: Some(target.shuffle),
@@ -263,7 +280,11 @@ impl PlaybackService {
             start_paused: !auto_play,
             initial_position_ms: (target.position_ms > 0).then_some(target.position_ms),
             preserve_current_if_same: false,
-        })?;
+        }) {
+            self.services
+                .compare_exchange_active_stash(provisional, binding_before_send);
+            return Err(err);
+        }
         // 引擎会在进入音频解析前立即发布新队列快照，等待 queue_version 推进，
         // 确保连续快速切换暂存或删除暂存读到的快照已经与新队列一致。
         let applied_version = self
@@ -276,7 +297,7 @@ impl PlaybackService {
                 .ok()
                 .and_then(|r| r.ok())
                 .map(|s| s.queue_version)
-                .unwrap_or_else(|| prev_version.saturating_add(1));
+                .unwrap_or(provisional_min_version);
                 Ok(ver)
             })
             .await?;
@@ -286,32 +307,44 @@ impl PlaybackService {
             self.refresh_smart_shuffle_hints_for(ids, false, gen, ver_rx);
         }
 
-        self.services.set_active_stash(Some(id), applied_version);
+        // 若等待期间未被并发 `play_tracks` 解绑，则将 `min_queue_version` 收紧至实际落地的版本号。
+        let final_binding = crate::runtime::ActiveStashBinding {
+            id: Some(id),
+            min_queue_version: applied_version.max(provisional_min_version),
+        };
+        let still_bound = self
+            .services
+            .compare_exchange_active_stash(provisional, final_binding);
         // 确保切换后的目标暂存时间戳严格晚于刚回写的旧暂存，在同毫秒内也能排到首位。
         let touch_ts = now_ms().max(flush_ts.saturating_add(1));
-        let state = PlaybackStateRow {
-            queue: target.queue,
-            current_index: target.current_index,
-            position_ms: target.position_ms,
-            shuffle: target.shuffle,
-            repeat: target.repeat,
-            volume: snap.volume,
-            updated_at: touch_ts,
-            active_stash_id: Some(id),
-        };
         let s = self.services.clone();
-        let summary = self
-            .run(async move {
+        let summary = if still_bound {
+            let state = PlaybackStateRow {
+                queue: target.queue,
+                current_index: target.current_index,
+                position_ms: target.position_ms,
+                shuffle: target.shuffle,
+                repeat: target.repeat,
+                volume: snap.volume,
+                updated_at: touch_ts,
+                active_stash_id: Some(id),
+            };
+            self.run(async move {
                 s.library.save_playback_state_and_sync_stash(state).await?;
                 s.library.get_queue_stash_summary(id).await
             })
             .await?
-            .ok_or_else(|| LekisError::not_found(format!("queue stash {id} not found")))?;
+            .ok_or_else(|| LekisError::not_found(format!("queue stash {id} not found")))?
+        } else {
+            self.run(async move { s.library.get_queue_stash_summary(id).await })
+                .await?
+                .ok_or_else(|| LekisError::not_found(format!("queue stash {id} not found")))?
+        };
 
         Ok(SwitchQueueStashResult {
             stash: QueueStashItem {
                 summary,
-                is_active: true,
+                is_active: still_bound,
             },
             dropped_missing_tracks: target.dropped_missing_tracks,
             has_previous_unsaved,
@@ -320,6 +353,7 @@ impl PlaybackService {
 
     /// 将上一次切换暂存时被替换的未保存队列补存为一条命名暂存（不改变当前正在播放的队列）。
     pub async fn stash_last_replaced_queue(&self, name: String) -> Result<QueueStashItem> {
+        let _op_guard = self.services.stash_op_lock.lock().await;
         let saved = self
             .services
             .last_unsaved_queue
@@ -354,10 +388,12 @@ impl PlaybackService {
         &self,
         stash_current_as: Option<String>,
     ) -> Result<Option<QueueStashItem>> {
+        let _op_guard = self.services.stash_op_lock.lock().await;
         self.services.drain_pending_stash_flushes().await;
         let snap = self.services.engine.snapshot();
-        let prev_active_id = self.services.active_stash_id();
-        let snap_matches_prev = self.services.snapshot_matches_active_stash(&snap);
+        let prev_binding = self.services.active_stash_binding();
+        let prev_active_id = prev_binding.id;
+        let snap_matches_prev = prev_binding.matches(&snap);
         let ts = now_ms();
         let mut created = None;
 
@@ -436,6 +472,7 @@ impl PlaybackService {
 
     /// 重命名指定的队列暂存。
     pub async fn rename_queue_stash(&self, id: i64, name: String) -> Result<QueueStashItem> {
+        let _op_guard = self.services.stash_op_lock.lock().await;
         self.services.drain_pending_stash_flushes().await;
         let ts = now_ms();
         let s = self.services.clone();
@@ -448,16 +485,12 @@ impl PlaybackService {
 
     /// 删除指定的队列暂存；若删除的是当前活跃暂存则解除绑定而不中断当前播放。
     pub async fn delete_queue_stash(&self, id: i64) -> Result<()> {
+        let _op_guard = self.services.stash_op_lock.lock().await;
         self.services.drain_pending_stash_flushes().await;
         let s = self.services.clone();
         self.run(async move { s.library.delete_queue_stash(id).await })
             .await?;
-        let _ = self.services.active_stash_id.compare_exchange(
-            id,
-            0,
-            std::sync::atomic::Ordering::AcqRel,
-            std::sync::atomic::Ordering::Acquire,
-        );
+        self.services.clear_active_stash_if(id);
         Ok(())
     }
 }

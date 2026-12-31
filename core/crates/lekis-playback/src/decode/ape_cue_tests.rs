@@ -730,6 +730,77 @@ fn ape_full_read_propagates_cancel_and_timeout_without_spinning() {
     assert_eq!(err.code, ErrorCode::Network);
 }
 
+/// Verifies `FullReadSeek::read_exact` propagates synthetic `ErrorKind::Interrupted`
+/// (cooperative cancel without OS errno) and `ErrorKind::TimedOut` immediately during
+/// APE header parsing (`ape-decoder::format::parse` uses `read_exact`), never spinning,
+/// and surfaces truncated headers cleanly.
+#[test]
+fn ape_full_read_exact_propagates_cancel_and_timeout_during_header_open() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct HeaderFailReader {
+        inner: Cursor<Vec<u8>>,
+        fail_after: usize,
+        kind: io::ErrorKind,
+        reads_after_fail: Arc<AtomicUsize>,
+    }
+
+    impl Read for HeaderFailReader {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let pos = self.inner.position() as usize;
+            if pos >= self.fail_after {
+                let n = self.reads_after_fail.fetch_add(1, Ordering::SeqCst) + 1;
+                if n > 2 {
+                    panic!("FullReadSeek::read_exact spun on non-OS Interrupted error!");
+                }
+                return Err(io::Error::new(self.kind, "simulated header cancel/timeout"));
+            }
+            let allow = (self.fail_after - pos).min(buf.len());
+            self.inner.read(&mut buf[..allow])
+        }
+    }
+
+    impl Seek for HeaderFailReader {
+        fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+            self.inner.seek(pos)
+        }
+    }
+
+    let f0 = tone_samples(1_000, 5_000.0, 10.0);
+    let (ape_bytes, _) = build_synthetic_ape(8_000, 1_000, &[(&f0, 4_000)]);
+
+    // Fail at byte 16 (inside the 52-byte APE descriptor parsed via `read_exact`).
+    let cancel_reads = Arc::new(AtomicUsize::new(0));
+    let cancel_err = match ApeAudioDecoder::open(HeaderFailReader {
+        inner: Cursor::new(ape_bytes.clone()),
+        fail_after: 16,
+        kind: io::ErrorKind::Interrupted,
+        reads_after_fail: cancel_reads.clone(),
+    }) {
+        Ok(_) => panic!("expected cooperative cancel during APE header open"),
+        Err(e) => e,
+    };
+    assert_eq!(cancel_err.code, ErrorCode::Cancelled);
+    assert_eq!(cancel_reads.load(Ordering::SeqCst), 1);
+
+    // TimedOut during header `read_exact` preserves `ErrorCode::Network`.
+    let timeout_reads = Arc::new(AtomicUsize::new(0));
+    let timeout_err = match ApeAudioDecoder::open(HeaderFailReader {
+        inner: Cursor::new(ape_bytes.clone()),
+        fail_after: 16,
+        kind: io::ErrorKind::TimedOut,
+        reads_after_fail: timeout_reads.clone(),
+    }) {
+        Ok(_) => panic!("expected timeout during APE header open"),
+        Err(e) => e,
+    };
+    assert_eq!(timeout_err.code, ErrorCode::Network);
+    assert_eq!(timeout_reads.load(Ordering::SeqCst), 1);
+
+    // Truncated header surfaces EOF cleanly without looping.
+    assert!(ApeAudioDecoder::open(Cursor::new(ape_bytes[..16].to_vec())).is_err());
+}
+
 /// Verifies standard CD-rate (44.1 kHz) APE frames (`blocks_per_frame = 73_728`, ~1.67 s/frame)
 /// with realistic fractional CUE `MM:SS:FF` timestamps (`1_493 ms`, `3_013 ms`), bounded chunk
 /// emission, and clean EOF when seeking to `duration_ms`.

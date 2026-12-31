@@ -38,6 +38,19 @@ pub(crate) use watchers::{
 /// `(epoch, vfs)` entry stored per `SourceId` so stale opens cannot overwrite newer config/evictions.
 pub(crate) type VfsCacheEntry = (u64, Option<Arc<dyn lekis_vfs::Vfs>>);
 
+/// 当前活跃队列绑定的命名暂存及其生效所需的最低引擎 `queue_version`。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct ActiveStashBinding {
+    pub(crate) id: Option<i64>,
+    pub(crate) min_queue_version: u64,
+}
+
+impl ActiveStashBinding {
+    pub(crate) fn matches(self, snap: &lekis_playback::PlaybackSnapshot) -> bool {
+        self.id.is_some() && snap.queue_version >= self.min_queue_version
+    }
+}
+
 pub(crate) struct Services {
     pub(crate) config: CoreConfig,
     pub(crate) device_id: DeviceId,
@@ -129,10 +142,10 @@ pub(crate) struct Services {
     pub(crate) smart_shuffle_gen: std::sync::atomic::AtomicU64,
     /// 核心 tokio 运行时句柄，供同步播放替换路径异步落盘旧暂存书签。
     pub(crate) runtime_handle: Handle,
-    /// 当前活跃队列绑定的 `queue_stash.id`（`0` 表示未绑定任何命名暂存）。
-    pub(crate) active_stash_id: std::sync::atomic::AtomicI64,
-    /// 绑定当前活跃暂存时引擎必须达到的最低 `queue_version`，防止切换尚未发布前把旧快照误写进新暂存。
-    pub(crate) active_stash_min_queue_version: std::sync::atomic::AtomicU64,
+    /// 当前活跃队列绑定的 `queue_stash.id` 与生效所需的最低 `queue_version`（原子读取/更新/解绑）。
+    pub(crate) active_stash: std::sync::Mutex<ActiveStashBinding>,
+    /// 串行化命名队列暂存变更与 `save_playback_state`，防止并发切换/保存/删除互相覆写。
+    pub(crate) stash_op_lock: tokio::sync::Mutex<()>,
     /// 上一次从首页一键切换暂存时被替换掉的非空未保存队列（单槽内存缓冲，供 SnackBar 一键补存）。
     pub(crate) last_unsaved_queue: std::sync::Mutex<Option<lekis_library::PlaybackStateRow>>,
     /// 同步 `SetQueue` 路径派发的旧暂存书签回写句柄，供后续暂存读写前排空以确保严格顺序。
@@ -154,49 +167,138 @@ impl Services {
         let _ = rx.wait_for(|&ready| ready).await;
     }
 
+    /// 原子读取当前活跃队列绑定的命名暂存及其最低 `queue_version`。
+    pub(crate) fn active_stash_binding(&self) -> ActiveStashBinding {
+        *self.active_stash.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// 读取当前活跃队列绑定的命名队列暂存 ID（`None` 表示当前为未命名临时队列）。
     pub(crate) fn active_stash_id(&self) -> Option<i64> {
-        let id = self
-            .active_stash_id
-            .load(std::sync::atomic::Ordering::Acquire);
-        (id > 0).then_some(id)
+        self.active_stash_binding().id
     }
 
-    /// 更新当前活跃队列绑定的命名队列暂存 ID 及其生效所需的最低 `queue_version`。
-    pub(crate) fn set_active_stash(&self, id: Option<i64>, min_queue_version: u64) {
-        self.active_stash_min_queue_version
-            .store(min_queue_version, std::sync::atomic::Ordering::Release);
-        self.active_stash_id.store(
-            id.filter(|&v| v > 0).unwrap_or(0),
-            std::sync::atomic::Ordering::Release,
-        );
+    /// 原子更新当前活跃队列绑定的命名队列暂存 ID 及其生效所需的最低 `queue_version`，返回旧绑定。
+    pub(crate) fn set_active_stash(
+        &self,
+        id: Option<i64>,
+        min_queue_version: u64,
+    ) -> ActiveStashBinding {
+        let normalized = id.filter(|&v| v > 0);
+        let next = ActiveStashBinding {
+            id: normalized,
+            min_queue_version: if normalized.is_some() {
+                min_queue_version
+            } else {
+                0
+            },
+        };
+        let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::replace(&mut *binding, next)
     }
 
-    /// 校验快照 `queue_version` 是否已追上当前活跃暂存的绑定版本，避免把切走前的旧队列写进新暂存。
-    pub(crate) fn snapshot_matches_active_stash(
+    /// 仅当当前绑定等于 `expected` 时原子替换为 `next`，返回是否替换成功。
+    pub(crate) fn compare_exchange_active_stash(
+        &self,
+        expected: ActiveStashBinding,
+        next: ActiveStashBinding,
+    ) -> bool {
+        let normalized = next.id.filter(|&v| v > 0);
+        let next = ActiveStashBinding {
+            id: normalized,
+            min_queue_version: if normalized.is_some() {
+                next.min_queue_version
+            } else {
+                0
+            },
+        };
+        let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
+        if *binding == expected {
+            *binding = next;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// 仅当当前活跃暂存仍绑定到 `id` 时原子解除绑定。
+    pub(crate) fn clear_active_stash_if(&self, id: i64) -> bool {
+        let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
+        if binding.id == Some(id) {
+            *binding = ActiveStashBinding::default();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// 原子取出并清空当前活跃暂存绑定。
+    pub(crate) fn take_active_stash(&self) -> ActiveStashBinding {
+        let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::take(&mut *binding)
+    }
+
+    /// 原子校验快照 `queue_version` 是否已追上当前活跃暂存绑定；匹配时返回其暂存 ID。
+    pub(crate) fn matching_active_stash_id(
+        &self,
+        snap: &lekis_playback::PlaybackSnapshot,
+    ) -> Option<i64> {
+        let binding = self.active_stash_binding();
+        binding
+            .id
+            .filter(|_| snap.queue_version >= binding.min_queue_version)
+    }
+
+    /// 当给定快照为空队列且已追上当前活跃暂存绑定版本时，原子解除绑定（绝不向暂存回写空队列）。
+    pub(crate) fn detach_active_stash_if_empty_snapshot(
         &self,
         snap: &lekis_playback::PlaybackSnapshot,
     ) -> bool {
-        let min_ver = self
-            .active_stash_min_queue_version
-            .load(std::sync::atomic::Ordering::Acquire);
-        snap.queue_version >= min_ver
+        if !snap.queue.is_empty() {
+            return false;
+        }
+        let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
+        if binding.matches(snap) {
+            *binding = ActiveStashBinding::default();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// 保存空队列会话时原子检查活跃暂存绑定：
+    /// - 若有更高版本的暂存恢复/切换在途（`snap.queue_version < min_queue_version`），返回 `false`，
+    ///   不解绑且跳过清空 `playback_state`；
+    /// - 否则若当前仍绑定活跃暂存则原子解绑，并返回 `true` 允许清空 `playback_state`。
+    pub(crate) fn detach_active_stash_on_empty_save(
+        &self,
+        snap: &lekis_playback::PlaybackSnapshot,
+    ) -> bool {
+        if !snap.queue.is_empty() {
+            return true;
+        }
+        let mut binding = self.active_stash.lock().unwrap_or_else(|e| e.into_inner());
+        if binding.id.is_some() {
+            if snap.queue_version < binding.min_queue_version {
+                return false;
+            }
+            *binding = ActiveStashBinding::default();
+        }
+        true
     }
 
     /// 在整队替换为新曲目之前，解除当前活跃暂存绑定并把替换前的精确书签异步回写到旧暂存行，
     /// 保证在曲库中点播新专辑/歌曲绝不会覆盖用户已保存的队列暂存。
     pub(crate) fn detach_active_stash_and_flush(&self) {
-        let min_ver = self
-            .active_stash_min_queue_version
-            .load(std::sync::atomic::Ordering::Acquire);
-        let prev_id = self
-            .active_stash_id
-            .swap(0, std::sync::atomic::Ordering::AcqRel);
-        if prev_id <= 0 {
-            return;
-        }
+        // 先采快照再原子取出 `(id, min_queue_version)`：
+        // - 若并发 `SetQueue` 先解绑并发布了新队列，这里会拿到 `None` 而不会误写；
+        // - 若并发 `RestoreQueue` 先把绑定切到了新暂存并提升了 `min_queue_version`，
+        //   旧快照的 `queue_version < min_queue_version` 会拦截跨暂存误写。
         let snap = self.engine.snapshot();
-        if snap.queue.is_empty() || snap.queue_version < min_ver {
+        let prev = self.take_active_stash();
+        let Some(prev_id) = prev.id else {
+            return;
+        };
+        if snap.queue.is_empty() || snap.queue_version < prev.min_queue_version {
             return;
         }
         let input = lekis_library::QueueStashWriteInput {
@@ -553,8 +655,8 @@ pub(crate) fn build_services(
         self_weak: std::sync::OnceLock::new(),
         smart_shuffle_gen: std::sync::atomic::AtomicU64::new(0),
         runtime_handle: handle.clone(),
-        active_stash_id: std::sync::atomic::AtomicI64::new(0),
-        active_stash_min_queue_version: std::sync::atomic::AtomicU64::new(0),
+        active_stash: std::sync::Mutex::new(ActiveStashBinding::default()),
+        stash_op_lock: tokio::sync::Mutex::new(()),
         last_unsaved_queue: std::sync::Mutex::new(None),
         pending_stash_flushes: std::sync::Mutex::new(Vec::new()),
         playback_settings_ready: settings_ready_rx,

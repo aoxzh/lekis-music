@@ -217,8 +217,10 @@ impl PlaybackService {
         if tracks.is_empty() {
             return Ok(0);
         }
-        if self.services.engine.snapshot().queue.is_empty() {
+        let snap = self.services.engine.snapshot();
+        if snap.queue.is_empty() {
             self.ensure_not_spatial_member()?;
+            self.services.detach_active_stash_if_empty_snapshot(&snap);
         }
         let count = tracks.len() as u32;
         self.services
@@ -237,8 +239,10 @@ impl PlaybackService {
         if tracks.is_empty() {
             return Ok(0);
         }
-        if self.services.engine.snapshot().queue.is_empty() {
+        let snap = self.services.engine.snapshot();
+        if snap.queue.is_empty() {
             self.ensure_not_spatial_member()?;
+            self.services.detach_active_stash_if_empty_snapshot(&snap);
         }
         let count = tracks.len() as u32;
         self.services.engine.send(EngineCommand::PlayNext(tracks))?;
@@ -250,6 +254,10 @@ impl PlaybackService {
         if tracks.is_empty() {
             return Ok(());
         }
+        let snap = self.services.engine.snapshot();
+        if snap.queue.is_empty() {
+            self.services.detach_active_stash_if_empty_snapshot(&snap);
+        }
         self.services.engine.send(EngineCommand::AddToQueue(tracks))
     }
 
@@ -257,6 +265,10 @@ impl PlaybackService {
     pub fn play_next(&self, tracks: Vec<TrackId>) -> Result<()> {
         if tracks.is_empty() {
             return Ok(());
+        }
+        let snap = self.services.engine.snapshot();
+        if snap.queue.is_empty() {
+            self.services.detach_active_stash_if_empty_snapshot(&snap);
         }
         self.services.engine.send(EngineCommand::PlayNext(tracks))
     }
