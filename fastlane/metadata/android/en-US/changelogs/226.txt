@@ -1,0 +1,4 @@
+v2.1.0:
+- #33: Named Queue Sessions (Queue Stash, SQLite v23) — save, switch, rename & resume queues with exact track, ms position & shuffle/repeat, zero-clobber active bookmarking, Home Quick-Resume Shelf & 1-tap "Save previous"
+- #36: Fix APE+CUE ~1s playback & track-skipping via FullReadSeek over chunked VFS/FUSE reads, <=4096-frame PCM chunking & CUE EOF alignment
+- #37: Expose Emby directly in Add Source Media Servers chooser with localized URL & API key hints
