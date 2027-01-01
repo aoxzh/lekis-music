@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy · 隐私政策 | Lekis Music</title>
+  <meta name="description" content="Privacy Policy for Lekis Music (月兔音乐): 100% local SQLite library storage, OS keystore encrypted credentials, user-configured NAS/media-server endpoints, and zero telemetry." />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('lekis-theme');
+        if (saved === 'light' || saved === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = saved;
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <meta name="theme-color" content="#06060b" />
+  <link rel="canonical" href="https://lekis.aoxzh.org/privacy.html" />
+  <link rel="icon" type="image/png" href="assets/mark.png" />
+  <link rel="apple-touch-icon" href="assets/mark.png" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://lekis.aoxzh.org/privacy.html" />
+  <meta property="og:title" content="Privacy Policy · Lekis Music" />
+  <meta property="og:description" content="Zero accounts, zero telemetry, zero ads. 100% local SQLite library and OS keystore encrypted credentials." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Noto+Sans+SC:wght@400;500;700;900&amp;display=swap" />
+
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      --bg-0-light: #eef0f6;
+      --bg-0-dark: #06060b;
+      --violet-light: #5e4ae3;
+      --violet-dark: #7c6cf6;
+      --violet-2-light: #6d58f0;
+      --violet-2-dark: #a594ff;
+      --lavender-light: #4e3dc4;
+      --lavender-dark: #d6ceff;
+      --moon-light: #b5730e;
+      --moon-dark: #f5cf7d;
+      --text-light: #0b0c14;
+      --text-dark: #f7f6ff;
+      --muted-light: rgba(20, 22, 38, 0.76);
+      --muted-dark: rgba(226, 224, 248, 0.76);
+      --faint-light: rgba(34, 38, 64, 0.58);
+      --faint-dark: rgba(196, 194, 232, 0.56);
+      --dot-light: rgba(45, 55, 95, 0.14);
+      --dot-dark: rgba(214, 222, 248, 0.14);
+      --glass-bg-light: rgba(255, 255, 255, 0.66);
+      --glass-bg-dark: rgba(24, 25, 42, 0.52);
+      --glass-pill-light: rgba(255, 255, 255, 0.56);
+      --glass-pill-dark: rgba(255, 255, 255, 0.06);
+      --glass-pill-hover-light: rgba(255, 255, 255, 0.82);
+      --glass-pill-hover-dark: rgba(255, 255, 255, 0.14);
+      --glass-border-light: rgba(255, 255, 255, 0.82);
+      --glass-border-dark: rgba(255, 255, 255, 0.14);
+      --glass-border-strong-light: rgba(255, 255, 255, 0.94);
+      --glass-border-strong-dark: rgba(255, 255, 255, 0.24);
+      --glass-rim-top-light: rgba(255, 255, 255, 0.98);
+      --glass-rim-top-dark: rgba(255, 255, 255, 0.26);
+      --glass-rim-bottom-light: rgba(30, 35, 70, 0.08);
+      --glass-rim-bottom-dark: rgba(255, 255, 255, 0.06);
+      --table-row-light: rgba(30, 35, 70, 0.04);
+      --table-row-dark: rgba(255, 255, 255, 0.03);
+      --table-border-light: rgba(30, 35, 70, 0.12);
+      --table-border-dark: rgba(255, 255, 255, 0.12);
+      --code-bg-light: rgba(94, 74, 227, 0.09);
+      --code-bg-dark: rgba(165, 148, 255, 0.13);
+      --footer-bg-light: rgba(226, 230, 244, 0.65);
+      --footer-bg-dark: rgba(5, 6, 14, 0.55);
+
+      /* Fallback values (light default, switched via prefers-color-scheme) */
+      --bg-0: var(--bg-0-light);
+      --violet: var(--violet-light);
+      --violet-2: var(--violet-2-light);
+      --lavender: var(--lavender-light);
+      --moon: var(--moon-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --faint: var(--faint-light);
+      --dot-color: var(--dot-light);
+      --glass-bg: var(--glass-bg-light);
+      --glass-pill-bg: var(--glass-pill-light);
+      --glass-pill-hover: var(--glass-pill-hover-light);
+      --glass-border: var(--glass-border-light);
+      --glass-border-strong: var(--glass-border-strong-light);
+      --glass-rim-top: var(--glass-rim-top-light);
+      --glass-rim-bottom: var(--glass-rim-bottom-light);
+      --table-row: var(--table-row-light);
+      --table-border: var(--table-border-light);
+      --code-bg: var(--code-bg-light);
+      --footer-bg: var(--footer-bg-light);
+      --glass-shadow: 0 24px 60px rgba(24, 28, 60, 0.12), 0 6px 18px rgba(24, 28, 60, 0.07);
+      --glass-blur: blur(28px) saturate(190%);
+      --max: 960px;
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-0: var(--bg-0-dark);
+        --violet: var(--violet-dark);
+        --violet-2: var(--violet-2-dark);
+        --lavender: var(--lavender-dark);
+        --moon: var(--moon-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --faint: var(--faint-dark);
+        --dot-color: var(--dot-dark);
+        --glass-bg: var(--glass-bg-dark);
+        --glass-pill-bg: var(--glass-pill-dark);
+        --glass-pill-hover: var(--glass-pill-hover-dark);
+        --glass-border: var(--glass-border-dark);
+        --glass-border-strong: var(--glass-border-strong-dark);
+        --glass-rim-top: var(--glass-rim-top-dark);
+        --glass-rim-bottom: var(--glass-rim-bottom-dark);
+        --table-row: var(--table-row-dark);
+        --table-border: var(--table-border-dark);
+        --code-bg: var(--code-bg-dark);
+        --footer-bg: var(--footer-bg-dark);
+        --glass-shadow: 0 28px 70px rgba(0, 0, 0, 0.5), 0 8px 22px rgba(0, 0, 0, 0.32);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg-0: light-dark(var(--bg-0-light), var(--bg-0-dark));
+        --violet: light-dark(var(--violet-light), var(--violet-dark));
+        --violet-2: light-dark(var(--violet-2-light), var(--violet-2-dark));
+        --lavender: light-dark(var(--lavender-light), var(--lavender-dark));
+        --moon: light-dark(var(--moon-light), var(--moon-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --faint: light-dark(var(--faint-light), var(--faint-dark));
+        --dot-color: light-dark(var(--dot-light), var(--dot-dark));
+        --glass-bg: light-dark(var(--glass-bg-light), var(--glass-bg-dark));
+        --glass-pill-bg: light-dark(var(--glass-pill-light), var(--glass-pill-dark));
+        --glass-pill-hover: light-dark(var(--glass-pill-hover-light), var(--glass-pill-hover-dark));
+        --glass-border: light-dark(var(--glass-border-light), var(--glass-border-dark));
+        --glass-border-strong: light-dark(var(--glass-border-strong-light), var(--glass-border-strong-dark));
+        --glass-rim-top: light-dark(var(--glass-rim-top-light), var(--glass-rim-top-dark));
+        --glass-rim-bottom: light-dark(var(--glass-rim-bottom-light), var(--glass-rim-bottom-dark));
+        --table-row: light-dark(var(--table-row-light), var(--table-row-dark));
+        --table-border: light-dark(var(--table-border-light), var(--table-border-dark));
+        --code-bg: light-dark(var(--code-bg-light), var(--code-bg-dark));
+        --footer-bg: light-dark(var(--footer-bg-light), var(--footer-bg-dark));
+      }
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+      --glass-shadow: 0 28px 70px rgba(0, 0, 0, 0.5), 0 8px 22px rgba(0, 0, 0, 0.32);
+    }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+      --glass-shadow: 0 24px 60px rgba(24, 28, 60, 0.12), 0 6px 18px rgba(24, 28, 60, 0.07);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    * { margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; scroll-padding-top: 96px; }
+    body {
+      font-family: var(--font);
+      background-color: var(--bg-0);
+      color: var(--text);
+      line-height: 1.7;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    img { display: block; max-width: 100%; }
+    a { color: inherit; text-decoration: none; }
+    code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      padding: 0.14em 0.42em;
+      border-radius: 6px;
+      background: var(--code-bg);
+      word-break: break-word;
+    }
+
+    :where(a:any-link, button, [tabindex="-1"]):focus-visible {
+      outline: 2px solid var(--violet-2);
+      outline-offset: 3px;
+      border-radius: 10px;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+    .skip-link:focus-visible {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 120;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: var(--violet);
+      color: #fff;
+      font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-lang="zh"] .en { display: none; }
+    [data-lang="en"] .zh { display: none; }
+
+    .sky {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      overflow: hidden;
+      background-color: var(--bg-0);
+      background-image: radial-gradient(var(--dot-color) 1.1px, transparent 1.1px);
+      background-size: 24px 24px;
+    }
+    .sky .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(88px);
+    }
+    .sky .orb.a {
+      width: 48vw;
+      height: 48vw;
+      left: -14vw;
+      top: -12vw;
+      background: radial-gradient(circle, rgba(124, 108, 246, 0.28), transparent 70%);
+    }
+    .sky .orb.b {
+      width: 40vw;
+      height: 40vw;
+      right: -10vw;
+      top: 14vh;
+      background: radial-gradient(circle, rgba(245, 207, 125, 0.2), transparent 68%);
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ---------- Header ---------- */
+    header {
+      position: sticky;
+      top: 12px;
+      z-index: 60;
+      padding: 0 16px;
+      pointer-events: none;
+    }
+    .nav-shell {
+      pointer-events: auto;
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 8px 10px 8px 14px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-rim-top), inset 0 -1px 0 var(--glass-rim-bottom);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      box-shadow: 0 0 0 1px var(--glass-border-strong), 0 6px 18px rgba(124, 108, 246, 0.36);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .nav-links a {
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-weight: 500;
+      min-block-size: 36px;
+      display: inline-flex;
+      align-items: center;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+    .nav-links a:hover {
+      color: var(--text);
+      background: var(--glass-pill-hover);
+    }
+    .icon-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-block-size: 36px;
+      min-inline-size: 36px;
+      padding: 0 13px;
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-rim-top);
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+    .icon-pill-btn:hover {
+      background: var(--glass-pill-hover);
+      border-color: var(--glass-border-strong);
+    }
+    .theme-btn { padding: 0; }
+    .theme-btn svg { width: 16px; height: 16px; }
+
+    /* Non-color icon branching driven by meta[name="color-scheme"] + system preference */
+    .theme-btn .opt-light { display: none; }
+    .theme-btn .opt-dark { display: inline-flex; align-items: center; }
+    @media (prefers-color-scheme: dark) {
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-btn .opt-light { display: inline-flex; align-items: center; }
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-btn .opt-dark { display: none; }
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-btn .opt-light { display: inline-flex; align-items: center; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-btn .opt-dark { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-btn .opt-light { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-btn .opt-dark { display: inline-flex; align-items: center; }
+
+    /* ---------- Main Policy Document ---------- */
+    main {
+      flex: 1;
+      padding: 48px 0 80px;
+    }
+    .doc-header {
+      margin-bottom: 32px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--moon);
+      background: var(--glass-pill-bg);
+      border: 1px solid var(--glass-border);
+      margin-bottom: 14px;
+    }
+    h1 {
+      font-size: clamp(2rem, 4vw, 2.9rem);
+      line-height: 1.16;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+      margin-bottom: 12px;
+      text-wrap: balance;
+    }
+    .doc-meta {
+      color: var(--muted);
+      font-size: 0.94rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+    }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .glass-card {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      border-radius: 22px;
+      padding: 24px 26px;
+      box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-rim-top), inset 0 -1px 0 var(--glass-rim-bottom);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+    }
+    .summary-tile {
+      padding: 20px;
+    }
+    .summary-tile strong {
+      display: block;
+      font-size: 1.15rem;
+      color: var(--lavender);
+      margin-bottom: 4px;
+    }
+    .summary-tile p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .policy-body {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .policy-section h2 {
+      font-size: 1.28rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 12px;
+    }
+    .policy-section p {
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .policy-section p:last-child { margin-bottom: 0; }
+    .policy-section ul,
+    .policy-section ol {
+      color: var(--muted);
+      padding-left: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .policy-section li strong { color: var(--text); }
+    .policy-section a {
+      color: var(--lavender);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 14px 0 10px;
+      border-radius: 14px;
+      border: 1px solid var(--table-border);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      text-align: left;
+    }
+    caption {
+      text-align: left;
+      padding: 12px 16px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--text);
+      background: var(--table-row);
+      border-bottom: 1px solid var(--table-border);
+    }
+    th, td {
+      padding: 12px 16px;
+      vertical-align: top;
+      border-bottom: 1px solid var(--table-border);
+    }
+    thead th {
+      font-weight: 700;
+      color: var(--text);
+      background: var(--table-row);
+    }
+    tbody th {
+      font-weight: 600;
+      color: var(--text);
+    }
+    tbody td { color: var(--muted); }
+    tbody tr:last-child th,
+    tbody tr:last-child td { border-bottom: 0; }
+
+    /* ---------- Footer ---------- */
+    footer {
+      border-top: 1px solid var(--glass-border);
+      background: var(--footer-bg);
+      padding: 36px 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .footer-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      font-weight: 700;
+    }
+    .footer-brand img {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+    }
+    .footer-links a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+
+    @media (max-width: 720px) {
+      .summary-strip { grid-template-columns: minmax(0, 1fr); }
+      .nav-links a.hide-sm { display: none; }
+      .glass-card { padding: 20px; }
+    }
+    @media (max-width: 520px) {
+      .container { padding: 0 16px; }
+      main { padding-top: 32px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body data-lang="en">
+  <a class="skip-link visually-hidden" href="#main-content">
+    <span class="en">Skip to main content</span>
+    <span class="zh">跳至正文内容</span>
+  </a>
+
+  <div class="sky" aria-hidden="true">
+    <span class="orb a"></span>
+    <span class="orb b"></span>
+  </div>
+
+  <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+    <defs>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></symbol>
+    </defs>
+  </svg>
+
+  <header>
+    <div class="nav-shell">
+      <a class="brand" href="./">
+        <img src="assets/mark.png" alt="" width="34" height="34" />
+        <span class="en">Lekis Music</span>
+        <span class="zh">月兔音乐 · Lekis</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a class="hide-sm" href="./"><span class="en">Home</span><span class="zh">首页</span></a>
+        <a class="hide-sm" href="https://github.com/aoxzh/lekis-music/blob/main/PRIVACY.md" target="_blank" rel="noopener"><span class="en">PRIVACY.md</span><span class="zh">Markdown 原文</span></a>
+        <a href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">GitHub</a>
+        <button class="icon-pill-btn theme-btn" id="themeToggle" type="button">
+          <span class="opt-light">
+            <svg aria-hidden="true"><use href="#i-sun"/></svg>
+            <span class="visually-hidden">Switch to light theme</span>
+          </span>
+          <span class="opt-dark">
+            <svg aria-hidden="true"><use href="#i-moon"/></svg>
+            <span class="visually-hidden">Switch to dark theme</span>
+          </span>
+        </button>
+        <button class="icon-pill-btn" id="langToggle" type="button" aria-label="Switch language between English and Simplified Chinese">中文 / EN</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="container">
+      <div class="doc-header">
+        <div class="eyebrow"><span class="en">Privacy &amp; Transparency</span><span class="zh">隐私与透明说明</span></div>
+        <h1 id="main-content" tabindex="-1">
+          <span class="en">Lekis Music Privacy Policy</span>
+          <span class="zh">月兔音乐（Lekis Music）隐私政策</span>
+        </h1>
+        <div class="doc-meta">
+          <span><span class="en">Effective Date: 2027-01-01</span><span class="zh">生效日期：2027-01-01</span></span>
+          <span><span class="en">Applies to: Windows, macOS, Linux, Android, <code>lekis-node</code>, and lekis.aoxzh.org</span><span class="zh">适用范围：Windows、macOS、Linux、Android、<code>lekis-node</code> 及 lekis.aoxzh.org</span></span>
+        </div>
+      </div>
+
+      <div class="summary-strip">
+        <div class="glass-card summary-tile">
+          <strong><span class="en">Zero Telemetry</span><span class="zh">零遥测零广告</span></strong>
+          <p><span class="en">No accounts, no usage analytics, no crash-reporting servers, no ads, and no Google Play Services.</span><span class="zh">无云端账号、无行为统计、无崩溃自动上报、无广告，不依赖 Google Play Services。</span></p>
+        </div>
+        <div class="glass-card summary-tile">
+          <strong><span class="en">100% Local Library</span><span class="zh">100% 本地存储</span></strong>
+          <p><span class="en">Your SQLite music database, play history, playlists, and EQ presets remain exclusively on your device.</span><span class="zh">SQLite 曲库数据库、播放历史、歌单与均衡器预设全部保存在本机设备。</span></p>
+        </div>
+        <div class="glass-card summary-tile">
+          <strong><span class="en">OS Keystore Encryption</span><span class="zh">系统密钥链加密</span></strong>
+          <p><span class="en">NAS passwords, media-server tokens, and SSH keys are protected by your OS native keystore.</span><span class="zh">NAS 密码、媒体服务器令牌与 SSH 私钥均由操作系统原生密钥链加密保管。</span></p>
+        </div>
+      </div>
+
+      <div class="policy-body">
+        <section class="glass-card policy-section">
+          <h2><span class="en">1. Data Stored Locally on Your Device</span><span class="zh">1. 本机存储的数据</span></h2>
+          <p>
+            <span class="en">Lekis Music does not collect, sell, or transmit your personal data to the developer. All library metadata and user preferences are persisted locally on your device:</span>
+            <span class="zh">月兔音乐不会向开发者收集、出售或上传任何个人数据。全部曲库元数据与个人偏好均仅保存在您的本地设备中：</span>
+          </p>
+          <div class="table-wrap">
+            <table>
+              <caption>
+                <span class="en">Local Storage &amp; Credential Handling Summary</span>
+                <span class="zh">本机存储与凭据保护清单</span>
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col"><span class="en">Data Category</span><span class="zh">数据类别</span></th>
+                  <th scope="col"><span class="en">Purpose</span><span class="zh">用途</span></th>
+                  <th scope="col"><span class="en">Storage Location &amp; Protection</span><span class="zh">存储位置与保护方式</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><span class="en">Music Library &amp; Preferences</span><span class="zh">曲库索引与偏好设置</span></th>
+                  <td><span class="en">Track catalog, playlists, favorites, play history, named queue sessions, EQ/DSP presets</span><span class="zh">曲目索引、歌单、收藏、播放历史、队列暂存与 EQ/DSP 预设</span></td>
+                  <td><span class="en">Local SQLite database: Windows <code>%APPDATA%\dev.lekis\lekis\</code>, macOS <code>~/Library/Application Support/dev.lekis/</code>, Linux <code>$XDG_DATA_HOME/dev.lekis/</code>, Android app-private storage <code>dev.lekis.music</code></span><span class="zh">本机 SQLite 数据库：Windows <code>%APPDATA%\dev.lekis\lekis\</code>、macOS <code>~/Library/Application Support/dev.lekis/</code>、Linux <code>$XDG_DATA_HOME/dev.lekis/</code>、Android 私有目录 <code>dev.lekis.music</code></span></td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="en">Server Credentials &amp; Keys</span><span class="zh">服务器凭据与密钥</span></th>
+                  <td><span class="en">Authenticating with user-configured SMB, WebDAV, SFTP, OpenSubsonic/Navidrome, Jellyfin, Emby, and Plex endpoints</span><span class="zh">连接您自行配置的 SMB、WebDAV、SFTP、OpenSubsonic/Navidrome、Jellyfin、Emby 与 Plex 服务</span></td>
+                  <td><span class="en">OS native keystore (Windows Credential Manager / DPAPI, macOS Keychain, Linux Secret Service, Android Keystore). Password sign-in exchanges directly with your server for a token; plaintext passwords are not stored in SQLite or logs.</span><span class="zh">系统原生密钥链（Windows 凭据管理器 / DPAPI、macOS 钥匙串、Linux Secret Service、Android Keystore）。账密登录仅向您的服务器换取令牌，不向数据库或日志写入明文密码。</span></td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="en">Media Caches</span><span class="zh">媒体与封面缓存</span></th>
+                  <td><span class="en">Album cover art, synced lyrics, and temporary audio stream buffers</span><span class="zh">专辑封面、同步歌词与临时音频缓冲</span></td>
+                  <td><span class="en">Local platform cache directory on your device</span><span class="zh">设备本机应用缓存目录</span></td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="en">Diagnostic Crash Logs</span><span class="zh">本地诊断与崩溃日志</span></th>
+                  <td><span class="en">Local troubleshooting on desktop if you manually inspect or attach a log to a bug report</span><span class="zh">桌面端本地排查问题，仅在您手动反馈时由您自行提供</span></td>
+                  <td><span class="en">Stored locally with automatic token/password redaction; never transmitted automatically</span><span class="zh">仅写本机文件并自动脱敏凭据与令牌；绝不自动上传</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="glass-card policy-section">
+          <h2><span class="en">2. Network Connections</span><span class="zh">2. 网络连接说明</span></h2>
+          <p>
+            <span class="en">Lekis Music makes outbound network connections solely for endpoints you configure or actions you initiate:</span>
+            <span class="zh">应用不存在任何隐藏回传，所有网络请求均仅在您自行配置或主动触发时发生：</span>
+          </p>
+          <ol>
+            <li>
+              <strong><span class="en">User-Configured NAS &amp; Media Servers:</span><span class="zh">您配置的 NAS 与媒体服务器：</span></strong>
+              <span class="en">Direct connections to your own SMB, WebDAV, NFS, SFTP, DLNA, OpenSubsonic / Navidrome, Jellyfin, Emby, or Plex addresses.</span>
+              <span class="zh">直连您自行填写的 SMB、WebDAV、NFS、SFTP、DLNA、OpenSubsonic / Navidrome、Jellyfin、Emby 或 Plex 地址。</span>
+            </li>
+            <li>
+              <strong><span class="en">LAN Connect / Cast &amp; Self-Hosted Sync:</span><span class="zh">局域网互联与可选自建同步：</span></strong>
+              <span class="en">Optional local network discovery (mDNS / UPnP / DLNA) to control playback across your own devices, and optional HLC multi-device sync with your self-hosted <code>lekis-node</code> server (with optional end-to-end encryption).</span>
+              <span class="zh">可选局域网设备发现（mDNS / UPnP / DLNA）用于跨端播控，以及可选连接您自托管 <code>lekis-node</code> 的 HLC 同步（支持端到端加密 E2EE）。</span>
+            </li>
+            <li>
+              <strong><span class="en">Optional Online Lyrics, Metadata, Podcasts &amp; Radio:</span><span class="zh">可选在线歌词、元数据、播客与电台：</span></strong>
+              <span class="en">Requests go directly to the selected provider or RSS/stream URL only when you explicitly invoke enrichment, subscribe to a podcast, or tune into a radio station.</span>
+              <span class="zh">仅在您主动请求歌词/元数据补全、订阅播客 RSS 或播放网络电台时，直连相应服务或订阅源。</span>
+            </li>
+            <li>
+              <strong><span class="en">Release Update Checks:</span><span class="zh">更新检查：</span></strong>
+              <span class="en">Checking for updates queries GitHub's public Releases API (<code>api.github.com/repos/aoxzh/lekis-music/releases</code>) to compare version numbers.</span>
+              <span class="zh">检查更新时仅访问 GitHub 公开 Releases 接口（<code>api.github.com/repos/aoxzh/lekis-music/releases</code>）比对版本号。</span>
+            </li>
+            <li>
+              <strong><span class="en">Optional Community Plugins:</span><span class="zh">可选社区插件：</span></strong>
+              <span class="en">Third-party declarative JSON, JavaScript, and sandboxed <code>wasmi</code> WASM plugins are optional, declare domain allowlists, and are governed by their respective authors' and services' privacy policies.</span>
+              <span class="zh">第三方声明式 JSON、JS 或沙箱化 <code>wasmi</code> WASM 插件为可选扩展，运行于声明域名白名单之下，由各自插件作者与服务提供方负责其隐私政策。</span>
+            </li>
+          </ol>
+        </section>
+
+        <section class="glass-card policy-section">
+          <h2><span class="en">3. Website (<code>lekis.aoxzh.org</code>)</span><span class="zh">3. 官方网站（<code>lekis.aoxzh.org</code>）</span></h2>
+          <p>
+            <span class="en">This documentation and download website is served statically via GitHub Pages. It sets no cookies, runs no analytics or ad scripts, and stores only your chosen theme and language preference in your browser's local storage. Web fonts are loaded from Google Fonts.</span>
+            <span class="zh">本官网托管于 GitHub Pages，为纯静态站点，不设置任何 Cookie、不加载任何统计或广告脚本，仅在您的浏览器 <code>localStorage</code> 中记录界面主题与语言偏好。网页字体通过 Google Fonts 加载。</span>
+          </p>
+        </section>
+
+        <section class="glass-card policy-section">
+          <h2><span class="en">4. Your Control &amp; Data Deletion</span><span class="zh">4. 数据控制与删除</span></h2>
+          <ul>
+            <li><span class="en">Remove any configured source inside Lekis Music to delete its associated credentials from your OS keystore.</span><span class="zh">在应用内删除任意音源，即可同步移除系统密钥链中保存的对应凭据。</span></li>
+            <li><span class="en">Clear caches in Settings or delete the local data folder listed above to erase your entire local database and history.</span><span class="zh">在「设置」中清理缓存，或删除上述本机数据目录，即可彻底清空曲库与历史记录。</span></li>
+            <li><span class="en">Uninstalling Lekis Music leaves no user records on any developer-owned server because none are ever collected.</span><span class="zh">卸载后开发者侧无任何残留数据，因为我们从未收集或留存您的个人数据。</span></li>
+          </ul>
+        </section>
+
+        <section class="glass-card policy-section">
+          <h2><span class="en">5. Open Source Transparency &amp; Contact</span><span class="zh">5. 开源透明与联系我们</span></h2>
+          <p>
+            <span class="en">Lekis Music is open source under the Mozilla Public License 2.0 (MPL-2.0), so anyone can inspect how data and network requests are handled in the source code on <a href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">GitHub</a>.</span>
+            <span class="zh">月兔音乐基于 Mozilla Public License 2.0（MPL-2.0）完全开源，任何人均可直接在 <a href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">GitHub 源码仓库</a>审计本地存储与网络请求实现。</span>
+          </p>
+          <p>
+            <span class="en">Questions about this privacy policy can be submitted via <a href="https://github.com/aoxzh/lekis-music/issues" target="_blank" rel="noopener">GitHub Issues</a>. For security reports, please review <a href="https://github.com/aoxzh/lekis-music/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</span>
+            <span class="zh">如对本隐私政策有任何疑问，欢迎在 <a href="https://github.com/aoxzh/lekis-music/issues" target="_blank" rel="noopener">GitHub Issues</a> 留言；安全漏洞反馈请参阅 <a href="https://github.com/aoxzh/lekis-music/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>。</span>
+          </p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-inner">
+        <a class="footer-brand" href="./">
+          <img src="assets/mark.png" alt="" width="30" height="30" loading="lazy" />
+          <span class="en">Lekis Music</span><span class="zh">月兔音乐 · Lekis</span>
+        </a>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="./"><span class="en">Home</span><span class="zh">首页</span></a>
+          <a href="https://github.com/aoxzh/lekis-music" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/aoxzh/lekis-music/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/aoxzh/lekis-music/blob/main/PRIVACY.md" target="_blank" rel="noopener">PRIVACY.md</a>
+          <a href="https://github.com/aoxzh/lekis-music/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>
+          <a href="https://github.com/aoxzh/lekis-music/issues" target="_blank" rel="noopener">Issues</a>
+        </nav>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const LANG_KEY = 'lekis-lang';
+      const THEME_KEY = 'lekis-theme';
+      const metaScheme = document.querySelector('meta[name="color-scheme"]');
+      const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+      const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+      const themeToggle = document.getElementById('themeToggle');
+      const langToggle = document.getElementById('langToggle');
+
+      function readStorage(key) {
+        try { return localStorage.getItem(key); } catch (_) { return null; }
+      }
+      function writeStorage(key, val) {
+        try { localStorage.setItem(key, val); } catch (_) {}
+      }
+      function removeStorage(key) {
+        try { localStorage.removeItem(key); } catch (_) {}
+      }
+
+      function resolvedTheme() {
+        const current = metaScheme?.content;
+        if (current === 'light' || current === 'dark') return current;
+        return darkMedia.matches ? 'dark' : 'light';
+      }
+
+      function syncMetaThemeColor() {
+        if (metaThemeColor) {
+          metaThemeColor.content = resolvedTheme() === 'light' ? '#eef0f6' : '#06060b';
+        }
+      }
+
+      function applyStoredTheme() {
+        const saved = readStorage(THEME_KEY);
+        if (metaScheme) {
+          metaScheme.content = (saved === 'light' || saved === 'dark') ? saved : 'light dark';
+        }
+        syncMetaThemeColor();
+      }
+
+      function applyLang(lang) {
+        const resolved = lang === 'zh' ? 'zh' : 'en';
+        document.body.setAttribute('data-lang', resolved);
+        document.documentElement.lang = resolved === 'zh' ? 'zh-CN' : 'en';
+        langToggle?.setAttribute('aria-pressed', resolved === 'zh' ? 'true' : 'false');
+      }
+
+      applyStoredTheme();
+      darkMedia.addEventListener('change', syncMetaThemeColor);
+
+      themeToggle?.addEventListener('click', () => {
+        const sysTheme = darkMedia.matches ? 'dark' : 'light';
+        const target = resolvedTheme() === 'dark' ? 'light' : 'dark';
+        if (target === sysTheme) {
+          removeStorage(THEME_KEY);
+          if (metaScheme) metaScheme.content = 'light dark';
+        } else {
+          writeStorage(THEME_KEY, target);
+          if (metaScheme) metaScheme.content = target;
+        }
+        syncMetaThemeColor();
+      });
+
+      const initialLang =
+        readStorage(LANG_KEY) || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en');
+      applyLang(initialLang);
+
+      langToggle?.addEventListener('click', () => {
+        const next = document.body.getAttribute('data-lang') === 'zh' ? 'en' : 'zh';
+        applyLang(next);
+        writeStorage(LANG_KEY, next);
+      });
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === THEME_KEY) applyStoredTheme();
+        if (e.key === LANG_KEY) applyLang(e.newValue);
+      });
+    })();
+  </script>
+</body>
+</html>

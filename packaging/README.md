@@ -7,14 +7,20 @@
 ## Windows — WinGet
 
 包标识：`aoxzh.LekisMusic`  
-清单：[winget/](winget/)（`2.1.1`，`InstallerSha256` 需在正式发布后填入 `SHA256SUMS.txt` 对应值并用 `winget validate --manifest packaging/winget` 校验）
+清单：[winget/](winget/)（Schema `1.28.0`，含 `PrivacyUrl: https://lekis.aoxzh.org/privacy.html`，对齐 `2.1.1`；`InstallerSha256` 需在正式发布后填入 `SHA256SUMS.txt` 对应值并用 `winget validate --manifest packaging/winget` 校验）
 
-提交：[microsoft/winget-pkgs#496948](https://github.com/microsoft/winget-pkgs/pull/496948)
+首次上架 PR：[microsoft/winget-pkgs#496948](https://github.com/microsoft/winget-pkgs/pull/496948)（`0.8.12`，合并入库后再按最新流程发版更新）
 
 合并之后：
 
 ```powershell
 winget install aoxzh.LekisMusic
+```
+
+后续版本更新（推荐使用最新官方 `wingetcreate` 工作流，自动下载校验 SHA-256 并按 1.28.0 Schema 开更新 PR）：
+
+```powershell
+wingetcreate update aoxzh.LekisMusic --version 2.1.1 --urls https://github.com/aoxzh/lekis-music/releases/download/v2.1.1/lekis-2.1.1-windows-x64-setup.exe --submit
 ```
 
 安装器是 Inno Setup、当前用户安装，对应 `lekis-<version>-windows-x64-setup.exe`。发布者字段与安装包里的 `Lekis Music` 一致。

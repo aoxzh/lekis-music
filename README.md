@@ -208,7 +208,7 @@ cd app && flutter build macos --release
 <details>
 <summary><strong>Where is my data stored?</strong></summary>
 
-100% on your device (Windows: `%APPDATA%\dev.lekis\lekis\`; Android: `dev.lekis.music` private storage). Server passwords and keys are encrypted with your OS keystore and never sent to any third-party cloud.
+100% on your device (Windows: `%APPDATA%\dev.lekis\lekis\`; Android: `dev.lekis.music` private storage). Server passwords and keys are encrypted with your OS keystore and never sent to any third-party cloud. See [PRIVACY.md](PRIVACY.md) or [lekis.aoxzh.org/privacy.html](https://lekis.aoxzh.org/privacy.html) for the full disclosure.
 
 </details>
 
@@ -231,7 +231,7 @@ Lekis implements Android's standard `MediaSession` + `MediaStyle` protocol, whic
 ## Sister Project, Documentation & License
 
 - **Sister Project:** **[Fira Player (焰狮影院)](https://github.com/aoxzh/fira-player)** — Open-Source Zero-Server Local & NAS 4K HDR / Dolby Vision Media Player & Poster Wall
-- **Docs & References:** [Architecture Guide](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Plugin SDK](plugin-sdk/README.md) · [Packaging Guide](packaging/README.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+- **Docs & References:** [Privacy Policy](PRIVACY.md) · [Architecture Guide](docs/ARCHITECTURE.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Plugin SDK](plugin-sdk/README.md) · [Packaging Guide](packaging/README.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md)
 - Licensed under the [Mozilla Public License 2.0 (MPL-2.0)](LICENSE).
 
 ---

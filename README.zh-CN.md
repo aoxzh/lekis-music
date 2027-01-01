@@ -204,7 +204,7 @@ cd app && flutter build macos --release
 <details>
 <summary><strong>我的曲库与密码数据存在哪里？</strong></summary>
 
-100% 保存在本机（Windows：`%APPDATA%\dev.lekis\lekis\`；Android：`dev.lekis.music` 私有目录）。所有服务器凭据均使用系统钥匙串加密，不经过任何第三方云服务器。
+100% 保存在本机（Windows：`%APPDATA%\dev.lekis\lekis\`；Android：`dev.lekis.music` 私有目录）。所有服务器凭据均使用系统钥匙串加密，不经过任何第三方云服务器。完整隐私说明请参阅 [PRIVACY.md](PRIVACY.md) 或 [lekis.aoxzh.org/privacy.html](https://lekis.aoxzh.org/privacy.html)。
 
 </details>
 
@@ -227,7 +227,7 @@ cd app && flutter build macos --release
 ## 姊妹项目、文档与开源协议
 
 - **姊妹项目：** **[焰狮影院（Fira Player）](https://github.com/aoxzh/fira-player)** — 开源跨平台免服务端本地 / NAS 4K HDR 影音播放器与个人海报墙
-- **参考文档：** [架构文档](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [插件 SDK](plugin-sdk/README.md) · [软件源分发指南](packaging/README.md) · [第三方许可声明](THIRD_PARTY_NOTICES.md)
+- **参考文档：** [隐私政策](PRIVACY.md) · [架构文档](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [插件 SDK](plugin-sdk/README.md) · [软件源分发指南](packaging/README.md) · [第三方许可声明](THIRD_PARTY_NOTICES.md)
 - 本项目采用 [Mozilla Public License 2.0 (MPL-2.0)](LICENSE) 开源协议。
 
 ---
