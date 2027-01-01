@@ -1,10 +1,11 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 PackageIdentifier: aoxzh.LekisMusic
 PackageVersion: 2.1.1
 PackageLocale: en-US
 Publisher: Lekis Music
 PublisherUrl: https://github.com/aoxzh/lekis-music
 PublisherSupportUrl: https://github.com/aoxzh/lekis-music/issues
+PrivacyUrl: https://github.com/aoxzh/lekis-music
 PackageName: Lekis Music
 PackageUrl: https://lekis.aoxzh.org
 License: MPL-2.0
@@ -25,4 +26,4 @@ Tags:
   - wasapi
 ReleaseNotesUrl: https://github.com/aoxzh/lekis-music/releases/tag/v2.1.1
 ManifestType: defaultLocale
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
