@@ -1,14 +1,17 @@
 //! 比特完美独占模式（含 DoP）解码循环与同格式无缝拼接。
 
 use super::worker::{
-    apply_seek_native, prepare_next_native, EvictWorkerOutcome, NativeActiveTrack,
+    apply_seek_native, is_transient_decode_error, prepare_next_native,
+    transient_decode_retry_delay, wait_transient_retry, EvictWorkerOutcome, NativeActiveTrack,
     PreparedNativeResult, PreparedNativeTrack, PreparingTracker, WorkerCmd, WorkerCtx,
+    MAX_TRANSIENT_DECODE_RETRIES,
 };
 use super::PUMP_INTERVAL;
 use crate::crossfade::CrossfadeControl;
 use crate::dsp::DspFxControl;
 use crate::gapless::TrackSignalMeta;
 use crate::vfs_provider::VfsProvider;
+use lekis_types::ErrorCode;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -39,6 +42,7 @@ pub(super) fn decode_loop_native(
     let mut preparing_token: Option<u64> = None;
     let mut pending_flush_seq: Option<u64> = None;
     let mut eof_flushed = false;
+    let mut transient_decode_retries = 0usize;
 
     loop {
         if ctx.stop.load(Ordering::Relaxed) {
@@ -98,6 +102,7 @@ pub(super) fn decode_loop_native(
                     ctx.seen_seek_epoch = ctx.seek_epoch.load(Ordering::Acquire);
                     ctx.clear_pending_pcm();
                     eof_flushed = false;
+                    transient_decode_retries = 0;
                     if let Some(outcome) = apply_seek_native(&mut *active.decoder, ctx, ms) {
                         pending_flush_seq = outcome.pending_flush;
                     }
@@ -233,9 +238,51 @@ pub(super) fn decode_loop_native(
 
         // 3) 解一块原生样本，原样写进 i32 环形缓冲。
         buffer.clear();
+        let mut transient_fatal = false;
         let at_end = match active.decoder.decode_next_native(&mut buffer) {
-            Ok(true) => false,
-            Ok(false) => true,
+            Ok(true) => {
+                transient_decode_retries = 0;
+                false
+            }
+            Ok(false) => {
+                transient_decode_retries = 0;
+                true
+            }
+            Err(e) if e.code == ErrorCode::Cancelled => {
+                tracing::debug!(target: "playback", error = %e, "native decode cancelled, stopping worker");
+                return;
+            }
+            Err(e) if is_transient_decode_error(&e) => {
+                if transient_decode_retries < MAX_TRANSIENT_DECODE_RETRIES {
+                    let delay = transient_decode_retry_delay(transient_decode_retries);
+                    transient_decode_retries += 1;
+                    tracing::warn!(
+                        target: "playback",
+                        track = %active.track_id,
+                        attempt = transient_decode_retries,
+                        delay_ms = delay.as_millis() as u64,
+                        error = %e,
+                        "transient mid-track native decode error; retrying same track"
+                    );
+                    let _ = wait_transient_retry(
+                        delay,
+                        &ctx.stop,
+                        &ctx.seek_epoch,
+                        ctx.seen_seek_epoch,
+                    );
+                    continue;
+                }
+                tracing::warn!(
+                    target: "playback",
+                    track = %active.track_id,
+                    error = %e,
+                    "transient mid-track native decode error persisted; handing off to engine for recovery"
+                );
+                ctx.record_decode_error(active.track_id, e);
+                prepared = None;
+                transient_fatal = true;
+                true
+            }
             Err(e) => {
                 tracing::warn!(target: "playback", error = %e, "native decode failed, ending track");
                 true
@@ -245,7 +292,8 @@ pub(super) fn decode_loop_native(
         if at_end {
             // 若下一首预装线程正在后台打开且尚未超时，短暂等待避免短曲目错失同格式拼接。
             let token_now = ctx.next_token.load(Ordering::Acquire);
-            if prepared.is_none() && preparing_token == Some(token_now) && crossfade.gapless() {
+            let allow_gapless = crossfade.gapless() && !transient_fatal;
+            if prepared.is_none() && preparing_token == Some(token_now) && allow_gapless {
                 if let Ok(msg) = prepare_tracker.recv_timeout(Duration::from_millis(120)) {
                     if preparing_token == Some(msg.token) {
                         preparing_token = None;
@@ -259,7 +307,7 @@ pub(super) fn decode_loop_native(
             }
             let token_now = ctx.next_token.load(Ordering::Acquire);
             let fresh = prepared.as_ref().is_some_and(|t| t.token == token_now);
-            if fresh && crossfade.gapless() {
+            if fresh && allow_gapless {
                 if let Some(next) = prepared.take() {
                     let start_pushed = ctx
                         .progress

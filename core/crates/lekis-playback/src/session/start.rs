@@ -49,6 +49,7 @@ impl Session {
         let stop = Arc::new(AtomicBool::new(false));
         let volume_atom = Arc::new(AtomicU32::new(volume.clamp(0.0, 1.0).to_bits()));
         let eof = Arc::new(AtomicBool::new(false));
+        let decode_error = Arc::new(Mutex::new(None));
         let splices = Arc::new(AtomicU64::new(0));
         let next_token = Arc::new(AtomicU64::new(0));
         let seek_epoch = Arc::new(AtomicU64::new(0));
@@ -77,6 +78,7 @@ impl Session {
         let t_stop = stop.clone();
         let t_volume = volume_atom.clone();
         let t_eof = eof.clone();
+        let t_decode_error = decode_error.clone();
         let t_splices = splices.clone();
         let t_next_token = next_token.clone();
         let t_seek_epoch = seek_epoch.clone();
@@ -150,6 +152,7 @@ impl Session {
                             volume: t_volume,
                             eof: t_eof,
                             timeline,
+                            decode_error: t_decode_error,
                             splices: t_splices,
                             next_token: t_next_token,
                             seek_epoch: t_seek_epoch,
@@ -231,6 +234,7 @@ impl Session {
                             volume: t_volume,
                             eof: t_eof,
                             timeline,
+                            decode_error: t_decode_error,
                             splices: t_splices,
                             next_token: t_next_token,
                             seek_epoch: t_seek_epoch,
@@ -537,6 +541,7 @@ impl Session {
             stop,
             volume: volume_atom,
             eof,
+            decode_error,
             commands: cmd_tx,
             thread: Some(join),
             format: active_content_format,

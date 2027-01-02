@@ -12,6 +12,8 @@
 //! `Packet::trim_start` / `trim_end` 自动裁掉这些帧，所以这里不用再手算。
 
 #[cfg(test)]
+mod ape_cue_resilience_tests;
+#[cfg(test)]
 mod ape_cue_tests;
 pub mod ape_decoder;
 pub mod bounded_decoder;

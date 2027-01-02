@@ -5,9 +5,10 @@ use super::splice::{
     sync_active_format,
 };
 use super::worker::{
-    apply_gain, apply_seek, frames_to_ms, prepare_next, run_tempo, ActiveCrossfade, ActiveTrack,
+    apply_gain, apply_seek, frames_to_ms, is_transient_decode_error, prepare_next, run_tempo,
+    transient_decode_retry_delay, wait_transient_retry, ActiveCrossfade, ActiveTrack,
     EvictWorkerOutcome, PreparedConverter, PreparedResult, PreparedTrack, PreparingTracker,
-    WorkerCmd, WorkerCtx,
+    WorkerCmd, WorkerCtx, MAX_TRANSIENT_DECODE_RETRIES,
 };
 use super::PUMP_INTERVAL;
 use crate::crossfade::{CrossfadeControl, CrossfadeMixer, LoudnessDetector};
@@ -19,6 +20,7 @@ use crate::resample::FormatConverter;
 use crate::spatial::AudioTap;
 use crate::tempo::{TempoControl, TempoProcessor};
 use crate::vfs_provider::VfsProvider;
+use lekis_types::ErrorCode;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::Arc;
@@ -67,6 +69,8 @@ pub(super) fn decode_loop(
     let mut pending_flush_seq: Option<u64> = None;
     // 曲目已解码至 EOF 并完成尾音排空，仅剩 `pending_pcm` 待恢复后推入环形缓冲。
     let mut eof_flushed = false;
+    // 当前帧/包连续瞬态网络/I/O 失败计数（解码成功、seek 或切轨时清零）。
+    let mut transient_decode_retries = 0usize;
 
     loop {
         if ctx.stop.load(Ordering::Relaxed) {
@@ -126,6 +130,7 @@ pub(super) fn decode_loop(
                     ctx.seen_seek_epoch = ctx.seek_epoch.load(Ordering::Acquire);
                     ctx.clear_pending_pcm();
                     eof_flushed = false;
+                    transient_decode_retries = 0;
                     // 交叉淡变后半段（boundary_pushed == true）UI 和时间轴已切到下一首：
                     // 先把 active 晋升为 cf.next，确保 seek 作用于听得见的那一首而非已淡出的旧歌。
                     if let Some(cf) = xfade.take() {
@@ -508,6 +513,7 @@ pub(super) fn decode_loop(
                 active = cf.next;
                 // 下一首已播帧数 = 交叉淡变期间及收尾时已推出的全部下一首帧。
                 active_device_frames = incoming_frames;
+                transient_decode_retries = 0;
                 loudness.reset();
                 let prep_ids = prepare_tracker.track_ids();
                 ctx.sync_tracked_next(
@@ -530,9 +536,53 @@ pub(super) fn decode_loop(
 
         // 3) 解一块，套上增益/限幅，转成设备格式，写进环形缓冲。
         buffer.clear();
+        let mut transient_fatal = false;
         let at_end = match active.decoder.decode_next(&mut buffer) {
-            Ok(true) => false,
-            Ok(false) => true,
+            Ok(true) => {
+                transient_decode_retries = 0;
+                false
+            }
+            Ok(false) => {
+                transient_decode_retries = 0;
+                true
+            }
+            Err(e) if e.code == ErrorCode::Cancelled => {
+                tracing::debug!(target: "playback", error = %e, "decode cancelled, stopping worker");
+                return;
+            }
+            Err(e) if is_transient_decode_error(&e) => {
+                if transient_decode_retries < MAX_TRANSIENT_DECODE_RETRIES {
+                    let delay = transient_decode_retry_delay(transient_decode_retries);
+                    transient_decode_retries += 1;
+                    tracing::warn!(
+                        target: "playback",
+                        track = %active.track_id,
+                        attempt = transient_decode_retries,
+                        delay_ms = delay.as_millis() as u64,
+                        error = %e,
+                        "transient mid-track decode error; retrying same track"
+                    );
+                    let _ = wait_transient_retry(
+                        delay,
+                        &ctx.stop,
+                        &ctx.seek_epoch,
+                        ctx.seen_seek_epoch,
+                    );
+                    continue;
+                }
+                // 持续瞬态网络/I/O 中断：绝不静默无缝跳到下一首（Issue #40），
+                // 上报错误后结束本会话，由引擎在当前播放位置原地重连或暂停告警。
+                tracing::warn!(
+                    target: "playback",
+                    track = %active.track_id,
+                    error = %e,
+                    "transient mid-track decode error persisted; handing off to engine for recovery"
+                );
+                ctx.record_decode_error(active.track_id, e);
+                prepared = None;
+                transient_fatal = true;
+                true
+            }
             Err(e) => {
                 // 坏包/坏文件不阻塞播放：记录后当作本曲结束，能接下一首就接。
                 tracing::warn!(target: "playback", error = %e, "decode failed, ending track");
@@ -543,7 +593,7 @@ pub(super) fn decode_loop(
         if at_end {
             // 若下一首预装线程仍在后台打开且无缝开启，短暂等待其完成，避免短曲目在高负载下错失拼接。
             let token_now = ctx.next_token.load(Ordering::Acquire);
-            let gapless = crossfade.gapless();
+            let gapless = crossfade.gapless() && !transient_fatal;
             if prepared.is_none() && preparing_token == Some(token_now) && gapless {
                 if let Ok(message) = prepare_tracker.recv_timeout(Duration::from_millis(120)) {
                     if preparing_token == Some(message.token) {

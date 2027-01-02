@@ -181,7 +181,6 @@ impl<R: Read + Seek + Send> TtaAudioDecoder<R> {
             return Ok(None);
         }
         let idx = self.next_frame;
-        self.next_frame += 1;
         let frame = self.frames[idx];
         let disk_size = frame.disk_size as usize;
         if disk_size == 0 {
@@ -198,17 +197,18 @@ impl<R: Read + Seek + Send> TtaAudioDecoder<R> {
         self.reader
             .seek(SeekFrom::Start(frame.file_offset))
             .map_err(|e| {
-                LekisError::new(ErrorCode::Io, format!("tta seek frame {idx} failed: {e}"))
+                classify_io_error(&e, &format!("tta seek frame {idx} failed"), ErrorCode::Io)
             })?;
         self.frame_buf.resize(disk_size, 0);
         if let Err(e) = self.reader.read_exact(&mut self.frame_buf) {
-            if e.kind() == std::io::ErrorKind::UnexpectedEof {
+            if e.kind() == std::io::ErrorKind::UnexpectedEof && e.get_ref().is_none() {
                 self.eof = true;
                 return Ok(None);
             }
-            return Err(LekisError::new(
+            return Err(classify_io_error(
+                &e,
+                &format!("tta read frame {idx} failed"),
                 ErrorCode::Io,
-                format!("tta read frame {idx} failed: {e}"),
             ));
         }
 
@@ -216,6 +216,7 @@ impl<R: Read + Seek + Send> TtaAudioDecoder<R> {
             oxideav_tta::decode_frame(&self.header, &frame, &self.frame_buf).map_err(|e| {
                 LekisError::new(ErrorCode::Decode, format!("tta decode frame {idx}: {e}"))
             })?;
+        self.next_frame = idx + 1;
         let skip = self
             .skip_samples_in_frame
             .saturating_mul(usize::from(self.pcm.channels.max(1)));

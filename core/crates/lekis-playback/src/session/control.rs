@@ -408,6 +408,11 @@ impl Session {
         self.eof.load(Ordering::Acquire) && self.progress.drained()
     }
 
+    /// 取出并清空解码线程在播放中途记录的持续错误及其所属曲目（用于区分瞬态网络中断与自然播完）。
+    pub fn take_decode_error(&self) -> Option<(TrackId, LekisError)> {
+        self.decode_error.lock().ok().and_then(|mut g| g.take())
+    }
+
     /// 解码线程是否已经退出。
     pub fn worker_finished(&self) -> bool {
         self.thread

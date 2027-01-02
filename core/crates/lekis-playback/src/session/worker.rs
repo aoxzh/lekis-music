@@ -13,13 +13,54 @@ use crate::resample::FormatConverter;
 use crate::tempo::{TempoControl, TempoProcessor};
 use crate::vfs_provider::VfsProvider;
 use crate::MediaSource;
-use lekis_types::{AudioProps, LekisError, Result, TrackId};
+use lekis_types::{AudioProps, ErrorCode, LekisError, Result, TrackId};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
+
+/// 播放中途解码遇到瞬态网络/I/O 错误时的解码线程内重试次数（兜底 Android Wi-Fi 切换 / 瞬态丢包）。
+pub(super) const MAX_TRANSIENT_DECODE_RETRIES: usize = 2;
+
+/// 播放中途瞬态解码错误重试的等待退避（按 20 ms 切片检查 `stop` / `seek_epoch` 以保持控制响应）。
+pub(super) fn transient_decode_retry_delay(attempt: usize) -> Duration {
+    match attempt {
+        0 => Duration::from_millis(400),
+        _ => Duration::from_millis(900),
+    }
+}
+
+/// 判断播放中途解码器返回的错误是否属于瞬态网络/限流/远端 I/O 错误（绝不能静默当作本曲自然结束并跳歌）。
+pub(super) fn is_transient_decode_error(err: &LekisError) -> bool {
+    matches!(
+        err.code,
+        ErrorCode::Network | ErrorCode::RateLimited | ErrorCode::Io
+    )
+}
+
+/// 在解码线程内等待瞬态恢复退避；若期间收到停机或 Seek 命令则立刻返回 `false` 以便主循环响应。
+pub(super) fn wait_transient_retry(
+    delay: Duration,
+    stop: &AtomicBool,
+    seek_epoch: &AtomicU64,
+    seen_seek_epoch: u64,
+) -> bool {
+    let deadline = Instant::now() + delay;
+    while Instant::now() < deadline {
+        if stop.load(Ordering::Relaxed) || seek_epoch.load(Ordering::Acquire) != seen_seek_epoch {
+            return false;
+        }
+        let step = deadline
+            .saturating_duration_since(Instant::now())
+            .min(Duration::from_millis(20));
+        if !step.is_zero() {
+            std::thread::sleep(step);
+        }
+    }
+    !stop.load(Ordering::Relaxed) && seek_epoch.load(Ordering::Acquire) == seen_seek_epoch
+}
 
 /// 同步驱逐某曲目预装句柄时解码线程的反馈。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,6 +216,8 @@ pub(super) struct WorkerCtx<T = f32> {
     pub(super) eof: Arc<AtomicBool>,
     /// 曲目边界时间轴（PLY-01）。
     pub(super) timeline: TrackTimeline,
+    /// 播放中途遇到持续瞬态网络/I/O 错误时上报给引擎，由引擎原地重连恢复而非静默跳歌（Issue #40）。
+    pub(super) decode_error: Arc<Mutex<Option<(TrackId, LekisError)>>>,
     /// 已完成的自然拼接次数。
     pub(super) splices: Arc<AtomicU64>,
     /// 引擎侧的预装序号。
@@ -302,6 +345,13 @@ impl<T: Copy> WorkerCtx<T> {
     pub(super) fn record_spatial_silence_span(&self, start: u64, end: u64) {
         if let Ok(mut guard) = self.tracked_next.lock() {
             guard.record_spatial_silence(start, end);
+        }
+    }
+
+    /// 记录导致本会话提前终止的持续解码/网络错误及其所属曲目，供引擎判定原地恢复而非静默跳轨。
+    pub(super) fn record_decode_error(&self, track_id: TrackId, err: LekisError) {
+        if let Ok(mut guard) = self.decode_error.lock() {
+            *guard = Some((track_id, err));
         }
     }
 }

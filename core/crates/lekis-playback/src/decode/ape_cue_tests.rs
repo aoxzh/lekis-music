@@ -249,7 +249,7 @@ fn encode_pseudo_stereo_frame(samples: &[i16], min_frame_bytes: usize) -> (Vec<u
 /// Builds a complete valid APE v3990 file with per-frame waveforms and explicit compressed
 /// frame sizes (allowing exact testing of 256 KiB chunk boundary straddling, >256 KiB frames,
 /// and non-zero `seek_remainder` alignments).
-fn build_synthetic_ape(
+pub(super) fn build_synthetic_ape(
     sample_rate: u32,
     blocks_per_frame: u32,
     frame_specs: &[(&[i16], usize)],
@@ -318,7 +318,7 @@ fn build_synthetic_ape(
 }
 
 /// Deterministic smooth non-zero waveform with a distinct amplitude & frequency per track/frame.
-fn tone_samples(len: usize, amplitude: f32, cycles_per_frame: f32) -> Vec<i16> {
+pub(super) fn tone_samples(len: usize, amplitude: f32, cycles_per_frame: f32) -> Vec<i16> {
     (0..len)
         .map(|i| {
             let phase = (i as f32 / len.max(1) as f32) * cycles_per_frame * std::f32::consts::TAU;

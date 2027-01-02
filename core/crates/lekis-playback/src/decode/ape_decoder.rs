@@ -198,11 +198,11 @@ impl<R: Read + Seek + Send> ApeAudioDecoder<R> {
                 return Ok(None);
             }
             let frame_idx = self.next_frame;
-            self.next_frame += 1;
             let pcm_bytes = self
                 .inner
                 .decode_frame(frame_idx)
                 .map_err(|e| map_ape_error(e, &format!("ape decode frame {frame_idx}")))?;
+            self.next_frame = frame_idx + 1;
             let skip_bytes = (self.skip_frames as usize).saturating_mul(self.block_align);
             self.skip_frames = 0;
             self.decoded_pcm = pcm_bytes;

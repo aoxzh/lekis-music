@@ -396,6 +396,29 @@ impl State {
         }
 
         if finished || (worker_dead && underruns > 0) {
+            let decode_error = self.session.as_ref().and_then(Session::take_decode_error);
+            if let Some((err_track_id, err)) = decode_error {
+                if self.snap.track_id == Some(err_track_id)
+                    && super::loader::is_transient_load_error(
+                        &err,
+                        self.current_media.as_ref().map(|m| &m.location),
+                    )
+                {
+                    // 播放中途遇到持续瞬态网络/I/O 中断（Issue #40）：绝不静默跳到下一首，
+                    // 而是在当前播放位置原地重建会话（重连恢复或暂停提示错误）。
+                    // 若出错的是已预拼接但尚未可听的下一首，则让下方正常推进到下一首再由 load_current 重试。
+                    tracing::warn!(
+                        target: "playback",
+                        track = %err_track_id,
+                        position_ms = position,
+                        error = %err,
+                        "mid-track transient decode error; reopening current track at last position instead of advancing"
+                    );
+                    let was_playing = self.snap.state == PlaybackState::Playing;
+                    self.reopen_after_close(position, was_playing).await;
+                    return;
+                }
+            }
             // 没有可接的下一首（关闭无缝、预装失败、队列结束）：退回重建会话。
             tracing::debug!(
                 target: "playback",

@@ -448,6 +448,7 @@ fn worker_ctx_pending_pcm_preserves_samples_and_boundary_math() {
                 channels: 1,
             },
         ),
+        decode_error: Arc::new(Mutex::new(None)),
         splices: Arc::new(AtomicU64::new(0)),
         next_token: Arc::new(AtomicU64::new(0)),
         seek_epoch: Arc::new(AtomicU64::new(0)),

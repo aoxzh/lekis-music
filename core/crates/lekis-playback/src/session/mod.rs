@@ -66,7 +66,7 @@ use crate::spatial::AudioTap;
 use crate::tempo::TempoControl;
 use crate::vfs_provider::{NoopVfsProvider, VfsProvider};
 use crate::MediaSource;
-use lekis_types::{AudioProps, Result, TrackId};
+use lekis_types::{AudioProps, LekisError, Result, TrackId};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -192,6 +192,8 @@ pub struct Session {
     pub(super) stop: Arc<AtomicBool>,
     pub(super) volume: Arc<AtomicU32>,
     pub(super) eof: Arc<AtomicBool>,
+    /// 播放中途解码线程记录的持续错误及所属曲目（如长期断网），供引擎区分自然结束与瞬态断链。
+    pub(super) decode_error: Arc<Mutex<Option<(TrackId, LekisError)>>>,
     pub(in crate::session) commands: Sender<WorkerCmd>,
     pub(super) thread: Option<std::thread::JoinHandle<()>>,
     /// 解码器输出格式（内容时间轴按它算）。
