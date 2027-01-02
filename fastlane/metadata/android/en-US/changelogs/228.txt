@@ -1,0 +1,4 @@
+v2.1.2:
+- #39: Compact mobile/DAP queue header reclaiming ~150 dp of list space with inline collapsible filter & history/saved-queue icons, plus full-height Saved Queues sheet on mobile/DAPs
+- #38: 3-state Now Playing visualizer cycling (Off -> Spectrum FFT -> Volume Envelope) with smooth bar trail and low-power guards
+- Core & packaging: Per-directory sidecar concurrency locks, zero global mutex registries in lekis-core, updated privacy policy, WinGet 1.28.0 & opt-in WinGet release publishing
