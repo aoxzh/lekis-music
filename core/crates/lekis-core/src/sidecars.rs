@@ -245,15 +245,6 @@ pub(crate) async fn persist_metadata_for_track(
         if !vfs.capabilities().writable {
             continue;
         }
-        let meta_exists = match vfs.list_dir(&dir).await {
-            Ok(entries) => entries.iter().any(|e| {
-                matches!(e.meta.kind, EntryKind::File)
-                    && e.path
-                        .file_name()
-                        .is_some_and(|n| n.eq_ignore_ascii_case(DIR_META_FILE))
-            }),
-            Err(_) => continue,
-        };
         let update = MetaUpdate {
             overlay: overlay.clone(),
             tag_overrides: tag_overrides.clone(),
@@ -269,7 +260,6 @@ pub(crate) async fn persist_metadata_for_track(
             vfs.as_ref(),
             &dir,
             file_name,
-            meta_exists,
             update,
         )
         .await
@@ -506,7 +496,6 @@ async fn persist_for_track_checked(
                     vfs.as_ref(),
                     &dir,
                     file_name,
-                    meta_exists,
                     update,
                 )
                 .await
@@ -956,36 +945,29 @@ async fn update_dir_meta(
     vfs: &dyn Vfs,
     dir: &VfsPath,
     file_name: &str,
-    meta_exists: bool,
     update: MetaUpdate,
 ) -> Result<()> {
     let _guard = locks.lock(source_id, dir).await;
     let path = dir.join(DIR_META_FILE);
-    let mut doc = if meta_exists {
-        let meta = match vfs.stat(&path).await {
-            Ok(m) => Some(m),
-            Err(e) if e.code == ErrorCode::NotFound => None,
-            Err(e) => return Err(e),
-        };
-        if let Some(m) = meta {
-            if matches!(m.kind, EntryKind::File) && (1..=MAX_DIR_META_BYTES).contains(&m.size) {
-                let raw = vfs.read_range(&path, 0..m.size).await?;
-                match serde_json::from_slice::<DirMetaFile>(&raw) {
-                    Ok(existing) if existing.version > DIR_META_VERSION => {
-                        // 新版本写的元数据文件，保持原样不覆盖。
-                        return Ok(());
-                    }
-                    Ok(existing) if existing.version >= 1 => existing,
-                    _ => DirMetaFile::default(),
+    // 必须在持锁后于临界区内重新探测 `.lekis-meta.json`，避免同目录两个并发首写任务
+    // 在锁外都看到 `meta_exists == false` 而导致后写者覆盖先写者的条目。
+    let mut doc = match vfs.stat(&path).await {
+        Ok(m)
+            if matches!(m.kind, EntryKind::File) && (1..=MAX_DIR_META_BYTES).contains(&m.size) =>
+        {
+            let raw = vfs.read_range(&path, 0..m.size).await?;
+            match serde_json::from_slice::<DirMetaFile>(&raw) {
+                Ok(existing) if existing.version > DIR_META_VERSION => {
+                    // 新版本写的元数据文件，保持原样不覆盖。
+                    return Ok(());
                 }
-            } else {
-                DirMetaFile::default()
+                Ok(existing) if existing.version >= 1 => existing,
+                _ => DirMetaFile::default(),
             }
-        } else {
-            DirMetaFile::default()
         }
-    } else {
-        DirMetaFile::default()
+        Ok(_) => DirMetaFile::default(),
+        Err(e) if e.code == ErrorCode::NotFound => DirMetaFile::default(),
+        Err(e) => return Err(e),
     };
 
     let previous = doc.tracks.get(file_name).cloned();

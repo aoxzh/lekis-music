@@ -793,9 +793,9 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --tags --quiet --force
-          newest=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+          newest=$(git -c versionsort.suffix=- tag --list 'v*' --sort=-v:refname | head -n1)
           echo "current=$GITHUB_REF_NAME newest=$newest"
-          if [ "$newest" != "$GITHUB_REF_NAME" ]; then
+          if [ -n "$newest" ] && [ "$newest" != "$GITHUB_REF_NAME" ]; then
             echo "superseded=true" >> "$GITHUB_OUTPUT"
             echo "::notice::$GITHUB_REF_NAME is superseded by $newest; skipping GHCR push"
           fi
@@ -876,9 +876,9 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --tags --quiet --force
-          newest=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+          newest=$(git -c versionsort.suffix=- tag --list 'v*' --sort=-v:refname | head -n1)
           echo "current=$GITHUB_REF_NAME newest=$newest"
-          if [ "$newest" != "$GITHUB_REF_NAME" ]; then
+          if [ -n "$newest" ] && [ "$newest" != "$GITHUB_REF_NAME" ]; then
             echo "superseded=true" >> "$GITHUB_OUTPUT"
             echo "::notice::$GITHUB_REF_NAME is superseded by $newest; not publishing"
           fi
@@ -975,9 +975,9 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --tags --quiet --force
-          newest=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+          newest=$(git -c versionsort.suffix=- tag --list 'v*' --sort=-v:refname | head -n1)
           echo "current=$GITHUB_REF_NAME newest=$newest"
-          if [ "$newest" != "$GITHUB_REF_NAME" ]; then
+          if [ -n "$newest" ] && [ "$newest" != "$GITHUB_REF_NAME" ]; then
             echo "superseded=true" >> "$GITHUB_OUTPUT"
             echo "::notice::$GITHUB_REF_NAME is superseded by $newest; not attaching macOS assets"
           fi
@@ -1058,9 +1058,9 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --tags --quiet --force
-          newest=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+          newest=$(git -c versionsort.suffix=- tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)
           echo "current=$GITHUB_REF_NAME newest=$newest"
-          if [ "$newest" != "$GITHUB_REF_NAME" ]; then
+          if [ -n "$newest" ] && [ "$newest" != "$GITHUB_REF_NAME" ]; then
             echo "superseded=true" >> "$GITHUB_OUTPUT"
             echo "::notice::$GITHUB_REF_NAME is superseded by $newest; skipping WinGet PR submission"
           fi

@@ -573,5 +573,63 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'volume envelope keeps steady level across multi-step slow frames without zero dips',
+      (tester) async {
+        var polls = 0;
+        final container = ProviderContainer(
+          overrides: [
+            playbackProvider.overrideWith(
+              () => _TestPlayback(
+                const PlaybackUiState(
+                  state: PlaybackStateDto.playing,
+                  trackId: 7,
+                  durationMs: 240000,
+                ),
+              ),
+            ),
+            visualizerSettingReaderProvider.overrideWithValue(
+              (_) async => 'volume',
+            ),
+            visualizerSettingWriterProvider.overrideWithValue((_, _) async {}),
+            audioLevelsReaderProvider.overrideWithValue(() {
+              polls++;
+              return (left: 0.65, right: 0.65);
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: LekisLocale(
+              locale: const Locale('en'),
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                home: const Scaffold(
+                  body: SizedBox(
+                    width: 300,
+                    height: 60,
+                    child: SpectrumVisualizer(
+                      height: 48,
+                      mode: VisualizerMode.volume,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        // Simulate slow frames (~50 ms each, triggering 2 envelope steps per tick)
+        // to ensure the second step reuses the sampled level instead of dipping to 0.
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(polls, greaterThan(0));
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

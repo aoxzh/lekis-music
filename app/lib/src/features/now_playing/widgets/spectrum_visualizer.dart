@@ -342,11 +342,11 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
     }
 
     _envelopeStepAccum += dt;
+    final target = _pendingEnvelopeMax;
     var steps = 0;
     while (_envelopeStepAccum >= _envelopeStepIntervalSec && steps < 3) {
       _envelopeStepAccum -= _envelopeStepIntervalSec;
       steps++;
-      final target = _pendingEnvelopeMax;
       final alpha = target > _envelopeCurrent ? 0.62 : 0.26;
       _envelopeCurrent =
           (_envelopeCurrent + (target - _envelopeCurrent) * alpha).clamp(
@@ -357,6 +357,8 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
           ? _envelopeCurrent
           : math.max(_envelopeCurrent, _envelopeCurrentPeak - 0.032);
       _envelope.push(_envelopeCurrent, _envelopeCurrentPeak);
+    }
+    if (steps > 0) {
       _pendingEnvelopeMax = 0.0;
     }
     return true;

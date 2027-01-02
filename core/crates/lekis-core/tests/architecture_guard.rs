@@ -43,7 +43,7 @@ const LEGACY_RATCHET: &[(&str, usize)] = &[
     ("core/crates/lekis-playback/src/output/usb_direct.rs", 2_175),
     ("core/crates/lekis-core/src/plugins.rs", 2_095),
     ("core/crates/lekis-plugin-host/src/js_host.rs", 2_088),
-    ("core/crates/lekis-vfs/src/webdav.rs", 2_069),
+    ("core/crates/lekis-vfs/src/webdav.rs", 1_550),
     ("core/crates/lekis-playback/src/eq.rs", 2_023),
     ("core/crates/lekis-bridge/src/global_hotkeys.rs", 1_996),
     ("core/crates/lekis-plugin-host/src/runtime.rs", 1_936),
@@ -65,7 +65,7 @@ const LEGACY_RATCHET: &[(&str, usize)] = &[
     ("core/crates/lekis-desktop-lyrics/src/linux/mod.rs", 1_531),
     ("core/crates/lekis-library/src/playlists.rs", 1_518),
     ("core/crates/lekis-core/src/core_tests.rs", 1_515),
-    ("core/crates/lekis-core/src/sidecars.rs", 1_150),
+    ("core/crates/lekis-core/src/sidecars.rs", 1_135),
     ("core/crates/lekis-core/src/cast/chromecast.rs", 1_495),
     (
         "core/crates/lekis-playback/src/output/usb_uac/stream.rs",

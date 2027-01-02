@@ -147,7 +147,6 @@ async fn dir_meta_round_trip_and_cleanup() {
         &vfs,
         &dir,
         "a.flac",
-        false,
         MetaUpdate {
             overlay: None,
             tag_overrides: None,
@@ -174,7 +173,6 @@ async fn dir_meta_round_trip_and_cleanup() {
         &vfs,
         &dir,
         "a.flac",
-        false,
         MetaUpdate {
             overlay: None,
             tag_overrides: Some(overrides.clone()),
@@ -201,7 +199,6 @@ async fn dir_meta_round_trip_and_cleanup() {
         &vfs,
         &dir,
         "a.flac",
-        true,
         MetaUpdate {
             overlay: None,
             tag_overrides: None,
@@ -237,7 +234,6 @@ async fn dir_meta_preserves_newer_format_version() {
         &vfs,
         &VfsPath::root(),
         "a.flac",
-        true,
         MetaUpdate {
             overlay: None,
             tag_overrides: None,
@@ -283,7 +279,6 @@ async fn dir_meta_locks_serialize_same_source_and_dir() {
                 vfs.as_ref(),
                 &dir,
                 name,
-                true,
                 MetaUpdate {
                     overlay: None,
                     tag_overrides: None,
@@ -337,7 +332,6 @@ async fn dir_meta_locks_allow_concurrent_different_dirs_sources_and_instances() 
                     vfs.as_ref(),
                     &VfsPath::parse("AlbumA").unwrap(),
                     "a.flac",
-                    false,
                     MetaUpdate {
                         overlay: None,
                         tag_overrides: None,
@@ -362,7 +356,6 @@ async fn dir_meta_locks_allow_concurrent_different_dirs_sources_and_instances() 
                     vfs.as_ref(),
                     &VfsPath::parse("AlbumB").unwrap(),
                     "b.flac",
-                    false,
                     MetaUpdate {
                         overlay: None,
                         tag_overrides: None,
@@ -411,7 +404,6 @@ async fn dir_meta_locks_allow_concurrent_different_dirs_sources_and_instances() 
                     vfs1.as_ref(),
                     &dir,
                     "a.flac",
-                    false,
                     MetaUpdate {
                         overlay: None,
                         tag_overrides: None,
@@ -435,7 +427,6 @@ async fn dir_meta_locks_allow_concurrent_different_dirs_sources_and_instances() 
                     vfs2.as_ref(),
                     &dir,
                     "b.flac",
-                    false,
                     MetaUpdate {
                         overlay: None,
                         tag_overrides: None,
@@ -483,7 +474,6 @@ async fn dir_meta_locks_allow_concurrent_different_dirs_sources_and_instances() 
                     vfs1.as_ref(),
                     &dir,
                     "a.flac",
-                    false,
                     MetaUpdate {
                         overlay: None,
                         tag_overrides: None,
@@ -505,7 +495,6 @@ async fn dir_meta_locks_allow_concurrent_different_dirs_sources_and_instances() 
                 vfs2.as_ref(),
                 &dir,
                 "b.flac",
-                false,
                 MetaUpdate {
                     overlay: None,
                     tag_overrides: None,
@@ -795,4 +784,56 @@ fn jpeg_sidecar_round_trips_a_webp_image() {
     let decoded = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg).unwrap();
     assert_eq!(decoded.width(), 8);
     assert_eq!(decoded.height(), 8);
+}
+
+#[tokio::test]
+async fn concurrent_first_write_update_dir_meta_preserves_both_tracks() {
+    let root = unique_temp("concurrent-first-meta");
+    let album_dir = root.join("Album");
+    std::fs::create_dir_all(&album_dir).unwrap();
+    let vfs: Arc<dyn Vfs> = Arc::new(lekis_vfs::LocalVfs::new(&root).unwrap());
+    let locks = Arc::new(DirMetaLocks::default());
+    let dir = VfsPath::parse("Album").unwrap();
+    let source_id = SourceId(9);
+
+    let u1 = MetaUpdate {
+        overlay: None,
+        tag_overrides: None,
+        lyrics_offset_ms: Some(150),
+        clear_lyrics_miss: false,
+        clear_artwork_miss: false,
+        mark_lyrics_miss: false,
+        mark_artwork_miss: false,
+    };
+    let u2 = MetaUpdate {
+        overlay: None,
+        tag_overrides: None,
+        lyrics_offset_ms: Some(-250),
+        clear_lyrics_miss: false,
+        clear_artwork_miss: false,
+        mark_lyrics_miss: false,
+        mark_artwork_miss: false,
+    };
+
+    let (r1, r2) = tokio::join!(
+        update_dir_meta(&locks, source_id, vfs.as_ref(), &dir, "01.flac", u1),
+        update_dir_meta(&locks, source_id, vfs.as_ref(), &dir, "02.flac", u2),
+    );
+    r1.unwrap();
+    r2.unwrap();
+
+    let meta = read_dir_meta(vfs.as_ref(), &dir)
+        .await
+        .unwrap()
+        .expect(".lekis-meta.json should exist");
+    assert_eq!(
+        meta.tracks.get("01.flac").and_then(|t| t.lyrics_offset_ms),
+        Some(150)
+    );
+    assert_eq!(
+        meta.tracks.get("02.flac").and_then(|t| t.lyrics_offset_ms),
+        Some(-250)
+    );
+
+    let _ = std::fs::remove_dir_all(root);
 }
