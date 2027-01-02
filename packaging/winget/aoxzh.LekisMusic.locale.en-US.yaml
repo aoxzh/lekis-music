@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 PackageIdentifier: aoxzh.LekisMusic
-PackageVersion: 2.1.2
+PackageVersion: 2.1.3
 PackageLocale: en-US
 Publisher: Lekis Music
 PublisherUrl: https://github.com/aoxzh/lekis-music
@@ -24,6 +24,6 @@ Tags:
   - nas
   - subsonic
   - wasapi
-ReleaseNotesUrl: https://github.com/aoxzh/lekis-music/releases/tag/v2.1.2
+ReleaseNotesUrl: https://github.com/aoxzh/lekis-music/releases/tag/v2.1.3
 ManifestType: defaultLocale
 ManifestVersion: 1.28.0

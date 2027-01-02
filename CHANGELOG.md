@@ -2,6 +2,21 @@
 
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化版本（**Patch `x.y.Z` 为日常缺陷修复、小功能与社区 Issue 迭代默认选项，Minor `x.Y.0` 仅用于里程碑特性发布**）；只记用户看得见的变化和影响发布的工程变更，内部重构和测试不列。
 
+## [2.1.3] - 2027-01-03
+
+### APE+CUE 与 WebDAV/VFS 播放稳定性修复（#40）
+
+- **修复 APE+CUE 在 WebDAV/NAS 流式播放中偶发未播完即跳到下一首（#40）**：
+  - 加固 `WebDavVfs` HTTP 传输与连接池（配置 `pool_idle_timeout(20s)` 与 `tcp_keepalive(15s)`），修正 `reqwest` 在 206 响应体传输中途断链（`is_decode()`）与发送失败时被误判为 `ErrorCode::Decode` / `Io` 的问题，统一归类为 `ErrorCode::Network`，为幂等读请求增加过期 Keep-Alive 瞬时重连以及 `read_range` 对 206 空体/截断/5xx/断链的有界指数退避重试（明确拒绝跨源重定向与 404/401 不重试）。
+  - 加固 `VfsMediaSource` 分块读取与预取容错：后台预取遇瞬态失败或空块时回落前台重试；`fetch_chunk` 在单次 `io_timeout` 总预算内对瞬态错误与 EOF 前空块执行协作可取消的指数退避重试，杜绝伪造 EOF。
+  - 修复 `ApeAudioDecoder` 与 `TtaAudioDecoder` 在帧解码失败前提前递增 `next_frame` 的问题，确保单帧重试不跳帧；`decode_shared` / `decode_native` 在播放中途遇到瞬态网络错误时不再静默当作 `at_end` 无缝切到下一首，而是先线程内退避重试，持续断网时携带出错曲目 ID 交回引擎在当前播放位置原地重连恢复或暂停告警。
+
+### 近期代码回归加固与构建维护
+
+- **修复同目录并发首写 `.lekis-meta.json` 竞态**：将 `update_dir_meta` 对 `.lekis-meta.json` 存在性的探测移入 `DirMetaLocks` 临界区内，避免同目录两首曲目并发首次写入侧车元数据时后写者覆盖先写者。
+- **修复音量包络慢帧多步推进偶发跌零（#38 回归）**：在 `SpectrumVisualizer` 慢帧触发单帧多步推进时，保持本帧采样电平至循环结束后再清零，消除同帧后续步的虚假跌零抖动。
+- **修正发版工作流标签比较排序**：在 `.github/workflows/release.yml` 中启用 `git -c versionsort.suffix=-`，并令 `publish-winget` 仅比对正式 SemVer 标签。
+
 ## [2.1.2] - 2027-01-02
 
 ### 社区反馈体验升级（#39、#38）

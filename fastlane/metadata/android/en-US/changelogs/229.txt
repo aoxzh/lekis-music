@@ -1,0 +1,3 @@
+• Fix APE+CUE tracks occasionally cutting off early and jumping to the next track over WebDAV/NAS (#40): harden WebDAV keep-alive & 206 truncation retries, VFS chunk prefetch fallback, retry-safe APE/TTA frame decoding, and in-place mid-track reconnect recovery.
+• Fix concurrent first-write race on directory .lekis-meta.json sidecars.
+• Fix volume envelope visualizer dips on slow multi-step frames (#38).
