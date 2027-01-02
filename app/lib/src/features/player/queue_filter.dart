@@ -24,11 +24,26 @@ class QueueFilter extends ConsumerWidget {
     super.key,
     required this.controller,
     this.focusNode,
+    this.showInput = true,
+    this.onCloseInput,
+    this.inputPadding = const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
+    this.denseInput = false,
     required this.child,
   });
 
   final TextEditingController controller;
   final FocusNode? focusNode;
+
+  /// When `false`, hides the text input row to reclaim vertical space on
+  /// small screens while still showing active filter matches if any.
+  final bool showInput;
+
+  /// Optional callback invoked when the user closes a collapsible filter bar
+  /// (via its close button or Escape on an empty input).
+  final VoidCallback? onCloseInput;
+
+  final EdgeInsetsGeometry inputPadding;
+  final bool denseInput;
   final Widget child;
 
   void _handleEscape() {
@@ -37,7 +52,17 @@ class QueueFilter extends ConsumerWidget {
     } else {
       focusNode?.unfocus();
       FocusManager.instance.primaryFocus?.unfocus();
+      onCloseInput?.call();
     }
+  }
+
+  void _closeAndClear() {
+    if (controller.text.isNotEmpty) {
+      controller.clear();
+    }
+    focusNode?.unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
+    onCloseInput?.call();
   }
 
   @override
@@ -47,38 +72,73 @@ class QueueFilter extends ConsumerWidget {
         (state) => (state.queueVersion, state.queueLength),
       ),
     );
+    final arb = context.l10n.arb;
     return ValueListenableBuilder(
       valueListenable: controller,
       child: child,
       builder: (context, value, unfiltered) {
         final query = value.text.trim().toLowerCase();
+        Widget? suffixIcon;
+        if (onCloseInput != null) {
+          final closeButton = IconButton(
+            key: const ValueKey('queue-filter.close'),
+            tooltip: arb.connectClose,
+            visualDensity: VisualDensity.compact,
+            onPressed: _closeAndClear,
+            icon: const Icon(Icons.close_rounded),
+          );
+          suffixIcon = value.text.isEmpty
+              ? closeButton
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: arb.playerClearFilter,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: controller.clear,
+                      icon: const Icon(Icons.clear_rounded),
+                    ),
+                    closeButton,
+                  ],
+                );
+        } else if (value.text.isNotEmpty) {
+          suffixIcon = IconButton(
+            tooltip: arb.playerClearFilter,
+            onPressed: controller.clear,
+            icon: const Icon(Icons.clear_rounded),
+          );
+        }
         return Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: LekisSpacing.sm),
-              child: CallbackShortcuts(
-                bindings: {
-                  const SingleActivator(LogicalKeyboardKey.escape):
-                      _handleEscape,
-                },
-                child: TextField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.arb.playerFilterQueue,
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: value.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: context.l10n.arb.playerClearFilter,
-                            onPressed: controller.clear,
-                            icon: const Icon(Icons.clear_rounded),
-                          ),
+            if (showInput)
+              Padding(
+                padding: inputPadding,
+                child: CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(LogicalKeyboardKey.escape):
+                        _handleEscape,
+                  },
+                  child: TextField(
+                    key: const ValueKey('queue-filter.input'),
+                    controller: controller,
+                    focusNode: focusNode,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      isDense: denseInput,
+                      contentPadding: denseInput
+                          ? const EdgeInsets.symmetric(
+                              horizontal: LekisSpacing.sm,
+                              vertical: LekisSpacing.xs + 2,
+                            )
+                          : null,
+                      labelText: denseInput ? null : arb.playerFilterQueue,
+                      hintText: denseInput ? arb.playerFilterQueue : null,
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: suffixIcon,
+                    ),
                   ),
                 ),
               ),
-            ),
             Expanded(
               child: query.isEmpty
                   ? unfiltered!

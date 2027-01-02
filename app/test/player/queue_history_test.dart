@@ -56,15 +56,16 @@ ProviderContainer _makeContainer({
     _track(10, 'Current Track', 'Artist A'),
     _track(11, 'Next Track', 'Artist B'),
   ];
-  final paged = PagedList<TrackRowDto>(
-    pageSize: 20,
-    count: () async => queueRows.length,
-    fetch: (offset, limit) async => queueRows.skip(offset).take(limit).toList(),
-  );
   final container = ProviderContainer(
     overrides: [
       playbackProvider.overrideWith(_FakePlayback.new),
       queueListProvider.overrideWith((ref) {
+        final paged = PagedList<TrackRowDto>(
+          pageSize: 20,
+          count: () async => queueRows.length,
+          fetch: (offset, limit) async =>
+              queueRows.skip(offset).take(limit).toList(),
+        );
         ref.onDispose(paged.dispose);
         return paged;
       }),
@@ -258,17 +259,26 @@ void main() {
 
     expect(find.byType(QueueList), findsOneWidget);
     expect(find.byType(QueueHistoryList), findsNothing);
+    expect(find.byKey(const ValueKey('queue-tab.switcher')), findsNothing);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('queue-tab.switcher')),
-        matching: find.text('History'),
-      ),
+    final historyToggle = find.byKey(
+      const ValueKey('queue-view.history-toggle'),
     );
+    expect(tester.widget<IconButton>(historyToggle).isSelected, isFalse);
+
+    await tester.tap(historyToggle);
     await tester.pumpAndSettle();
 
     expect(find.byType(QueueHistoryList), findsOneWidget);
     expect(find.text('Dawn Chorus'), findsOneWidget);
+    expect(tester.widget<IconButton>(historyToggle).isSelected, isTrue);
+
+    await tester.tap(historyToggle);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(QueueList), findsOneWidget);
+    expect(find.byType(QueueHistoryList), findsNothing);
+    expect(tester.widget<IconButton>(historyToggle).isSelected, isFalse);
     expect(tester.takeException(), isNull);
   });
 }

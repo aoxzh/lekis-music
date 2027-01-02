@@ -8,6 +8,7 @@ import 'package:lekis/src/features/library/library_providers.dart';
 import 'package:lekis/src/features/player/autoplay_provider.dart';
 import 'package:lekis/src/features/player/player_providers.dart';
 import 'package:lekis/src/features/player/queue_history_list.dart';
+import 'package:lekis/src/features/player/queue_stash_sheet.dart';
 import 'package:lekis/src/features/player/queue_view.dart';
 import 'package:lekis/src/l10n/app_l10n.dart';
 import 'package:lekis/src/platform/ui_profile.dart';
@@ -255,22 +256,16 @@ void main() {
           .pixels;
       expect(scrolledOffset, greaterThan(100));
 
-      // Switch to History tab and back to Up Next: PageStorageKey restores offset.
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const ValueKey('queue-tab.switcher')),
-          matching: find.text('History'),
-        ),
+      // Switch to History tab and back to Up Next via compact header toggle:
+      // PageStorageKey restores offset.
+      final historyToggle = find.byKey(
+        const ValueKey('queue-view.history-toggle'),
       );
+      await tester.tap(historyToggle);
       await tester.pumpAndSettle();
       expect(find.byType(QueueHistoryList), findsOneWidget);
 
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const ValueKey('queue-tab.switcher')),
-          matching: find.text('Up Next'),
-        ),
-      );
+      await tester.tap(historyToggle);
       await tester.pumpAndSettle();
 
       final restoredOffset = tester
@@ -702,6 +697,204 @@ void main() {
       final stateAfter = tester.state<ScrollableState>(scrollableFinder);
       expect(identical(stateBefore, stateAfter), isTrue);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'showQueueStashSheet spans full usable screen height on mobile/DAP and stays bounded on desktop (#39)',
+    (tester) async {
+      for (final (size, safeArea) in const [
+        (Size(390, 844), EdgeInsets.only(top: 44, bottom: 34)),
+        (Size(320, 480), EdgeInsets.zero),
+      ]) {
+        UiProfile.debugOverride = UiProfile.mobile;
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.reset);
+
+        final container = makeContainer();
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: LekisLocale(
+              locale: const Locale('en', 'US'),
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                builder: (context, child) {
+                  final mq = MediaQuery.of(context);
+                  return MediaQuery(
+                    data: mq.copyWith(padding: safeArea, viewPadding: safeArea),
+                    child: child!,
+                  );
+                },
+                home: Scaffold(
+                  body: Center(
+                    child: Builder(
+                      builder: (context) => ElevatedButton(
+                        onPressed: () => showQueueStashSheet(context),
+                        child: const Text('Manage Queues'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Manage Queues'));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('queue-stash.sheet')), findsOneWidget);
+        final sheetRect = tester.getRect(find.byType(BottomSheet));
+        final expectedHeight = size.height - safeArea.top;
+        expect(sheetRect.height, closeTo(expectedHeight, 1));
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byKey(const ValueKey('queue-stash.sheet.close')));
+        await tester.pumpAndSettle();
+      }
+
+      // Desktop keeps a bounded centered dialog instead of a bottom sheet.
+      UiProfile.debugOverride = UiProfile.desktop;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      final desktopContainer = makeContainer();
+      addTearDown(desktopContainer.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: desktopContainer,
+          child: LekisLocale(
+            locale: const Locale('en', 'US'),
+            child: MaterialApp(
+              theme: lekisDarkTheme(),
+              home: Scaffold(
+                body: Center(
+                  child: Builder(
+                    builder: (context) => ElevatedButton(
+                      onPressed: () => showQueueStashSheet(context),
+                      child: const Text('Manage Queues'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Manage Queues'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('lekis-sheet.dialog')), findsOneWidget);
+      final sheetRect = tester.getRect(
+        find.byKey(const ValueKey('queue-stash.sheet')),
+      );
+      expect(sheetRect.height, lessThan(800 * 0.85));
+      expect(sheetRect.height, greaterThan(400));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'compact QueueView header fits narrow 320x480 & 360x640 DAP screens with reclaimed list height (#39)',
+    (tester) async {
+      for (final (size, scale) in const [
+        (Size(320, 480), 1.0),
+        (Size(320, 480), 2.0),
+        (Size(360, 640), 1.0),
+        (Size(360, 640), 2.0),
+      ]) {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.reset);
+
+        final container = makeContainer(currentIndex: 0, queueLength: 20);
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: LekisLocale(
+              locale: const Locale('en', 'US'),
+              child: MaterialApp(
+                theme: lekisDarkTheme(),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child: child!,
+                ),
+                home: Scaffold(body: QueueView(onClose: () {})),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Separate height-eating rows are replaced by compact header icons.
+        expect(find.byType(QueueStashBar), findsNothing);
+        expect(find.byKey(const ValueKey('queue-tab.switcher')), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+
+        expect(find.byKey(const ValueKey('queue-view.stash')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('queue-view.history-toggle')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('queue-view.filter-toggle')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('queue-view.jump-to-current')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('queue-view.autoplay')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('queue-view.close')), findsOneWidget);
+
+        if (scale == 1.0) {
+          // Track list starts well above 80 dp (reclaimed ~150 dp vs 200+ dp).
+          final listTop = tester
+              .getTopLeft(
+                find.byKey(const PageStorageKey<String>('mobile-queue.list')),
+              )
+              .dy;
+          expect(listTop, lessThan(80));
+        }
+
+        // Expand inline filter and verify zero overflow.
+        await tester.tap(
+          find.byKey(const ValueKey('queue-view.filter-toggle')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('queue-filter.input')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        // Collapse via filter close button.
+        await tester.tap(find.byKey(const ValueKey('queue-filter.close')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('queue-filter.input')), findsNothing);
+
+        // Stash button opens full-height QueueStashSheet.
+        await tester.tap(find.byKey(const ValueKey('queue-view.stash')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('queue-stash.sheet')), findsOneWidget);
+        final stashRect = tester.getRect(find.byType(BottomSheet));
+        expect(stashRect.height, closeTo(size.height, 1));
+        await tester.tap(find.byKey(const ValueKey('queue-stash.sheet.close')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
     },
   );
 }

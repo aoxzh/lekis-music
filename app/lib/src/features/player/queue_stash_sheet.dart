@@ -21,11 +21,12 @@ export 'package:lekis/src/features/player/queue_stash_providers.dart'
 part 'queue_stash_sheet_widgets.dart';
 
 /// Opens the canonical Queue Sessions / Queue Stash sheet (centered dialog on
-/// desktop, bottom sheet on mobile, inheriting on-media glass over artwork).
+/// desktop, full-height bottom sheet on mobile / DAPs, inheriting on-media
+/// glass over artwork).
 Future<void> showQueueStashSheet(BuildContext context) {
   return showLekisSheet<void>(
     context,
-    heightFactor: 0.72,
+    heightFactor: UiProfile.current.prefersSheets ? 1.0 : 0.72,
     builder: (sheet) =>
         QueueStashSheet(onClose: () => Navigator.of(sheet).maybePop()),
   );

@@ -18,6 +18,7 @@ import 'package:lekis/src/features/player/queue_history_list.dart';
 import 'package:lekis/src/features/player/queue_move_next.dart';
 import 'package:lekis/src/features/player/queue_panel.dart';
 import 'package:lekis/src/features/player/queue_removals.dart';
+import 'package:lekis/src/features/player/queue_stash_providers.dart';
 import 'package:lekis/src/features/player/queue_stash_sheet.dart';
 import 'package:lekis/src/features/playlists/add_to_playlist_sheet.dart';
 import 'package:lekis/src/features/settings/settings_providers.dart'
@@ -46,13 +47,40 @@ _QueueExtentCacheKey? _lastQueueExtentKey;
 double? _lastQueueExtentValue;
 
 class QueueList extends ConsumerStatefulWidget {
-  const QueueList({super.key, this.compact = false, this.jumpSignal});
+  const QueueList({
+    super.key,
+    this.compact = false,
+    this.jumpSignal,
+    this.filterController,
+    this.filterFocusNode,
+    this.showFilterInput = true,
+    this.onCloseFilter,
+    this.filterPadding = const EdgeInsets.symmetric(
+      horizontal: LekisSpacing.sm,
+    ),
+    this.denseFilterInput = false,
+  });
 
   /// Dense rows for narrow / compact panels.
   final bool compact;
 
   /// Optional signal incremented by [QueueView] to jump to the current track.
   final ValueListenable<int>? jumpSignal;
+
+  /// Optional external filter controller owned by [QueueView].
+  final TextEditingController? filterController;
+
+  /// Optional focus node for the inline filter input.
+  final FocusNode? filterFocusNode;
+
+  /// Whether [QueueFilter]'s text input row is currently expanded.
+  final bool showFilterInput;
+
+  /// Called when the user closes a collapsible inline filter input.
+  final VoidCallback? onCloseFilter;
+
+  final EdgeInsetsGeometry filterPadding;
+  final bool denseFilterInput;
 
   /// Baseline row height at 100% text scale.
   static const double defaultRowExtent = 68.0;
@@ -116,7 +144,10 @@ class _QueueListState extends ConsumerState<QueueList>
     with SingleTickerProviderStateMixin {
   late final ListMotion _motion = ListMotion(vsync: this);
   ScrollController? _scroll;
-  final _filter = TextEditingController();
+  TextEditingController? _ownFilter;
+
+  TextEditingController get _filter =>
+      widget.filterController ?? (_ownFilter ??= TextEditingController());
 
   /// The list currently on screen. Each queue edit rebuilds [queueListProvider];
   /// keeping [_shown] visible while the new list loads its initial page avoids
@@ -167,7 +198,7 @@ class _QueueListState extends ConsumerState<QueueList>
     _settleFallback?.cancel();
     _scroll?.dispose();
     _motion.dispose();
-    _filter.dispose();
+    _ownFilter?.dispose();
     super.dispose();
   }
 
@@ -267,8 +298,15 @@ class _QueueListState extends ConsumerState<QueueList>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      QueueFilter(controller: _filter, child: _body(context));
+  Widget build(BuildContext context) => QueueFilter(
+    controller: _filter,
+    focusNode: widget.filterFocusNode,
+    showInput: widget.showFilterInput,
+    onCloseInput: widget.onCloseFilter,
+    inputPadding: widget.filterPadding,
+    denseInput: widget.denseFilterInput,
+    child: _body(context),
+  );
 
   Widget _body(BuildContext context) {
     ref.watch(queueRemovalsProvider);
@@ -426,7 +464,9 @@ class _QueueListState extends ConsumerState<QueueList>
   }
 }
 
-/// Mobile queue sheet body with an `Up Next | History` switcher.
+/// Mobile / DAP queue sheet body with a single compact header bar:
+/// Saved Queues, History toggle, collapsible Search filter, Jump to Current,
+/// Autoplay, and Close — reclaiming ~150 dp of vertical list space.
 class QueueView extends StatefulWidget {
   const QueueView({super.key, this.onClose});
 
@@ -440,28 +480,136 @@ class QueueView extends StatefulWidget {
 class _QueueViewState extends State<QueueView> {
   QueueTab _tab = QueueTab.upNext;
   final _jumpSignal = ValueNotifier<int>(0);
+  final _filter = TextEditingController();
+  final _filterFocus = FocusNode();
+  bool _filterOpen = false;
+  bool _hasFilterQuery = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _filter.addListener(_syncFilterQuery);
+  }
+
+  void _syncFilterQuery() {
+    final hasQuery = _filter.text.trim().isNotEmpty;
+    if (hasQuery != _hasFilterQuery && mounted) {
+      setState(() => _hasFilterQuery = hasQuery);
+    }
+  }
+
+  void _toggleFilter() {
+    if (_filterOpen) {
+      _filterFocus.unfocus();
+      setState(() => _filterOpen = false);
+      return;
+    }
+    setState(() {
+      _tab = QueueTab.upNext;
+      _filterOpen = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _filterOpen) {
+        _filterFocus.requestFocus();
+      }
+    });
+  }
+
+  void _closeFilter() {
+    _filterFocus.unfocus();
+    if (_filterOpen && mounted) {
+      setState(() => _filterOpen = false);
+    }
+  }
+
+  void _toggleHistory() {
+    _filterFocus.unfocus();
+    setState(() {
+      _tab = _tab == QueueTab.history ? QueueTab.upNext : QueueTab.history;
+    });
+  }
+
+  void _jumpToCurrent() {
+    if (_filterOpen) {
+      _filterFocus.unfocus();
+      setState(() => _filterOpen = false);
+    }
+    _jumpSignal.value++;
+  }
 
   @override
   void dispose() {
+    _filter.removeListener(_syncFilterQuery);
+    _filter.dispose();
+    _filterFocus.dispose();
     _jumpSignal.dispose();
     super.dispose();
+  }
+
+  ButtonStyle _headerIconStyle(
+    BuildContext context, {
+    required double width,
+    required bool selected,
+  }) {
+    final colors = context.lekisColors;
+    final buttonWidth = width < 360
+        ? 34.0
+        : width < 420
+        ? 38.0
+        : 42.0;
+    final buttonHeight = width < 420 ? 40.0 : 44.0;
+    final iconSize = width < 360 ? 19.0 : 20.0;
+    final base = IconButton.styleFrom(
+      iconSize: iconSize,
+      padding: EdgeInsets.zero,
+      minimumSize: Size(buttonWidth, buttonHeight),
+      fixedSize: Size(buttonWidth, buttonHeight),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+    );
+    return selected
+        ? base.copyWith(
+            foregroundColor: WidgetStatePropertyAll(
+              lekisNavForeground(context),
+            ),
+            backgroundColor: WidgetStatePropertyAll(colors.accentSoft),
+          )
+        : base.copyWith(
+            foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
+          );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final horizontalInset = MediaQuery.sizeOf(context).width >= 600
-        ? LekisSpacing.lg
-        : LekisSpacing.xl;
+    final arb = l10n.arb;
+    final theme = Theme.of(context);
+    final colors = context.lekisColors;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final leftInset = screenWidth < 360 ? LekisSpacing.md : LekisSpacing.lg;
+    final rightInset = screenWidth < 360 ? LekisSpacing.xs : LekisSpacing.sm;
+    final baseIconStyle = _headerIconStyle(
+      context,
+      width: screenWidth,
+      selected: false,
+    );
+    final selectedIconStyle = _headerIconStyle(
+      context,
+      width: screenWidth,
+      selected: true,
+    );
+    final isHistory = _tab == QueueTab.history;
+    final filterActive = _filterOpen || _hasFilterQuery;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(
-            horizontalInset,
+            leftInset,
             0,
-            horizontalInset,
-            LekisSpacing.sm,
+            rightInset,
+            LekisSpacing.xs,
           ),
           child: Consumer(
             builder: (context, ref, _) {
@@ -470,53 +618,120 @@ class _QueueViewState extends State<QueueView> {
                   (s) => (length: s.queueLength, index: s.queueIndex),
                 ),
               );
+              final activeStash = ref.watch(activeQueueStashProvider);
+              final stashCount = ref.watch(
+                queueStashesProvider.select((a) => a.value?.length ?? 0),
+              );
+              final hasActiveStash = activeStash != null;
+              final stashTooltip = hasActiveStash
+                  ? '${activeStash.name} · ${arb.queueStashBarTooltip}'
+                  : stashCount > 0
+                  ? '${arb.queueStashUnsavedCount(stashCount)} · ${arb.queueStashBarTooltip}'
+                  : arb.queueStashBarTooltip;
+
               return Row(
                 children: [
                   Expanded(
-                    child: Row(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Flexible(
-                          child: Text(
-                            _tab == QueueTab.history
-                                ? l10n.arb.playerQueueHistory
-                                : l10n.queue,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleLarge,
+                        Text(
+                          isHistory ? arb.playerQueueHistory : l10n.queue,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        if (_tab == QueueTab.upNext) ...[
-                          const SizedBox(width: LekisSpacing.sm),
-                          Flexible(
-                            child: Text(
-                              l10n.arb.playerTracks3(queue.length),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: context.lekisColors.onSurfaceVariant,
-                                  ),
+                        if (!isHistory)
+                          Text(
+                            arb.playerTracks3(queue.length),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
-                        ],
                       ],
                     ),
                   ),
-                  if (_tab == QueueTab.upNext && queue.index != null)
+                  Semantics(
+                    selected: hasActiveStash,
+                    child: IconButton(
+                      key: const ValueKey('queue-view.stash'),
+                      isSelected: hasActiveStash,
+                      tooltip: stashTooltip,
+                      style: hasActiveStash ? selectedIconStyle : baseIconStyle,
+                      onPressed: () => showQueueStashSheet(context),
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(
+                            hasActiveStash
+                                ? Icons.bookmark_rounded
+                                : Icons.bookmarks_outlined,
+                          ),
+                          if (hasActiveStash)
+                            Positioned(
+                              top: -1,
+                              right: -2,
+                              child: Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: colors.accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Semantics(
+                    toggled: isHistory,
+                    child: IconButton(
+                      key: const ValueKey('queue-view.history-toggle'),
+                      isSelected: isHistory,
+                      tooltip: isHistory
+                          ? arb.playerQueueUpNext
+                          : arb.playerQueueHistory,
+                      style: isHistory ? selectedIconStyle : baseIconStyle,
+                      onPressed: _toggleHistory,
+                      icon: const Icon(Icons.history_rounded),
+                    ),
+                  ),
+                  if (!isHistory)
+                    Semantics(
+                      toggled: filterActive,
+                      child: IconButton(
+                        key: const ValueKey('queue-view.filter-toggle'),
+                        isSelected: filterActive,
+                        tooltip: arb.playerFilterQueue,
+                        style: filterActive ? selectedIconStyle : baseIconStyle,
+                        onPressed: _toggleFilter,
+                        icon: const Icon(Icons.search_rounded),
+                      ),
+                    ),
+                  if (!isHistory && queue.index != null)
                     IconButton(
                       key: const ValueKey('queue-view.jump-to-current'),
-                      tooltip: l10n.arb.playerJumpToNowPlaying,
-                      onPressed: () => _jumpSignal.value++,
+                      tooltip: arb.playerJumpToNowPlaying,
+                      style: baseIconStyle,
+                      onPressed: _jumpToCurrent,
                       icon: const Icon(Icons.my_location_rounded),
                     ),
-                  if (_tab == QueueTab.upNext)
-                    const AutoplayToggleButton(
-                      key: ValueKey('queue-view.autoplay'),
+                  if (!isHistory)
+                    AutoplayToggleButton(
+                      key: const ValueKey('queue-view.autoplay'),
+                      style: baseIconStyle,
                     ),
                   if (widget.onClose != null)
                     IconButton(
                       key: const ValueKey('queue-view.close'),
-                      tooltip: l10n.arb.playerCloseQueue,
+                      tooltip: arb.playerCloseQueue,
+                      style: baseIconStyle,
                       onPressed: widget.onClose,
                       icon: const Icon(Icons.close_rounded),
                     ),
@@ -525,29 +740,24 @@ class _QueueViewState extends State<QueueView> {
             },
           ),
         ),
-        QueueStashBar(
-          padding: EdgeInsets.fromLTRB(
-            horizontalInset,
-            0,
-            horizontalInset,
-            LekisSpacing.xs,
-          ),
-        ),
-        QueueTabSwitcher(
-          selected: _tab,
-          onSelected: (next) => setState(() => _tab = next),
-          padding: EdgeInsets.fromLTRB(
-            horizontalInset,
-            0,
-            horizontalInset,
-            LekisSpacing.sm,
-          ),
-        ),
         const Divider(height: 1),
         Expanded(
-          child: _tab == QueueTab.history
+          child: isHistory
               ? const QueueHistoryList()
-              : QueueList(jumpSignal: _jumpSignal),
+              : QueueList(
+                  jumpSignal: _jumpSignal,
+                  filterController: _filter,
+                  filterFocusNode: _filterFocus,
+                  showFilterInput: _filterOpen,
+                  onCloseFilter: _closeFilter,
+                  filterPadding: EdgeInsets.fromLTRB(
+                    leftInset,
+                    LekisSpacing.xs,
+                    leftInset,
+                    LekisSpacing.xs,
+                  ),
+                  denseFilterInput: true,
+                ),
         ),
       ],
     );

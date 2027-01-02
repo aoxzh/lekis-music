@@ -991,7 +991,10 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          expect(find.byKey(const ValueKey('queue-stash.bar')), findsOneWidget);
+          expect(find.byKey(const ValueKey('queue-stash.bar')), findsNothing);
+          final stashButton = find.byKey(const ValueKey('queue-view.stash'));
+          expect(stashButton, findsOneWidget);
+          expect(tester.widget<IconButton>(stashButton).isSelected, isTrue);
           expect(tester.takeException(), isNull);
         },
       );

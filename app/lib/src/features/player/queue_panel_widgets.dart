@@ -217,15 +217,18 @@ enum _QueueHeaderAction {
 /// Compact `∞` Autoplay / Infinite Radio toggle button shared by desktop
 /// [QueuePanel] and mobile [QueueView] headers.
 class AutoplayToggleButton extends ConsumerWidget {
-  const AutoplayToggleButton({super.key});
+  const AutoplayToggleButton({super.key, this.style});
+
+  /// Optional base button style; defaults to [LekisButtonStyles.compactIcon].
+  final ButtonStyle? style;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(autoplayEnabledProvider);
     final colors = context.lekisColors;
     final arb = context.l10n.arb;
-    final baseStyle = LekisButtonStyles.compactIcon(context);
-    final style = enabled
+    final baseStyle = style ?? LekisButtonStyles.compactIcon(context);
+    final effectiveStyle = enabled
         ? baseStyle.copyWith(
             foregroundColor: WidgetStatePropertyAll(
               lekisNavForeground(context),
@@ -241,7 +244,7 @@ class AutoplayToggleButton extends ConsumerWidget {
       child: IconButton(
         isSelected: enabled,
         tooltip: arb.playerAutoplay,
-        style: style,
+        style: effectiveStyle,
         onPressed: () async {
           bool next;
           try {

@@ -249,6 +249,8 @@ void main() {
     expect(tester.getTopLeft(queueTitle), originalTop);
     Navigator.of(host).pop();
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('queue-view.filter-toggle')));
+    await tester.pumpAndSettle();
     tester.view.viewInsets = const FakeViewPadding(bottom: 280);
     await type(tester, 'Track 1199');
     expect(row(1199).hitTestable(), findsOneWidget);
@@ -292,4 +294,63 @@ void main() {
     expect(find.text('Track 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'mobile QueueView filter toggle expands, auto-focuses, filters, clears, and collapses (#39)',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 640);
+      addTearDown(tester.view.reset);
+
+      await open(tester, QueueView(onClose: () {}));
+      final toggle = find.byKey(const ValueKey('queue-view.filter-toggle'));
+      expect(toggle, findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.widget<IconButton>(toggle).isSelected, isFalse);
+
+      // Tap search lens -> reveals inline filter and focuses it.
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      final input = find.byKey(const ValueKey('queue-filter.input'));
+      expect(input, findsOneWidget);
+      expect(tester.widget<IconButton>(toggle).isSelected, isTrue);
+      expect(
+        tester.widget<TextField>(input).focusNode?.hasPrimaryFocus,
+        isTrue,
+      );
+
+      // Filter queue, then collapse input while keeping query active.
+      await type(tester, 'echo');
+      expect(row(4), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(input, findsNothing);
+      expect(row(4), findsOneWidget);
+      expect(tester.widget<IconButton>(toggle).isSelected, isTrue);
+
+      // Re-open input and clear/close via close button.
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(input, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('queue-filter.close')));
+      await tester.pumpAndSettle();
+      expect(input, findsNothing);
+      expect(find.text('Track 0'), findsOneWidget);
+      expect(tester.widget<IconButton>(toggle).isSelected, isFalse);
+
+      // Escape clears query, second Escape collapses input.
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await type(tester, 'echo');
+      expect(row(4), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(input, findsOneWidget);
+      expect(find.text('Track 0'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(input, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
