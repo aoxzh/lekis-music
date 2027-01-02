@@ -20,6 +20,9 @@ name: release
 #   LEKIS_KEY_PASSWORD       key 密码（PKCS12 keystore 和 keystore 密码相同；留空则用 keystore 密码）
 # 标签构建缺 secrets 会直接失败，不会发布 debug 签名的 APK。
 #
+# 可选仓库 secret：
+#   WINGET_TOKEN             带 public_repo 权限的 GitHub PAT（用于向 microsoft/winget-pkgs 自动开更新 PR；留空时自动跳过）
+#
 # 手动运行（workflow_dispatch）只构建并上传 artifacts，不创建 Release；没有 secrets 时用 debug 签名。
 #
 # Flutter 用 stable 通道（和 app.yml 一致）：仓库里没有版本固定文件，app/pubspec.yaml 要求 Dart ^3.14.0。
@@ -1021,3 +1024,55 @@ jobs:
             exit 1
           fi
           gh release upload "$TARGET_TAG" --repo "$GITHUB_REPOSITORY" "${files[@]}" --clobber
+
+  publish-winget:
+    name: submit winget manifest
+    runs-on: ubuntu-latest
+    needs: [version, publish]
+    if: >-
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.version.outputs.prerelease == 'false' &&
+      inputs.macos_only_tag == ''
+    permissions:
+      contents: read
+    steps:
+      - name: Check WINGET_TOKEN secret
+        id: token
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WINGET_TOKEN:-}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::WINGET_TOKEN secret is not configured; skipping automated WinGet PR submission (run wingetcreate locally)."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.token.outputs.configured == 'true'
+
+      - name: Skip if a newer release tag already exists
+        id: newest
+        if: steps.token.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          git fetch --tags --quiet --force
+          newest=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+          echo "current=$GITHUB_REF_NAME newest=$newest"
+          if [ "$newest" != "$GITHUB_REF_NAME" ]; then
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$GITHUB_REF_NAME is superseded by $newest; skipping WinGet PR submission"
+          fi
+
+      - name: Submit update PR to microsoft/winget-pkgs
+        if: steps.token.outputs.configured == 'true' && steps.newest.outputs.superseded != 'true'
+        continue-on-error: true
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: aoxzh.LekisMusic
+          version: ${{ needs.version.outputs.version }}
+          installers-regex: '-windows-x64-setup\.exe$'
+          release-tag: ${{ github.ref_name }}
+          release-notes-url: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+          token: ${{ secrets.WINGET_TOKEN }}
