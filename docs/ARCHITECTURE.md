@@ -20,10 +20,11 @@
 ┌────────────────────────────────────▼────────────────────────────────────┐
 │ FFI 桥接层 (core/crates/lekis-bridge/src/api/)                          │
 │  · dto/  按领域拆分的传输模型（source / library / playback / playlist /   │
-│          enrich / events / connect / plugin / radio）                   │
+│          queue_stash / enrich / events / connect / plugin / radio）     │
 │  · core/ 按领域拆分的桥接入口（sources / library / playlists / enrich /   │
-│          playback / plugins / sync）+ 独立模块（cast / connect / podcast  │
-│          / desktop_lyrics / storage / usb_output / music_export 等）     │
+│          playback / queue_stash / plugins / sync）+ 独立模块（cast /     │
+│          connect / podcast / desktop_lyrics / storage / usb_output /    │
+│          music_export 等）                                              │
 └────────────────────────────────────┬────────────────────────────────────┘
                                      │ Domain Services
 ┌────────────────────────────────────▼────────────────────────────────────┐
@@ -40,12 +41,14 @@
 │                                                                         │
 │  [音乐领域]                                                             │
 │    · LibraryService  曲目/专辑/艺人/歌单/智能歌单/补全/标签/离线/统计     │
-│    · PlaybackService 纯 Rust 音频引擎 / 队列 / EQ / 交叉淡变 / 听歌上报 / │
-│                      会话恢复（经由显式注入的 VfsProvider 读取远端流）     │
+│    · PlaybackService 纯 Rust 音频引擎 / 队列 / 命名队列暂存（queue_stash）│
+│                      / EQ / 交叉淡变 / 听歌上报 / 会话恢复 / 网络电台     │
+│                      （radio_eq.rs，无独立 RadioService；经由显式注入的   │
+│                      VfsProvider 读取远端流）                            │
 │                                                                         │
 │  [播客 / 有声与电台领域]                                                 │
 │    · PodcastService  播客目录 / RSS / OPML / 订阅与单集进度              │
-│    · Radio           网络电台目录 / 收藏 / ICY 元数据流                  │
+│    · 网络电台目录 / 收藏 / ICY 元数据流挂在 PlaybackService 下           │
 │    · 通过强类型 PlayableId / EphemeralMediaKind 与曲库 LibraryTrackId    │
 │      彻底隔离，杜绝非曲库项渗入歌单/评分/歌词持久化路径                   │
 └─────────────────────────────────────────────────────────────────────────┘
@@ -57,7 +60,7 @@
 |---|---|---|
 | `lekis-types` | 共享模型 | 零 IO 的基础类型、强类型身份（`LibraryTrackId` / `PlayableId` / `EphemeralMediaKind` / `TrackUid`）、跨 crate 单一真相纯解析器（如 `filename_meta`）、错误码与事件定义 |
 | `lekis-vfs` | 共享基础设施 | 统一虚拟文件系统（Local / SMB / WebDAV / NFSv3 / SFTP / Failover）与部分读取 `PartialFile` |
-| `lekis-providers` | 共享基础设施 | 标准媒体服务器客户端（OpenSubsonic / Jellyfin / Emby / Plex） |
+| `lekis-providers` | 共享基础设施 | 标准媒体服务器客户端（OpenSubsonic / Jellyfin / Emby / Plex / DLNA/UPnP MediaServer `dlna.rs`） |
 | `lekis-sync` | 共享基础设施 | HLC 时钟、LWW 合并、操作日志通道 |
 | `lekis-plugin-host` | 共享基础设施 | 插件清单校验、权限模型、QuickJS / WASM 沙箱运行时与受控扩展入口 |
 | `lekis-library` | 领域存储 | SQLite 连接池、增量迁移、FTS5 检索、两阶段入库（`file_ingest` / `UserDataMigrator` / `orphan_gc`）、智能歌单与标签读写 |
@@ -67,6 +70,7 @@
 | `lekis-desktop-lyrics` | 桌面表现 | Windows Win32/D2D、macOS AppKit 与 Linux 原生悬浮歌词及菜单栏歌词 |
 | `lekis-core` | 核心装配与服务 | 装配上述 crate、`CoreVfsProvider` 按源 singleflight 懒打开，以按域隔离的 `services::*` 对外提供能力 |
 | `lekis-bridge` | FFI 适配 | 面向 Flutter 的 DTO 转换、系统媒体控制、平台凭据加密与 USB DAC 桥接 |
+| `lekis-node`（`core/bins/lekis-node`） | 无头 NAS 节点 | 独立可执行服务（Axum OpenSubsonic 服务端、Web 仪表盘与多端 HTTP HLC 同步中枢） |
 
 ## 3. v2.0 核心架构契约（Core Architectural Contracts）
 
@@ -125,7 +129,7 @@
      - 所有新增与常规 `.rs` 文件推荐控制在 **800 行以内**，硬上限 **1,000 行**；
      - 历史遗留超限文件登记于 `LEGACY_RATCHET` 实施**只降不升棘轮约束**（任何提交均不得增加其行数；拆分降至 ≤ 1,000 行后须立即移出棘轮）；
    - 耦合与运行时安全守卫：
-     - 禁止在 `core/crates/lekis-playback/src/` 中新增 `OnceLock<Mutex<...>>` / `LazyLock<Mutex<...>>` 进程全局可变注册表；
+     - 禁止在 `core/crates/lekis-playback/src/` 与 `core/crates/lekis-core/src/` 中新增 `OnceLock<Mutex<...>>` / `LazyLock<Mutex<...>>` 进程全局可变注册表；
      - 强制 `core/crates/lekis-playback/src/` 非测试代码中的 `tokio::time::timeout` 收口至 `lekis_playback::io_bridge`。
 2. **Flutter 前端架构守卫（`app/test/architecture_guard_test.dart`）**：
    - `app/lib/src/features/`、`app/lib/src/theme/`、`app/lib/src/shell/` 下的手写 Dart 文件（不含自动生成的 `src/rust/`）推荐控制在 **800 行以内**，硬上限 **1,000 行**；超过阈值时按职责拆分为同目录 `part` 子文件或独立子组件；

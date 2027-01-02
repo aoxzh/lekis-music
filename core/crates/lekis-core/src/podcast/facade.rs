@@ -3,8 +3,7 @@
 use super::opml::{export_opml, parse_opml};
 use super::util::{apple_podcast_id, normalize_feed_input, validate_http_url};
 use super::{
-    cancel_pending_auto_delete, is_finished, podcast_chapters_key, podcast_chapters_url_key,
-    podcast_offline_key, schedule_pending_auto_delete, snapshot_pending_auto_deletes,
+    is_finished, podcast_chapters_key, podcast_chapters_url_key, podcast_offline_key,
     DirectoryPodcast, OpmlImportReport, PartFileGuard, PodcastChapter, PodcastRefreshReport,
     CHAPTERS_TIMEOUT, DOWNLOAD_IDLE_TIMEOUT, MAX_CHAPTERS_BYTES, MAX_DURATION_MS,
     MAX_EPISODE_BYTES, OPEN_CACHE_MS, REFRESH_CONCURRENCY,
@@ -218,7 +217,7 @@ impl LekisCore {
             .run(async move {
                 let start = (start as usize).min(episodes.len() - 1);
                 let first = s.library.podcast_episode(episodes[start]).await?;
-                cancel_pending_auto_delete(first.id);
+                s.podcast.cancel_pending_auto_delete(first.id);
                 let resume = if first.played { 0 } else { first.position_ms };
                 let played_flag = if first.played { Some(false) } else { None };
                 s.library
@@ -379,7 +378,7 @@ impl LekisCore {
         let s = self.services.clone();
         let path = self
             .run(async move {
-                cancel_pending_auto_delete(episode_id);
+                s.podcast.cancel_pending_auto_delete(episode_id);
                 let ep = s.library.podcast_episode(episode_id).await?;
                 let dir = s.config.data_dir.join("podcast_offline");
                 tokio::fs::create_dir_all(&dir).await?;
@@ -534,7 +533,7 @@ impl LekisCore {
     ) -> Result<()> {
         let s = self.services.clone();
         self.run(async move {
-            cancel_pending_auto_delete(episode_id);
+            s.podcast.cancel_pending_auto_delete(episode_id);
             let key = podcast_offline_key(episode_id);
             let Some(path) = s
                 .library
@@ -662,12 +661,15 @@ pub(crate) async fn save_progress(
     let s = services.clone();
     let finished = crate::run_on(handle, async move {
         // 先处理已切歌或已结束的延迟自动清理单集（不在播放中删文件，且仅在 remove_file 成功/NotFound 时清键）。
-        for pending_id in snapshot_pending_auto_deletes(current_episode, inactive) {
+        for pending_id in s
+            .podcast
+            .snapshot_pending_auto_deletes(current_episode, inactive)
+        {
             if Some(pending_id) == current_episode && ended {
                 evict_episode_playback_handle(&s, pending_id).await;
             }
             if try_remove_offline_episode_file(&s.library, pending_id).await {
-                cancel_pending_auto_delete(pending_id);
+                s.podcast.cancel_pending_auto_delete(pending_id);
             }
         }
 
@@ -700,16 +702,16 @@ pub(crate) async fn save_progress(
                 if ended {
                     evict_episode_playback_handle(&s, episode_id).await;
                     if try_remove_offline_episode_file(&s.library, episode_id).await {
-                        cancel_pending_auto_delete(episode_id);
+                        s.podcast.cancel_pending_auto_delete(episode_id);
                     } else {
-                        schedule_pending_auto_delete(episode_id);
+                        s.podcast.schedule_pending_auto_delete(episode_id);
                     }
                 } else {
-                    schedule_pending_auto_delete(episode_id);
+                    s.podcast.schedule_pending_auto_delete(episode_id);
                 }
             }
         } else if position > 0 {
-            cancel_pending_auto_delete(episode_id);
+            s.podcast.cancel_pending_auto_delete(episode_id);
             let clear_played = if episode.played { Some(false) } else { None };
             s.library
                 .podcast_update_progress(episode_id, position, clear_played, now_ms())

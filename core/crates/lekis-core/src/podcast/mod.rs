@@ -137,36 +137,6 @@ pub(super) fn podcast_chapters_url_key(podcast_id: PodcastId, guid: &str) -> Str
     format!("podcast.chapters_url.{}.{}", podcast_id.0, fnv1a_hex(guid))
 }
 
-/// 等待当前播客单集停止/切歌后再自动删除离线文件的队列（避免在 Windows 播放中直接 unlink 导致文件锁孤儿）。
-static PENDING_AUTO_DELETE: std::sync::LazyLock<
-    std::sync::Mutex<std::collections::HashSet<PodcastEpisodeId>>,
-> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
-
-pub(super) fn schedule_pending_auto_delete(id: PodcastEpisodeId) {
-    if let Ok(mut set) = PENDING_AUTO_DELETE.lock() {
-        set.insert(id);
-    }
-}
-
-pub(super) fn cancel_pending_auto_delete(id: PodcastEpisodeId) {
-    if let Ok(mut set) = PENDING_AUTO_DELETE.lock() {
-        set.remove(&id);
-    }
-}
-
-pub(super) fn snapshot_pending_auto_deletes(
-    active_episode: Option<PodcastEpisodeId>,
-    active_released: bool,
-) -> Vec<PodcastEpisodeId> {
-    let Ok(set) = PENDING_AUTO_DELETE.lock() else {
-        return Vec::new();
-    };
-    set.iter()
-        .copied()
-        .filter(|id| active_released || Some(*id) != active_episode)
-        .collect()
-}
-
 /// 临时 `.part` 下载文件守卫：任务被取消或提前返回时自动删除残余文件。
 pub(super) struct PartFileGuard(Option<std::path::PathBuf>);
 

@@ -5,8 +5,9 @@
 //! 1. Hand-written `.rs` files under `core/crates/` must be `<= 1,000` lines
 //!    (target `<= 800`), except explicitly excluded generated/data files and
 //!    existing legacy files under a strict non-growing ratchet (`LEGACY_RATCHET`).
-//! 2. `core/crates/lekis-playback/src/` must not introduce new process-global
-//!    mutable registries (`OnceLock<Mutex<...>>` / `LazyLock<Mutex<...>>`).
+//! 2. `core/crates/lekis-playback/src/` and `core/crates/lekis-core/src/` must not
+//!    introduce new process-global mutable registries (`OnceLock<Mutex<...>>` /
+//!    `LazyLock<Mutex<...>>`).
 //! 3. Non-test `tokio::time::timeout` calls in `core/crates/lekis-playback/src/`
 //!    must be centralized inside `lekis_playback::io_bridge` so OS decoder threads
 //!    never construct Tokio timeouts outside an entered runtime context.
@@ -46,31 +47,31 @@ const LEGACY_RATCHET: &[(&str, usize)] = &[
     ("core/crates/lekis-playback/src/eq.rs", 2_023),
     ("core/crates/lekis-bridge/src/global_hotkeys.rs", 1_996),
     ("core/crates/lekis-plugin-host/src/runtime.rs", 1_936),
-    ("core/crates/lekis-core/src/resolver.rs", 1_896),
+    ("core/crates/lekis-core/src/resolver.rs", 1_851),
     ("core/crates/lekis-library/src/smart.rs", 1_821),
     ("core/crates/lekis-core/src/connect/spatial_group.rs", 1_812),
-    ("core/crates/lekis-scanner/src/tags.rs", 1_797),
+    ("core/crates/lekis-scanner/src/tags.rs", 1_699),
     ("core/crates/lekis-enrich/src/providers_more.rs", 1_779),
     ("core/crates/lekis-sync/src/channel.rs", 1_779),
     ("core/crates/lekis-core/src/sync_engine.rs", 1_738),
     ("core/crates/lekis-scanner/src/lib.rs", 1_734),
     ("core/crates/lekis-core/src/plugins/tests.rs", 1_672),
     ("core/crates/lekis-library/src/tracks.rs", 1_669),
-    ("core/crates/lekis-core/src/enrich.rs", 1_641),
+    ("core/crates/lekis-core/src/enrich.rs", 1_520),
     ("core/crates/lekis-core/tests/wave2_e2e_features.rs", 1_621),
     ("core/crates/lekis-core/src/services/source.rs", 1_598),
     ("core/crates/lekis-enrich/src/providers_extra.rs", 1_597),
-    ("core/crates/lekis-core/src/services/library/mod.rs", 1_585),
+    ("core/crates/lekis-core/src/services/library/mod.rs", 1_423),
     ("core/crates/lekis-desktop-lyrics/src/linux/mod.rs", 1_531),
     ("core/crates/lekis-library/src/playlists.rs", 1_518),
     ("core/crates/lekis-core/src/core_tests.rs", 1_515),
-    ("core/crates/lekis-core/src/sidecars.rs", 1_513),
+    ("core/crates/lekis-core/src/sidecars.rs", 1_150),
     ("core/crates/lekis-core/src/cast/chromecast.rs", 1_495),
     (
         "core/crates/lekis-playback/src/output/usb_uac/stream.rs",
         1_480,
     ),
-    ("core/crates/lekis-core/src/artwork_local.rs", 1_470),
+    ("core/crates/lekis-core/src/artwork_local.rs", 1_418),
     ("core/crates/lekis-enrich/src/providers.rs", 1_435),
     ("core/crates/lekis-vfs/src/nfs.rs", 1_435),
     (
@@ -84,7 +85,7 @@ const LEGACY_RATCHET: &[(&str, usize)] = &[
     ),
     (
         "core/crates/lekis-core/src/services/library/enrich.rs",
-        1_351,
+        1_170,
     ),
     ("core/crates/lekis-library/src/playlist_io.rs", 1_345),
     ("core/crates/lekis-providers/src/plex.rs", 1_335),
@@ -135,6 +136,13 @@ const PLAYBACK_GLOBAL_MUTEX_ALLOWLIST: &[&str] = &[
     // Hardware-level Android USB DAC platform hook singleton (not a VFS/service registry).
     "core/crates/lekis-playback/src/output/usb_direct.rs",
 ];
+
+/// Allowlist for `OnceLock<Mutex<...>>` / `LazyLock<Mutex<...>>` inside
+/// `core/crates/lekis-core/src/`.
+///
+/// Must remain empty: per-instance state and fine-grained locks belong on
+/// `Services` or domain clients (e.g. `CoreVfsProvider`, `DirMetaLocks`).
+const CORE_GLOBAL_MUTEX_ALLOWLIST: &[&str] = &[];
 
 /// Allowlist for non-test `tokio::time::timeout` usage outside
 /// `lekis_playback::io_bridge`.
@@ -218,6 +226,10 @@ fn contains_global_mutex_cell(code: &str) -> bool {
                 || after.starts_with("std::sync::Mutex<")
                 || after.starts_with("parking_lot::Mutex<")
                 || after.starts_with("tokio::sync::Mutex<")
+                || after.starts_with("RwLock<")
+                || after.starts_with("std::sync::RwLock<")
+                || after.starts_with("parking_lot::RwLock<")
+                || after.starts_with("tokio::sync::RwLock<")
             {
                 return true;
             }
@@ -319,19 +331,18 @@ fn rust_source_files_obey_line_limit_and_ratchet() {
     );
 }
 
-#[test]
-fn playback_forbids_new_global_mutex_registries() {
+fn assert_no_global_mutex_registries(src_rel: &str, allowlist_entries: &[&str]) {
     let root = repo_root();
-    let playback_src = root.join("core/crates/lekis-playback/src");
+    let src_dir = root.join(src_rel);
     assert!(
-        playback_src.is_dir(),
-        "expected lekis-playback src dir at {}",
-        playback_src.display()
+        src_dir.is_dir(),
+        "expected crate src dir at {}",
+        src_dir.display()
     );
 
-    let allowlist: BTreeSet<&str> = PLAYBACK_GLOBAL_MUTEX_ALLOWLIST.iter().copied().collect();
+    let allowlist: BTreeSet<&str> = allowlist_entries.iter().copied().collect();
     let mut files = Vec::new();
-    collect_rs_files(&playback_src, &mut files);
+    collect_rs_files(&src_dir, &mut files);
 
     let mut violations = Vec::new();
     for file in files {
@@ -352,7 +363,7 @@ fn playback_forbids_new_global_mutex_registries() {
                 .collect();
             if contains_global_mutex_cell(&window) {
                 violations.push(format!(
-                    "{rel}:{line_no}: forbidden process-global mutable registry (`OnceLock<Mutex<...>>` / `LazyLock<Mutex<...>>`); inject explicit dependencies (`Arc<dyn VfsProvider>`) instead"
+                    "{rel}:{line_no}: forbidden process-global mutable registry (`OnceLock<Mutex<...>>` / `LazyLock<Mutex<...>>`); inject instance-scoped state (`Services` / `Arc<dyn VfsProvider>` / per-key lock map) instead"
                 ));
             }
         }
@@ -360,9 +371,22 @@ fn playback_forbids_new_global_mutex_registries() {
 
     assert!(
         violations.is_empty(),
-        "lekis-playback global mutable registry guard failed:\n{}",
+        "{src_rel} global mutable registry guard failed:\n{}",
         violations.join("\n")
     );
+}
+
+#[test]
+fn playback_forbids_new_global_mutex_registries() {
+    assert_no_global_mutex_registries(
+        "core/crates/lekis-playback/src",
+        PLAYBACK_GLOBAL_MUTEX_ALLOWLIST,
+    );
+}
+
+#[test]
+fn core_forbids_new_global_mutex_registries() {
+    assert_no_global_mutex_registries("core/crates/lekis-core/src", CORE_GLOBAL_MUTEX_ALLOWLIST);
 }
 
 #[test]

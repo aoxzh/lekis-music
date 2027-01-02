@@ -6,18 +6,22 @@ use super::{
     DirectoryPodcast, ParsedFeed, CONNECT_TIMEOUT, DIRECTORY_TIMEOUT, FEED_TIMEOUT, ITUNES_BASE,
     MAX_FEED_BYTES, PODCAST_DIRECTORY_MAX, USER_AGENT,
 };
-use lekis_types::{ErrorCode, LekisError, Result};
+use lekis_types::{ErrorCode, LekisError, PodcastEpisodeId, Result};
 use serde::Deserialize;
+use std::collections::HashSet;
+use std::sync::Mutex;
 use std::time::Duration;
 
 // ---------------------------------------------------------------------------
 // HTTP 客户端
 // ---------------------------------------------------------------------------
 
-/// 播客网络客户端（目录 + RSS）。
+/// 播客网络客户端（目录 + RSS）及实例级离线清理队列。
 pub(crate) struct PodcastClient {
     pub(super) client: reqwest::Client,
     itunes_base: String,
+    /// 等待当前播客单集停止/切歌后再自动删除离线文件的队列（避免在 Windows 播放中直接 unlink 导致文件锁孤儿）。
+    pending_auto_delete: Mutex<HashSet<PodcastEpisodeId>>,
 }
 
 impl PodcastClient {
@@ -41,7 +45,34 @@ impl PodcastClient {
         Ok(Self {
             client,
             itunes_base: itunes_base.trim_end_matches('/').to_string(),
+            pending_auto_delete: Mutex::new(HashSet::new()),
         })
+    }
+
+    pub(super) fn schedule_pending_auto_delete(&self, id: PodcastEpisodeId) {
+        if let Ok(mut set) = self.pending_auto_delete.lock() {
+            set.insert(id);
+        }
+    }
+
+    pub(super) fn cancel_pending_auto_delete(&self, id: PodcastEpisodeId) {
+        if let Ok(mut set) = self.pending_auto_delete.lock() {
+            set.remove(&id);
+        }
+    }
+
+    pub(super) fn snapshot_pending_auto_deletes(
+        &self,
+        active_episode: Option<PodcastEpisodeId>,
+        active_released: bool,
+    ) -> Vec<PodcastEpisodeId> {
+        let Ok(set) = self.pending_auto_delete.lock() else {
+            return Vec::new();
+        };
+        set.iter()
+            .copied()
+            .filter(|id| active_released || Some(*id) != active_episode)
+            .collect()
     }
 
     /// 关键词搜索。

@@ -160,6 +160,10 @@ pub(crate) struct Services {
     /// 启动期后台 `list_sources` VFS 预热完成信号。
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) startup_vfs_ready: tokio::sync::watch::Receiver<bool>,
+    /// 实例级按 `(SourceId, dir_path)` 串行化 `.lekis-meta.json` 侧车读改写门控。
+    pub(crate) sidecar_dir_locks: sidecars::DirMetaLocks,
+    /// 实例级侧车全库回填防重入标记。
+    pub(crate) sidecar_backfill_running: std::sync::atomic::AtomicBool,
 }
 
 impl Services {
@@ -701,6 +705,8 @@ pub(crate) fn build_services(
         pending_stash_flushes: std::sync::Mutex::new(Vec::new()),
         playback_settings_ready: settings_ready_rx,
         startup_vfs_ready: startup_vfs_rx,
+        sidecar_dir_locks: sidecars::DirMetaLocks::default(),
+        sidecar_backfill_running: std::sync::atomic::AtomicBool::new(false),
     });
     let _ = services.self_weak.set(Arc::downgrade(&services));
     vfs_provider.bind(Arc::downgrade(&services));
