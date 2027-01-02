@@ -1,11 +1,11 @@
-// 实时 32 频段对数音频频谱可视化组件（柱状 / 波形双模式）。
+// 实时音频可视化组件：支持 32 频段对数 FFT 频谱（柱状 / 波形）与上沿实时音量信号包络。
 //
-// Wave 2 接入 Rust FFT 频谱 FFI 后只需通过 [spectrumFftReaderProvider] 覆盖
-// 读取函数即可实时驱动真实 32 段对数 FFT 能量；当前版本在播放时自动以单
-// Ticker 轮询 `core.audioLevels()` 立体声 RMS 电平，合成平滑自然、带重力峰
-// 值保持帽（peak-hold）的 32 段谐波响应，并在减少动效 / 暂停时自动停表节能。
+// - `VisualizerMode.fft`：优先读取 Rust 无锁 64 段对数 FFT 频谱 (`core.getAudioSpectrum`)，
+//   聚合为 32 段平滑能量与重力峰值帽；FFI 未初始化时自动退回到 RMS 电平合成。
+// - `VisualizerMode.volume`：以固定长度环形缓冲轮询 Rust 无锁立体声 RMS 电平
+//   (`core.audioLevels`)，绘制底部基线起算的上沿平滑信号包络与峰值轮廓线（每帧零堆分配）。
+// - 暂停 / 空闲时平滑衰减至零并停表，减少动效 / 低功耗模式下零帧调度。
 
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -16,10 +16,42 @@ import 'package:material_ui/material_ui.dart';
 import '../../../bridge/core_api.dart' as core;
 import '../../../l10n/app_l10n.dart';
 import '../../player/player_providers.dart';
-import '../../settings/settings_providers.dart';
+import '../visualizer_mode.dart';
 
-/// 频谱显示风格。
+export '../visualizer_mode.dart'
+    show
+        VisualizerMode,
+        VisualizerModeNotifier,
+        VisualizerSettingReader,
+        VisualizerSettingWriter,
+        SpectrumVisualizerEnabledNotifier,
+        spectrumVisualizerEnabledProvider,
+        visualizerModeProvider,
+        visualizerSettingReaderProvider,
+        visualizerSettingWriterProvider;
+
+/// FFT 频谱显示子风格。
 enum SpectrumVisualizerMode { bars, wave }
+
+/// 实时立体声归一化 RMS 电平样本（`0.0..=1.0`）。
+typedef AudioLevelSample = ({double left, double right});
+
+/// 实时立体声 RMS 电平读取钩子（返回 `null` 表示桥接不可用）。
+typedef AudioLevelsReader = AudioLevelSample? Function();
+
+/// 默认从 Rust 无锁电平表 FFI (`core.audioLevels`) 读取实时立体声 RMS 电平。
+final audioLevelsReaderProvider = Provider<AudioLevelsReader>((ref) {
+  return () {
+    try {
+      final levels = core.audioLevels();
+      final left = levels.left.isFinite ? levels.left.clamp(0.0, 1.0) : 0.0;
+      final right = levels.right.isFinite ? levels.right.clamp(0.0, 1.0) : 0.0;
+      return (left: left, right: right);
+    } catch (_) {
+      return null;
+    }
+  };
+});
 
 /// 实时 FFT 频谱读取钩子：返回 `[0.0, 1.0]` 归一化对数频段能量（默认 64 段）。
 /// 返回 `null` 时自动退回到实时 RMS 电平驱动的平滑频谱合成。
@@ -50,48 +82,7 @@ final spectrumFftReaderProvider = Provider<SpectrumFftReader>((ref) {
   };
 });
 
-/// 播放页 / 全屏舞台频谱可视化显示开关（持久化至核心设置，默认关闭）。
-final spectrumVisualizerEnabledProvider =
-    NotifierProvider<SpectrumVisualizerEnabledNotifier, bool>(
-      SpectrumVisualizerEnabledNotifier.new,
-    );
-
-class SpectrumVisualizerEnabledNotifier extends Notifier<bool> {
-  bool _loaded = false;
-
-  @override
-  bool build() {
-    if (!_loaded) {
-      _loaded = true;
-      unawaited(_restore());
-    }
-    return false;
-  }
-
-  Future<void> _restore() async {
-    try {
-      final raw = await core.getSetting(key: SettingKeys.spectrumVisualizer);
-      if (ref.mounted && raw == 'true') state = true;
-    } catch (_) {
-      // 测试环境未初始化核心时保持默认关闭。
-    }
-  }
-
-  Future<void> toggle() => setEnabled(!state);
-
-  Future<void> setEnabled(bool value) async {
-    if (state == value) return;
-    state = value;
-    try {
-      await core.setSetting(
-        key: SettingKeys.spectrumVisualizer,
-        value: value ? 'true' : 'false',
-      );
-    } catch (_) {}
-  }
-}
-
-/// 频谱显示风格状态（柱状 / 波形）。
+/// FFT 频谱显示风格状态（柱状 / 波形）。
 final spectrumVisualizerModeProvider =
     NotifierProvider<SpectrumVisualizerModeNotifier, SpectrumVisualizerMode>(
       SpectrumVisualizerModeNotifier.new,
@@ -108,7 +99,71 @@ class SpectrumVisualizerModeNotifier extends Notifier<SpectrumVisualizerMode> {
   }
 }
 
-/// 32 频段对数音频频谱可视化组件。
+/// 固定长度零分配滚动音量包络环形缓冲。
+class _EnvelopeRing {
+  _EnvelopeRing(int length)
+    : samples = Float32List(length),
+      peaks = Float32List(length);
+
+  final Float32List samples;
+  final Float32List peaks;
+  int head = 0;
+
+  int get length => samples.length;
+
+  void push(double value, double peak) {
+    samples[head] = value;
+    peaks[head] = peak;
+    head = (head + 1) % samples.length;
+  }
+
+  bool decay(double factor) {
+    var anyActive = false;
+    for (var i = 0; i < samples.length; i++) {
+      final s = samples[i] * factor;
+      final p = peaks[i] * factor;
+      samples[i] = s < 0.002 ? 0.0 : s;
+      peaks[i] = p < 0.002 ? 0.0 : p;
+      if (samples[i] > 0.004 || peaks[i] > 0.004) {
+        anyActive = true;
+      }
+    }
+    return anyActive;
+  }
+
+  bool get hasResidualEnergy {
+    for (var i = 0; i < samples.length; i++) {
+      if (samples[i] > 0.004 || peaks[i] > 0.004) return true;
+    }
+    return false;
+  }
+
+  void fillStatic(bool playing) {
+    head = 0;
+    final n = samples.length;
+    for (var i = 0; i < n; i++) {
+      final norm = i / (n - 1);
+      final v = playing
+          ? (0.14 +
+                0.18 * math.sin(norm * math.pi) +
+                0.08 * math.sin(norm * math.pi * 3.0).abs())
+          : 0.0;
+      samples[i] = v.clamp(0.0, 1.0);
+      peaks[i] = (playing ? (v + 0.04) : 0.0).clamp(0.0, 1.0);
+    }
+  }
+}
+
+/// 将立体声归一化 RMS 电平映射为视觉响应更自然的包络高度（`0.0..=1.0`）。
+double shapeVolumeEnvelopeLevel(double left, double right) {
+  final l = left.isFinite ? left.clamp(0.0, 1.0) : 0.0;
+  final r = right.isFinite ? right.clamp(0.0, 1.0) : 0.0;
+  final combined = math.max(l, r) * 0.65 + (l + r) * 0.5 * 0.35;
+  if (combined <= 1e-4) return 0.0;
+  return math.pow(combined, 0.58).toDouble().clamp(0.0, 1.0);
+}
+
+/// 实时音频可视化组件：支持 FFT 频谱与上沿音量包络双模式。
 class SpectrumVisualizer extends ConsumerStatefulWidget {
   const SpectrumVisualizer({
     super.key,
@@ -116,6 +171,7 @@ class SpectrumVisualizer extends ConsumerStatefulWidget {
     this.lowPower = false,
     this.accentColor,
     this.interactive = true,
+    this.mode,
   });
 
   final double height;
@@ -123,7 +179,11 @@ class SpectrumVisualizer extends ConsumerStatefulWidget {
   final Color? accentColor;
   final bool interactive;
 
+  /// 可选显式模式覆盖；为 `null` 时自动监听 [visualizerModeProvider]。
+  final VisualizerMode? mode;
+
   static const int bandCount = 32;
+  static const int envelopeSampleCount = 72;
 
   @override
   ConsumerState<SpectrumVisualizer> createState() => _SpectrumVisualizerState();
@@ -132,19 +192,32 @@ class SpectrumVisualizer extends ConsumerStatefulWidget {
 class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
     with SingleTickerProviderStateMixin {
   static const double _ffiPollIntervalSec = 1.0 / 60.0;
+  static const double _envelopeStepIntervalSec = 1.0 / 24.0;
 
   final Float32List _bands = Float32List(SpectrumVisualizer.bandCount);
   final Float32List _peaks = Float32List(SpectrumVisualizer.bandCount);
   final Float32List _targets = Float32List(SpectrumVisualizer.bandCount);
+  final _EnvelopeRing _envelope = _EnvelopeRing(
+    SpectrumVisualizer.envelopeSampleCount,
+  );
   final _SpectrumShaderCache _shaderCache = _SpectrumShaderCache();
   final ValueNotifier<int> _paintTick = ValueNotifier<int>(0);
   late final Ticker _ticker;
   Duration _lastElapsed = Duration.zero;
   double _ffiPollAccum = _ffiPollIntervalSec;
+  double _envelopeStepAccum = _envelopeStepIntervalSec;
+  double _envelopeCurrent = 0.0;
+  double _envelopeCurrentPeak = 0.0;
+  double _pendingEnvelopeMax = 0.0;
   double _phase = 0;
 
   bool get _reducedMotion =>
       widget.lowPower || MediaQuery.disableAnimationsOf(context);
+
+  VisualizerMode get _effectiveMode {
+    final VisualizerMode m = widget.mode ?? ref.read(visualizerModeProvider);
+    return m == VisualizerMode.off ? VisualizerMode.fft : m;
+  }
 
   @override
   void initState() {
@@ -152,6 +225,10 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
     _ticker = createTicker(_onTick);
     ref.listenManual<bool>(
       playbackProvider.select((s) => s.isPlaying),
+      (_, _) => _syncTicker(),
+    );
+    ref.listenManual<VisualizerMode>(
+      visualizerModeProvider,
       (_, _) => _syncTicker(),
     );
   }
@@ -165,7 +242,8 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
   @override
   void didUpdateWidget(covariant SpectrumVisualizer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.lowPower != widget.lowPower) {
+    if (oldWidget.lowPower != widget.lowPower ||
+        oldWidget.mode != widget.mode) {
       _syncTicker();
     }
   }
@@ -182,6 +260,8 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
     if (playing) {
       if (!_ticker.isActive) {
         _lastElapsed = Duration.zero;
+        _ffiPollAccum = _ffiPollIntervalSec;
+        _envelopeStepAccum = _envelopeStepIntervalSec;
         _ticker.start();
       }
     } else if (!_ticker.isActive && _hasResidualEnergy()) {
@@ -194,7 +274,9 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
     for (var i = 0; i < _bands.length; i++) {
       if (_bands[i] > 0.004 || _peaks[i] > 0.004) return true;
     }
-    return false;
+    return _envelope.hasResidualEnergy ||
+        _envelopeCurrent > 0.004 ||
+        _envelopeCurrentPeak > 0.004;
   }
 
   void _setStaticRestingLevels(bool playing) {
@@ -204,6 +286,10 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
       _bands[i] = v;
       _peaks[i] = v;
     }
+    _envelope.fillStatic(playing);
+    _envelopeCurrent = playing ? 0.22 : 0.0;
+    _envelopeCurrentPeak = playing ? 0.26 : 0.0;
+    _pendingEnvelopeMax = 0.0;
     _paintTick.value++;
   }
 
@@ -215,6 +301,68 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
     _lastElapsed = elapsed;
 
     final playing = ref.read(playbackProvider.select((s) => s.isPlaying));
+    final activeMode = _effectiveMode;
+    final anyActive = activeMode == VisualizerMode.volume
+        ? _tickVolumeEnvelope(dt, playing)
+        : _tickFftSpectrum(dt, playing);
+
+    _paintTick.value++;
+    if (!playing && !anyActive) {
+      _ticker.stop();
+      _lastElapsed = Duration.zero;
+    }
+  }
+
+  bool _tickVolumeEnvelope(double dt, bool playing) {
+    _ffiPollAccum += dt;
+    if (!playing) {
+      _pendingEnvelopeMax = 0.0;
+      _ffiPollAccum = _ffiPollIntervalSec;
+      _envelopeStepAccum = _envelopeStepIntervalSec;
+      final decay = math.exp(-dt * 8.0);
+      _envelopeCurrent *= decay;
+      _envelopeCurrentPeak *= decay;
+      if (_envelopeCurrent < 0.002) _envelopeCurrent = 0.0;
+      if (_envelopeCurrentPeak < 0.002) _envelopeCurrentPeak = 0.0;
+      final ringActive = _envelope.decay(decay);
+      return ringActive ||
+          _envelopeCurrent > 0.004 ||
+          _envelopeCurrentPeak > 0.004;
+    }
+
+    if (_ffiPollAccum >= _ffiPollIntervalSec) {
+      _ffiPollAccum %= _ffiPollIntervalSec;
+      final levels = ref.read(audioLevelsReaderProvider)();
+      if (levels != null) {
+        final shaped = shapeVolumeEnvelopeLevel(levels.left, levels.right);
+        if (shaped > _pendingEnvelopeMax) {
+          _pendingEnvelopeMax = shaped;
+        }
+      }
+    }
+
+    _envelopeStepAccum += dt;
+    var steps = 0;
+    while (_envelopeStepAccum >= _envelopeStepIntervalSec && steps < 3) {
+      _envelopeStepAccum -= _envelopeStepIntervalSec;
+      steps++;
+      final target = _pendingEnvelopeMax;
+      final alpha = target > _envelopeCurrent ? 0.62 : 0.26;
+      _envelopeCurrent =
+          (_envelopeCurrent + (target - _envelopeCurrent) * alpha).clamp(
+            0.0,
+            1.0,
+          );
+      _envelopeCurrentPeak = _envelopeCurrent >= _envelopeCurrentPeak
+          ? _envelopeCurrent
+          : math.max(_envelopeCurrent, _envelopeCurrentPeak - 0.032);
+      _envelope.push(_envelopeCurrent, _envelopeCurrentPeak);
+      _pendingEnvelopeMax = 0.0;
+    }
+    return true;
+  }
+
+  bool _tickFftSpectrum(double dt, bool playing) {
     _phase += dt * (playing ? 5.2 : 1.0);
     _ffiPollAccum += dt;
 
@@ -246,13 +394,9 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
           _targets[i] = (acc / (end - start)).clamp(0.0, 1.0);
         }
       } else {
-        var rmsLeft = 0.0;
-        var rmsRight = 0.0;
-        try {
-          final levels = core.audioLevels();
-          rmsLeft = levels.left.clamp(0.0, 1.0);
-          rmsRight = levels.right.clamp(0.0, 1.0);
-        } catch (_) {}
+        final levels = ref.read(audioLevelsReaderProvider)();
+        final rmsLeft = levels?.left ?? 0.0;
+        final rmsRight = levels?.right ?? 0.0;
         for (var i = 0; i < SpectrumVisualizer.bandCount; i++) {
           _targets[i] = _synthesizeBand(i, rmsLeft, rmsRight);
         }
@@ -278,15 +422,10 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
 
       if (next > 0.004 || nextPeak > 0.004) anyActive = true;
     }
-
-    _paintTick.value++;
-    if (!playing && !anyActive) {
-      _ticker.stop();
-      _lastElapsed = Duration.zero;
-    }
+    return anyActive;
   }
 
-  /// 对数频率映射下的平滑 RMS 谐波包络（供 Wave 2 FFT 接入前提供细腻视觉反馈）。
+  /// 对数频率映射下的平滑 RMS 谐波包络（供 FFT 尚未就绪时提供细腻视觉反馈）。
   double _synthesizeBand(int index, double left, double right) {
     final norm = index / (SpectrumVisualizer.bandCount - 1);
     // 左声道偏重低中频，右声道偏重中高频，能量随声道变化自然呼吸。
@@ -313,7 +452,12 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final mode = ref.watch(spectrumVisualizerModeProvider);
+    final VisualizerMode activeMode =
+        widget.mode ?? ref.watch(visualizerModeProvider);
+    final effectiveMode = activeMode == VisualizerMode.off
+        ? VisualizerMode.fft
+        : activeMode;
+    final fftStyle = ref.watch(spectrumVisualizerModeProvider);
     final scheme = Theme.of(context).colorScheme;
     final primary = widget.accentColor ?? scheme.primary;
     final secondary = Color.lerp(primary, scheme.onSurface, 0.35) ?? primary;
@@ -326,7 +470,9 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
           painter: _SpectrumPainter(
             bands: _bands,
             peaks: _peaks,
-            mode: mode,
+            envelope: _envelope,
+            visualizerMode: effectiveMode,
+            fftStyle: fftStyle,
             primary: primary,
             secondary: secondary,
             shaderCache: _shaderCache,
@@ -336,7 +482,24 @@ class _SpectrumVisualizerState extends ConsumerState<SpectrumVisualizer>
       ),
     );
 
-    final modeText = mode == SpectrumVisualizerMode.bars
+    if (effectiveMode == VisualizerMode.volume) {
+      final volumeLabel = l10n.pick(
+        '音量信号包络',
+        'Volume signal envelope',
+        zhTw: '音量訊號包絡',
+        ja: '音量シグナルエンベロープ',
+      );
+      return Semantics(
+        label: volumeLabel,
+        excludeSemantics: true,
+        child: SizedBox(
+          key: const ValueKey('now-playing.spectrum-visualizer'),
+          child: canvas,
+        ),
+      );
+    }
+
+    final modeText = fftStyle == SpectrumVisualizerMode.bars
         ? l10n.pick('柱状频谱', 'Bars spectrum', zhTw: '柱狀頻譜', ja: 'バースペクトラム')
         : l10n.pick('波形频谱', 'Wave spectrum', zhTw: '波形頻譜', ja: 'ウェーブスペクトラム');
 
@@ -378,41 +541,59 @@ class _SpectrumShaderCache {
   Size? _size;
   Color? _primary;
   Color? _secondary;
-  SpectrumVisualizerMode? _mode;
+  VisualizerMode? _visualizerMode;
+  SpectrumVisualizerMode? _fftStyle;
   Shader? _shader;
 
   Shader resolve({
     required Size size,
     required Color primary,
     required Color secondary,
-    required SpectrumVisualizerMode mode,
+    required VisualizerMode visualizerMode,
+    required SpectrumVisualizerMode fftStyle,
   }) {
     if (_shader != null &&
         _size == size &&
         _primary == primary &&
         _secondary == secondary &&
-        _mode == mode) {
+        _visualizerMode == visualizerMode &&
+        _fftStyle == fftStyle) {
       return _shader!;
     }
     _size = size;
     _primary = primary;
     _secondary = secondary;
-    _mode = mode;
-    final gradient = mode == SpectrumVisualizerMode.bars
-        ? LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: [primary.withValues(alpha: 0.42), primary, secondary],
-            stops: const [0.0, 0.72, 1.0],
-          )
-        : LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              primary.withValues(alpha: 0.45),
-              primary.withValues(alpha: 0.04),
-            ],
-          );
+    _visualizerMode = visualizerMode;
+    _fftStyle = fftStyle;
+    final LinearGradient gradient;
+    if (visualizerMode == VisualizerMode.volume) {
+      gradient = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          primary.withValues(alpha: 0.50),
+          primary.withValues(alpha: 0.18),
+          primary.withValues(alpha: 0.04),
+        ],
+        stops: const [0.0, 0.65, 1.0],
+      );
+    } else if (fftStyle == SpectrumVisualizerMode.bars) {
+      gradient = LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: [primary.withValues(alpha: 0.42), primary, secondary],
+        stops: const [0.0, 0.72, 1.0],
+      );
+    } else {
+      gradient = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          primary.withValues(alpha: 0.45),
+          primary.withValues(alpha: 0.04),
+        ],
+      );
+    }
     return _shader = gradient.createShader(Offset.zero & size);
   }
 }
@@ -421,7 +602,9 @@ class _SpectrumPainter extends CustomPainter {
   _SpectrumPainter({
     required this.bands,
     required this.peaks,
-    required this.mode,
+    required this.envelope,
+    required this.visualizerMode,
+    required this.fftStyle,
     required this.primary,
     required this.secondary,
     required this.shaderCache,
@@ -430,7 +613,9 @@ class _SpectrumPainter extends CustomPainter {
 
   final Float32List bands;
   final Float32List peaks;
-  final SpectrumVisualizerMode mode;
+  final _EnvelopeRing envelope;
+  final VisualizerMode visualizerMode;
+  final SpectrumVisualizerMode fftStyle;
   final Color primary;
   final Color secondary;
   final _SpectrumShaderCache shaderCache;
@@ -440,12 +625,28 @@ class _SpectrumPainter extends CustomPainter {
   final Paint _waveStrokePaint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 2.0
-    ..strokeCap = StrokeCap.round;
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  final Paint _envelopePeakStrokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.0
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+  final Paint _baselinePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.0;
+
+  // 复用 Path 实例，确保 60/120Hz 渲染零每帧堆分配。
+  final Path _fillPath = Path();
+  final Path _strokePath = Path();
+  final Path _peakPath = Path();
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0 || size.height <= 0) return;
-    if (mode == SpectrumVisualizerMode.bars) {
+    if (visualizerMode == VisualizerMode.volume) {
+      _paintVolumeEnvelope(canvas, size);
+    } else if (fftStyle == SpectrumVisualizerMode.bars) {
       _paintBars(canvas, size);
     } else {
       _paintWave(canvas, size);
@@ -464,7 +665,8 @@ class _SpectrumPainter extends CustomPainter {
       size: size,
       primary: primary,
       secondary: secondary,
-      mode: mode,
+      visualizerMode: visualizerMode,
+      fftStyle: fftStyle,
     );
     _peakPaint.color = secondary.withValues(alpha: 0.9);
 
@@ -505,43 +707,139 @@ class _SpectrumPainter extends CustomPainter {
     final maxAmp = size.height * 0.44;
     final stepX = size.width / (n - 1);
 
-    final fillPath = Path()..moveTo(0, size.height);
-    final strokePath = Path();
+    _fillPath
+      ..reset()
+      ..moveTo(0, size.height);
+    _strokePath.reset();
 
     for (var i = 0; i < n; i++) {
       final x = i * stepX;
       final y = midY - bands[i].clamp(0.0, 1.0) * maxAmp;
       if (i == 0) {
-        fillPath.lineTo(x, y);
-        strokePath.moveTo(x, y);
+        _fillPath.lineTo(x, y);
+        _strokePath.moveTo(x, y);
       } else {
         final prevX = (i - 1) * stepX;
         final prevY = midY - bands[i - 1].clamp(0.0, 1.0) * maxAmp;
         final ctrlX = (prevX + x) * 0.5;
-        fillPath.quadraticBezierTo(prevX, prevY, ctrlX, (prevY + y) * 0.5);
-        strokePath.quadraticBezierTo(prevX, prevY, ctrlX, (prevY + y) * 0.5);
+        _fillPath.quadraticBezierTo(prevX, prevY, ctrlX, (prevY + y) * 0.5);
+        _strokePath.quadraticBezierTo(prevX, prevY, ctrlX, (prevY + y) * 0.5);
       }
     }
     final lastY = midY - bands[n - 1].clamp(0.0, 1.0) * maxAmp;
-    fillPath
+    _fillPath
       ..lineTo(size.width, lastY)
       ..lineTo(size.width, size.height)
       ..close();
-    strokePath.lineTo(size.width, lastY);
+    _strokePath.lineTo(size.width, lastY);
 
     _waveFillPaint.shader = shaderCache.resolve(
       size: size,
       primary: primary,
       secondary: secondary,
-      mode: mode,
+      visualizerMode: visualizerMode,
+      fftStyle: fftStyle,
     );
-    _waveStrokePaint.color = secondary;
+    _waveStrokePaint
+      ..color = secondary
+      ..strokeWidth = 2.0;
 
-    canvas.drawPath(fillPath, _waveFillPaint);
-    canvas.drawPath(strokePath, _waveStrokePaint);
+    canvas.drawPath(_fillPath, _waveFillPaint);
+    canvas.drawPath(_strokePath, _waveStrokePaint);
+  }
+
+  /// 绘制底部基线起算的上沿音量信号包络（填充曲线 + 柔和峰值轮廓线）。
+  void _paintVolumeEnvelope(Canvas canvas, Size size) {
+    final samples = envelope.samples;
+    final peakSamples = envelope.peaks;
+    final n = samples.length;
+    if (n < 2) return;
+
+    final head = envelope.head;
+    final bottomY = size.height - 1.0;
+    final topPad = math.min(3.0, size.height * 0.12);
+    final maxH = math.max(1.0, bottomY - topPad);
+    final stepX = size.width / (n - 1);
+
+    _baselinePaint.color = primary.withValues(alpha: 0.24);
+    canvas.drawLine(
+      Offset(0, bottomY),
+      Offset(size.width, bottomY),
+      _baselinePaint,
+    );
+
+    _fillPath
+      ..reset()
+      ..moveTo(0, bottomY);
+    _strokePath.reset();
+    _peakPath.reset();
+
+    var hasSignal = false;
+    var hasPeakContour = false;
+    var prevX = 0.0;
+    var prevY = bottomY;
+    var prevPeakY = bottomY;
+
+    for (var i = 0; i < n; i++) {
+      final ringIdx = (head + i) % n;
+      final amp = samples[ringIdx].clamp(0.0, 1.0);
+      final peakAmp = math.max(amp, peakSamples[ringIdx].clamp(0.0, 1.0));
+      if (amp > 0.004) hasSignal = true;
+      if (peakAmp - amp > 0.012) hasPeakContour = true;
+
+      final x = i * stepX;
+      final y = bottomY - amp * maxH;
+      final peakY = bottomY - peakAmp * maxH;
+      if (i == 0) {
+        _fillPath.lineTo(x, y);
+        _strokePath.moveTo(x, y);
+        _peakPath.moveTo(x, peakY);
+      } else {
+        final midX = (prevX + x) * 0.5;
+        final midY = (prevY + y) * 0.5;
+        final midPeakY = (prevPeakY + peakY) * 0.5;
+        _fillPath.quadraticBezierTo(prevX, prevY, midX, midY);
+        _strokePath.quadraticBezierTo(prevX, prevY, midX, midY);
+        _peakPath.quadraticBezierTo(prevX, prevPeakY, midX, midPeakY);
+      }
+      prevX = x;
+      prevY = y;
+      prevPeakY = peakY;
+    }
+
+    _fillPath
+      ..lineTo(size.width, prevY)
+      ..lineTo(size.width, bottomY)
+      ..close();
+    _strokePath.lineTo(size.width, prevY);
+    _peakPath.lineTo(size.width, prevPeakY);
+
+    if (!hasSignal && !hasPeakContour) return;
+
+    _waveFillPaint.shader = shaderCache.resolve(
+      size: size,
+      primary: primary,
+      secondary: secondary,
+      visualizerMode: visualizerMode,
+      fftStyle: fftStyle,
+    );
+    canvas.drawPath(_fillPath, _waveFillPaint);
+
+    if (hasPeakContour) {
+      _envelopePeakStrokePaint.color = secondary.withValues(alpha: 0.42);
+      canvas.drawPath(_peakPath, _envelopePeakStrokePaint);
+    }
+
+    _waveStrokePaint
+      ..color = secondary.withValues(alpha: 0.92)
+      ..strokeWidth = 1.75;
+    canvas.drawPath(_strokePath, _waveStrokePaint);
   }
 
   @override
   bool shouldRepaint(_SpectrumPainter old) =>
-      old.mode != mode || old.primary != primary || old.secondary != secondary;
+      old.visualizerMode != visualizerMode ||
+      old.fftStyle != fftStyle ||
+      old.primary != primary ||
+      old.secondary != secondary;
 }

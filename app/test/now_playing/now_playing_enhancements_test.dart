@@ -475,6 +475,14 @@ void main() {
           find.byKey(const ValueKey('fullscreen-stage.spectrum-toggle')),
           findsOneWidget,
         );
+
+        // Also verify Volume envelope visualizer mode fits without overflow.
+        container
+            .read(visualizerModeProvider.notifier)
+            .setMode(VisualizerMode.volume);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull, reason: 'volume size=$size');
       }
     },
   );

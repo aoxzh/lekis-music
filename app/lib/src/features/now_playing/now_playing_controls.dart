@@ -161,6 +161,30 @@ class NowPlayingActions extends ConsumerWidget {
     }
 
     final l10n = context.l10n;
+    final visualizerMode = ref.watch(visualizerModeProvider);
+    final visualizerTooltip = switch (visualizerMode) {
+      VisualizerMode.off => l10n.pick(
+        '音频可视化：关闭（点击开启 FFT 频谱）',
+        'Visualizer: Off (tap for FFT spectrum)',
+        zhTw: '音訊視覺化：關閉（點擊開啟 FFT 頻譜）',
+        ja: 'ビジュアライザ：オフ（タップで FFT スペクトラム）',
+      ),
+      VisualizerMode.fft => l10n.pick(
+        '音频可视化：FFT 频谱（点击切换音量包络）',
+        'Visualizer: FFT spectrum (tap for Volume envelope)',
+        zhTw: '音訊視覺化：FFT 頻譜（點擊切換音量包絡）',
+        ja: 'ビジュアライザ：FFT（タップで音量エンベロープ）',
+      ),
+      VisualizerMode.volume => l10n.pick(
+        '音频可视化：音量包络（点击关闭）',
+        'Visualizer: Volume envelope (tap to turn off)',
+        zhTw: '音訊視覺化：音量包絡（點擊關閉）',
+        ja: 'ビジュアライザ：音量エンベロープ（タップでオフ）',
+      ),
+    };
+    final visualizerSelectedIcon = visualizerMode == VisualizerMode.volume
+        ? Icons.area_chart_rounded
+        : Icons.equalizer_rounded;
     final buttons = <Widget>[
       action(
         key: lyricsKey,
@@ -214,25 +238,12 @@ class NowPlayingActions extends ConsumerWidget {
       ),
       action(
         key: spectrumKey,
-        tooltip: ref.watch(spectrumVisualizerEnabledProvider)
-            ? l10n.pick(
-                '隐藏音频频谱',
-                'Hide Audio Spectrum',
-                zhTw: '隱藏音訊頻譜',
-                ja: 'スペクトラム表示を隠す',
-              )
-            : l10n.pick(
-                '显示音频频谱',
-                'Show Audio Spectrum',
-                zhTw: '顯示音訊頻譜',
-                ja: 'スペクトラム表示',
-              ),
-        selected: ref.watch(spectrumVisualizerEnabledProvider),
+        tooltip: visualizerTooltip,
+        selected: visualizerMode.isEnabled,
         icon: Icons.equalizer_outlined,
-        selectedIcon: Icons.equalizer_rounded,
+        selectedIcon: visualizerSelectedIcon,
         iconSize: 21,
-        onPressed: () =>
-            ref.read(spectrumVisualizerEnabledProvider.notifier).toggle(),
+        onPressed: () => ref.read(visualizerModeProvider.notifier).cycle(),
       ),
       SleepTimerButton(
         key: const ValueKey('now-playing.sleep-timer'),
@@ -367,16 +378,16 @@ class _OptionalSpectrumStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final enabled = ref.watch(spectrumVisualizerEnabledProvider);
-    if (!enabled) return const SizedBox.shrink();
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(
+    final mode = ref.watch(visualizerModeProvider);
+    if (!mode.isEnabled) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
         _controlsGridInset,
         0,
         _controlsGridInset,
         LekisSpacing.sm,
       ),
-      child: SpectrumVisualizer(height: 44),
+      child: SpectrumVisualizer(height: 44, mode: mode),
     );
   }
 }

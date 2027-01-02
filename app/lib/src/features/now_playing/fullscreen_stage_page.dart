@@ -138,7 +138,8 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
       onAccent: tint.onPrimary,
     );
     final lowPower = MediaQuery.disableAnimationsOf(context);
-    final showSpectrum = ref.watch(spectrumVisualizerEnabledProvider);
+    final visualizerMode = ref.watch(visualizerModeProvider);
+    final showSpectrum = visualizerMode.isEnabled;
     final size = MediaQuery.sizeOf(context);
     final wide = size.width >= 900;
 
@@ -286,6 +287,7 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                                         lowPower: lowPower,
                                                         accentColor:
                                                             tint.primary,
+                                                        mode: visualizerMode,
                                                       ),
                                                     ],
                                                   ],
@@ -347,6 +349,7 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                             height: 40,
                                             lowPower: lowPower,
                                             accentColor: tint.primary,
+                                            mode: visualizerMode,
                                           ),
                                         ],
                                         const SizedBox(height: 12),
@@ -409,10 +412,10 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                             customBorder: const StadiumBorder(),
                                             onTap: () => ref
                                                 .read(
-                                                  spectrumVisualizerEnabledProvider
+                                                  visualizerModeProvider
                                                       .notifier,
                                                 )
-                                                .toggle(),
+                                                .cycle(),
                                             child: Padding(
                                               padding:
                                                   const EdgeInsets.symmetric(
@@ -422,20 +425,41 @@ class _FullscreenStagePageState extends ConsumerState<FullscreenStagePage> {
                                               child: Row(
                                                 mainAxisSize: MainAxisSize.min,
                                                 children: [
-                                                  const Icon(
-                                                    Icons.equalizer_rounded,
+                                                  Icon(
+                                                    switch (visualizerMode) {
+                                                      VisualizerMode.off =>
+                                                        Icons
+                                                            .equalizer_outlined,
+                                                      VisualizerMode.fft =>
+                                                        Icons.equalizer_rounded,
+                                                      VisualizerMode.volume =>
+                                                        Icons
+                                                            .area_chart_rounded,
+                                                    },
                                                     size: 18,
                                                     color: Colors.white,
                                                   ),
                                                   const SizedBox(width: 6),
                                                   Flexible(
                                                     child: Text(
-                                                      l10n.pick(
-                                                        '频谱',
-                                                        'Spectrum',
-                                                        zhTw: '頻譜',
-                                                        ja: 'スペクトラム',
-                                                      ),
+                                                      switch (visualizerMode) {
+                                                        VisualizerMode.off =>
+                                                          l10n.pick(
+                                                            '频谱',
+                                                            'Spectrum',
+                                                            zhTw: '頻譜',
+                                                            ja: 'スペクトラム',
+                                                          ),
+                                                        VisualizerMode.fft =>
+                                                          'FFT',
+                                                        VisualizerMode.volume =>
+                                                          l10n.pick(
+                                                            '音量',
+                                                            'Volume',
+                                                            zhTw: '音量',
+                                                            ja: '音量',
+                                                          ),
+                                                      },
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,
